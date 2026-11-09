@@ -1,0 +1,28 @@
+\section{Background and related work}
+\label{sec:related}
+
+Nova draws on five bodies of work: voice assistants as they are lived with, LLM agents that operate computers, ways of paying less for model calls, ways of turning one success into a reusable procedure, and autobiographical design as a research method.
+
+\subsection{Voice assistants in everyday use}
+
+Commercial voice assistants are built around intent recognition: an utterance is classified into one of a fixed set of intents and its slots are filled~\citep{bocklisch2017rasa,coucke2018snips}. Each request is cheap and fast, but the set of things the assistant can do is fixed in advance, and studies of everyday use describe the resulting gap between what people expect and what they get~\citep{luger2016bad,cowan2017infrequent}, as well as the way requests are woven into ongoing social activity rather than issued as clean commands~\citep{porcheron2018voice}. Private-by-design platforms showed that the whole intent pipeline can run on the device~\citep{coucke2018snips}. Nova keeps the intent layer, because it is instant and free, but treats it as the first rung of a ladder rather than as the whole assistant.
+
+\subsection{LLM agents that operate computers}
+
+Interleaving reasoning with actions~\citep{yao2023react} and learning when to call tools~\citep{schick2023toolformer} turned LLMs into agents, and benchmarks now measure them on real websites~\citep{zhou2024webarena,deng2023mind2web} and whole operating systems~\citep{xie2024osworld}. Systems such as UFO drive Windows applications through UI Automation~\citep{zhang2024ufo}, OS-Copilot adds self-improvement through accumulated tools~\citep{wu2024oscopilot}, and commercial models can now act from screenshots~\citep{anthropic2024computeruse}. Two observations from this work shaped Nova. First, raw web pages are long, and agents that read them spend most of their context on text they do not need~\citep{gur2024realworld}; Nova therefore gives its models numbered maps of the controls on a page rather than the page itself. Second, these systems are evaluated by task success on benchmarks, usually with a capable model on every step. Nova is the opposite case: a deployed assistant whose aim is to avoid the capable model whenever something cheaper suffices.
+
+\subsection{Paying less for model calls}
+
+FrugalGPT showed that a cascade, which tries cheaper models first and stops when an answer is judged good enough, can match a strong model's quality at a fraction of its cost~\citep{chen2023frugalgpt}. Learned routers predict per query whether a small model will do~\citep{ong2024routellm,ding2024hybrid}, semantic caches return stored answers for similar queries~\citep{bang2023gptcache}, and prompt caching reuses the attention state of long shared prefixes~\citep{gim2024promptcache}. Nova's cascade differs in three ways. Most of its tiers are not language models at all. Its cheap model tiers are not trusted to answer: they may only select an existing script or decline. And its routing criterion is whether a cheaper component can answer at all, rather than a prediction of answer quality. Nova does rely heavily on provider-side prompt caching, which \cref{sec:results} quantifies.
+
+\subsection{Turning one success into a reusable procedure}
+
+Programming by demonstration lets people automate a task by performing it once~\citep{cypher1993watch}; SUGILITE brought the idea to smartphone voice assistants, generalising a demonstrated task into a script with parameters~\citep{li2017sugilite}. With LLMs the demonstrator can be the agent itself. Voyager accumulates a library of executable skills~\citep{wang2023voyager}; LATM has an expensive model write tools that a cheap model then uses~\citep{cai2024latm}, which is the closest analogue to Nova's promotion loop; Agent Workflow Memory induces reusable workflows from past trajectories~\citep{wang2024awm}; and the CoALA framework names this \emph{procedural memory}~\citep{sumers2024coala}. Work on test automation adds a warning that applies directly: scripts that locate interface elements break when the interface changes, and need robust locators~\citep{leotta2016robula} or repair~\citep{choudhary2011water}. Nova's automations are declarative files that the agent writes from its own successful run in the same conversation, that a static check reviews and a person approves, and that the agent repairs when they fail.
+
+\subsection{Autobiographical design}
+
+Autobiographical design is ``design research drawing on extensive, genuine usage by those creating or building the system''~\citep{neustaedter2012autobiographical}. Its strengths are real needs, long-term use and fast iteration. Its tensions are that the designer's needs may not be anyone else's, that the designer-user knows the system too well to stumble where others would, and that the boundary between using and developing blurs~\citep{desjardins2018revealing}. All three apply here, and \cref{sec:limitations} discusses them.
+
+\subsection{Agents that read untrusted content}
+
+An assistant that reads web pages, email and text messages can be steered by instructions hidden in them~\citep{greshake2023injection}. Nova reads all three. This shaped two parts of its design, described in \cref{sec:safety}: anything that arrives through a tool is treated as data, never as an instruction, and administrator actions sit behind the operating system's own password dialog, which no sentence can talk its way past.

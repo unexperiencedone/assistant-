@@ -1,0 +1,56 @@
+\section{Discussion}
+\label{sec:discussion}
+
+\subsection{Implications for cost-aware assistants}
+\label{sec:implications}
+
+The deployment supports some of the design's ideas, contradicts one of its assumptions, and exposed a cost it did not anticipate. \Cref{tab:implications} summarises what we would tell someone building a similar assistant; the paragraphs below give the reasoning.
+
+\begin{table}[tb]
+\centering\small
+\caption{\textbf{Implications for building a cost-aware assistant}\,---\,each rests on a specific observation from the deployment; the last column says where.}
+\label{tab:implications}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.36\linewidth} X r@{}}
+\toprule
+Implication & Observation & Where \\
+\midrule
+Order handlers by whether a cheaper one can answer at all & \nvPctScripted\% of requests needed no model, and the free model finished \nvPctFree\% & \cref{sec:routes} \\
+Let cheap models choose, never compose & the classifier and matcher resolve only to existing scripts, so they run without asking & \cref{sec:cascade} \\
+Expect a long tail, and invest in the free generalist & \nvNTaskOnce of \nvNTaskTypes task types never recurred & \cref{sec:loop} \\
+Count repetition in distinct occasions, by the owner & a retried job and a scheduled one triggered two of five promotions & \cref{sec:loop} \\
+Give autonomy its own budget & background jobs spent \nvPctCostBg\% of the paid usage & \cref{sec:cost} \\
+Measure requests, not answers, from provider counts & three errors inflated the savings, one by $4.7\times$ & \cref{sec:measurement} \\
+On Wayland, build reach into the compositor & every cross-application capability came from a shell extension & \cref{sec:wayland} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Order by ability, not by predicted quality.} Routing research mostly asks which model will answer a query well enough~\citep{chen2023frugalgpt,ong2024routellm}. Nova's cascade asks a cruder question first, whether something cheaper can answer at all, and the answer was often yes: almost a quarter of the owner's requests needed no model, and nearly half were finished by a free one. The cheap tiers are cheap in time as well as money (\cref{tab:latency}), so ordering by cost never traded the owner's patience for savings.
+
+\paragraph{Let cheap models choose, never compose.} The free classifier and the loose matcher may only resolve to a script that already exists, and their replies are validated against the list. That restriction is what allowed them to run without asking the owner: their worst case is choosing the wrong existing script, which the ``did you mean\ldots?'' threshold and the classifier's ``none'' were designed to make rare. The same idea, a model that points rather than writes, carried over directly to on-screen pointing, where the free model picks from the controls actually on screen.
+
+\paragraph{Expect a long tail.} The promotion loop assumes that requests repeat. Most did not: \nvNTaskOnce of \nvNTaskTypes task types reached a model once and never again. Self-written automations do help with the head of the distribution (music, the news, opening sites, window management), and they ran \nvNMacroRuns times, but the tail is where most requests live, and for the tail the useful lever is a capable free generalist rather than more automations. In this deployment the free model, not the automation library, carried most of the free share.
+
+\paragraph{Frequency is a noisy signal of generality.} Two of the five promotions triggered by repetition were not repeated requests: one job attempted four times within twelve minutes, and a scheduled job counting its own runs. Repetition should be counted in distinct occasions (different sessions or days), only for requests the owner made, and only once a request has succeeded. Counting turns rather than requests made the same mistake in a different place (\cref{sec:measurement}).
+
+\paragraph{Autonomy is where the cost hides.} The largest single cost in the window was not anything the owner asked for, but an hourly standing goal that checks email for anything important, which used \nvPctGoalCost\% of all Claude usage. Proactive behaviour is valuable, and mixed-initiative design has long argued that an assistant should weigh the cost of acting against its expected value~\citep{horvitz1999mixed}. Here the assistant had no such weighing for its own schedule. A scheduled job should first ask a free question (has anything arrived since the last run?) and spend an agent turn only when the answer is yes; and background work should be budgeted and reported separately, so it cannot quietly dominate the bill.
+
+\paragraph{Measure requests, from the provider's own counts.} Every measurement error in \cref{sec:measurement} made the design look better than it was, and each was invisible from inside the running system. A single request identifier carried through every turn, the provider's per-turn token counts, and a flag for who started the work would have prevented all three.
+
+\paragraph{On Wayland, reach lives in the compositor.} Every capability that lets Nova act across applications on GNOME (focus, typing, the clipboard, screenshots, recording, placing its own windows and drawing over others) came from a compositor extension, not from the assistant's process. That is by design: Wayland denies these to ordinary clients precisely so that a misbehaving application cannot abuse them. An assistant that needs them should therefore keep its compositor-side surface as small and as auditable as possible, and gate it behind a permission layer the models cannot change. A side effect is that drawing guidance over real applications becomes natural: the compositor already draws everything on the screen, and can add a ring that takes no input.
+
+\subsection{Limitations}
+\label{sec:limitations}
+
+\begin{itemize}
+  \item \textbf{One user, who built it.} The results describe one person's month with an assistant built for that person. As a designer-user, the author knew the phrases the scripts recognise, which probably raises the scripted share, and stumbled less than a newcomer would~\citep{desjardins2018revealing}. The proportions should not be read as estimates for other people.
+  \item \textbf{A short, uneven window.} Thirty days with \nvActiveDays active days, and weekly volumes that varied up to \nvWeekRatio-fold, cannot show a learning trend even if one exists. The trend analysis is a negative result in the weak sense: the data cannot distinguish improvement from no change.
+  \item \textbf{A moving system.} Development continued throughout the window, including the move to Linux in its last two days. Some requests were tests of features being built, and the system at the end differed from the one at the start.
+  \item \textbf{List price is not a bill.} The subscription is flat, so the dollar figures measure plan usage, and providers' prices and limits change. The counterfactual valuation in \cref{sec:counterfactual} is a scale, and it over-states savings for requests that never needed an agent.
+  \item \textbf{Classification by rule.} Background work was recognised by fixed prefixes and handoffs were linked by timestamps. Both rules are simple and listed in \cref{app:rules}, but a mislabelled request would move a percentage point or two.
+  \item \textbf{No user evaluation of pointing.} On-screen pointing was tested only in a headless shell. Its accuracy on web pages and its usefulness are open questions.
+\end{itemize}
+
+\subsection{Future work}
+
+The obvious next steps are a longer deployment and more users: a field study in which several people live with Nova for months would test whether the free share grows, and whether the long tail is a property of people or of this person. Within the system, request identifiers, repetition counted by distinct occasion, and budgets with free pre-checks for scheduled jobs follow directly from the findings above. On-screen pointing invites a study of its own: whether being shown where a control is, rather than having it pressed, helps people learn an unfamiliar application, and how often the words choose the wrong control. Finally, the cascade should be compared with a single-agent baseline on a shared set of requests, which would turn the counterfactual valuation of \cref{sec:counterfactual} into a measurement.

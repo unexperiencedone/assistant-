@@ -1,0 +1,64 @@
+\section{Porting the assistant to a Wayland desktop}
+\label{sec:wayland}
+
+On 5 November 2026, the last days of the deployment window, the laptop moved from Windows~11 to Ubuntu~26.04 with GNOME~50 on Wayland, and Nova had to keep every capability. The port is worth reporting because it shows how much of a desktop assistant's reach comes from the platform's security model rather than from its models.
+
+\subsection{What Wayland withholds}
+
+Windows lets any program ask which window is in front, read the clipboard, press keys in another application, place its own window anywhere, keep it above others and take a screenshot. Wayland refuses all of these to ordinary applications, deliberately: a client sees only its own surfaces and its own input. On GNOME only the compositor, GNOME Shell, can do them, and X11-era tools such as \code{xdotool} and \code{wmctrl} have nothing to talk to. Nova therefore ships a small GNOME Shell extension that does exactly those things and nothing else, exposed on the session bus; every call fails soft when the extension is not loaded, and the caller falls back to the accessibility tree or goes without. \Cref{tab:wayland} lists what replaced what.
+
+\begin{table}[tb]
+\centering\small
+\caption{\textbf{What replaced what}\,---\,on Wayland almost every reach an assistant needs into other applications has to come from the compositor, so a narrow extension of GNOME Shell carries most of the port. The Linux layer is \nvLinuxModules Python modules (\nvLinuxLines lines) and a \nvShellExtLines-line extension.}
+\label{tab:wayland}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.2\linewidth} >{\raggedright\arraybackslash}p{0.23\linewidth} X@{}}
+\toprule
+Capability & On Windows & On GNOME / Wayland \\
+\midrule
+Read and press controls & UI Automation & AT-SPI, with roles mapped to the UI Automation names, so automations run unchanged \\
+Window in front, title changes & polling \code{user32} & the extension, which pushes a signal on every focus or title change \\
+Type into another app & synthesised key events & a virtual keyboard created by the extension \\
+Clipboard in the background & \code{user32} & the extension, which honours password managers' ``secret'' marks \\
+Screenshot, screen recording & a screen grab; \code{ffmpeg} & the shell's own screenshot and recorder, without a permission dialog \\
+Place and raise own windows & \code{SetWindowPos} & the extension moves and raises them; a Wayland client cannot place itself \\
+Global hotkeys & \code{RegisterHotKey} & GNOME custom shortcuts that call Nova's local HTTP interface \\
+Administrator actions & a UAC prompt & named actions through \code{pkexec} and polkit, behind GNOME's password dialog \\
+Audio & WASAPI & PipeWire, with detection of inputs that hear nothing \\
+Local voice & SAPI & Piper, a local neural voice \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Problems the port uncovered}
+
+Each of the problems below was small, and each made a capability silently disappear rather than fail loudly, which is the expensive kind of bug in an assistant.
+
+\begin{itemize}
+  \item \textbf{The agents vanished at login.} Started by the systemd user manager or the application menu, Nova ran with a \code{PATH} that lacks \code{\textasciitilde/.local/bin}, where the \code{claude} command lives, so every handoff failed with ``I can't find the Claude Code command''. Nova now prepends the user's binary directories itself.
+  \item \textbf{The microphone heard nothing.} The default input was an empty headphone jack, so every phrase was silence; once switched, the built-in microphone's gain was 20\,dB too high, which raised the automatically calibrated speech threshold about ninefold. Nova now measures each input's level, skips one that hears nothing, and logs which it chose and why.
+  \item \textbf{The floating widgets could not be dragged.} The web-view library moves frameless windows by asking the window to move itself, which Wayland ignores. Nova now asks GTK to start a compositor-driven move, and then sends the embedded browser a synthetic button release, because after the compositor's grab the browser never sees the real one and swallows the next click.
+  \item \textbf{A quick restart came up without its interface.} The server's check for a free port bound a socket without address reuse, so for about a minute after Nova quit, the port looked taken.
+\end{itemize}
+
+\subsection{Pointing at controls on the real screen}
+\label{sec:pointing}
+
+Moving the shell's reach into an extension also made a new feature possible. Asked ``how do I present my screen?'', Nova finds the control that does it in the application the owner is looking at, draws a ring and a short label round it, and says where it is; ``do it'' presses it, and a short command that plainly names a control on screen (``present my screen'', ``turn on shuffle'') presses it straight away. The ring is drawn by the extension in the shell's top layer, over the real window, rather than in a window of Nova's: a Wayland client can neither place a window over another application nor keep it there, and a window over the control would also take its clicks. The shell's actors are not reactive, so clicks pass straight through to the application underneath. \Cref{fig:pointing} shows the feature running in an isolated, headless GNOME Shell.
+
+\begin{figure}[tb]
+\centering
+\begin{subfigure}[t]{0.42\linewidth}\centering
+  \includegraphics[width=\linewidth]{figures/pointing-ring.png}
+  \caption{``Where is the main menu button?''}
+\end{subfigure}\hspace{0.05\linewidth}%
+\begin{subfigure}[t]{0.42\linewidth}\centering
+  \includegraphics[width=\linewidth]{figures/pointing-pressed.png}
+  \caption{``Do it.''}
+\end{subfigure}
+\caption{\textbf{Pointing on the real screen}\,---\,(a) the ring and its label are drawn by GNOME Shell over the Calculator's own window, not in a window of Nova's, so the application stays fully usable underneath; (b) ``do it'' presses the control through its accessibility action, and the menu opens. Captured in an isolated headless GNOME Shell; Nova's own monitor widget is visible at the right.}
+\label{fig:pointing}
+\end{figure}
+
+Finding the control and its position works differently on the web and in desktop applications, and the two differ in how accurate they are. On a web page, the Chrome extension reports each control's box in page pixels, and Nova converts it to screen pixels from the window's position, the ratio of the window's width to the browser's own outer width, and the height of the browser's toolbar (its outer height less its inner height). In a desktop application, the box comes from AT-SPI, and it was not exact. GTK~4 reports boxes relative to the window, as the sum of each widget's offset from its parent, and on GNOME~50 that sum miscounted margins: in the Calculator, measured against screenshots, the keypad buttons were reported 12\,px low and to the right and the header buttons 7\,px high and to the left. Rings in desktop applications are therefore drawn with 8\,px of slack. Some XWayland applications report boxes in device pixels, which Nova detects from a control that is wider than its own window. A box that does not land inside its window is not drawn at all; Nova names the control and offers to press it instead.
+
+Which control the words mean is decided by word matching with a small table of synonyms (``present'' covers ``share screen'', ``hang up'' covers ``leave call''), with short filler verbs such as ``turn'' and ``show'' given little weight. Only when no control clearly wins does a free model choose, from the numbered list of controls actually on screen, or decline. Anything whose name suggests it sends, pays or deletes is pointed at but pressed only after ``do it''. Pointing was built at the end of the deployment window and has so far been tested only in the headless shell; its accuracy on web pages and its value to a user are untested, and we make no claims for either.
