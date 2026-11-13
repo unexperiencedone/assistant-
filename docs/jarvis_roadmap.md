@@ -9,7 +9,7 @@
 
 > **Summary.** Nova today is a good reactive voice tool: 40,000 lines, 1054 passing
 > tests, a sound cost ladder. It is not yet Jarvis, for six reasons that this guide turns
-> into 24 work packages: it misreads or drops what was said, its automations start jobs
+> into 27 work packages: it misreads or drops what was said, its automations start jobs
 > without finishing them, it converses slowly, it does not know the situation it is in,
 > it never speaks first for a good reason, and it cannot be handed real work to do alone.
 > Parts A and B (understanding commands, finishing automations) come first because they
