@@ -15,13 +15,13 @@ Playwright as the browser driver whenever it is connected. Playwright stays as t
 ## Install (once)
 
 1. Open `chrome://extensions` and turn on **Developer mode**.
-2. Click **Load unpacked** and choose `C:\Assisstant\extension`.
+2. Click **Load unpacked** and choose `~/DATA/Projects/Own-Products/Assistant/extension`.
 3. Pair it by opening the Nova canvas in that Chrome once. The extension reads the
    canvas's `nova_token` cookie, so there is nothing to paste. Alternatively, paste
    the contents of `data/nova_token` into the extension's popup.
 
 The toolbar icon shows the status. No badge means connected, `!` means Nova isn't running,
-and `?` means the extension needs pairing. Check from a terminal with `python main.py web status`.
+and `?` means the extension needs pairing. Check from a terminal with `nova web status`.
 
 ## How a page looks to a model
 

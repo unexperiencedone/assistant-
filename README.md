@@ -17,6 +17,7 @@ the things you repeat so they stop costing anything at all.
 
 ![Claude](https://img.shields.io/badge/Claude_Code-CLI-D97757?style=for-the-badge&logo=anthropic&logoColor=white)
 ![Groq](https://img.shields.io/badge/Groq-F55036?style=for-the-badge&logo=groq&logoColor=white)
+![Ubuntu](https://img.shields.io/badge/Ubuntu_26.04-E95420?style=for-the-badge&logo=ubuntu&logoColor=white)
 ![Windows](https://img.shields.io/badge/Windows_11-0078D4?style=for-the-badge&logo=windows&logoColor=white)
 ![Tailscale](https://img.shields.io/badge/Tailscale-242424?style=for-the-badge&logo=tailscale&logoColor=white)
 ![Termux](https://img.shields.io/badge/Termux-000000?style=for-the-badge&logo=android&logoColor=3DDC84)
@@ -151,6 +152,19 @@ flowchart TD
 
 ## Quick start
 
+**Ubuntu (GNOME, Wayland)** — the machine Nova runs on now. Everything about the move is
+in [`docs/linux.md`](docs/linux.md).
+
+```bash
+python3 -m venv --system-site-packages .venv && .venv/bin/pip install -r requirements.txt
+.venv/bin/python main.py linux setup  # accessibility, Nova's GNOME Shell extension, `nova`, shortcuts, voice
+# log out and back in once, then:
+nova                                  # the floating Nova button, task panel and mini monitor
+nova linux status                     # what's in place and what's left
+```
+
+**Windows 11**
+
 ```powershell
 pip install -r requirements.txt
 
@@ -159,6 +173,7 @@ python main.py --text --no-browser    # type instead of talking, no canvas
 python main.py --mode window          # native window with a tray icon
 python main.py --tray                 # start hidden (Ctrl+Alt+N shows it)
 python main.py demo                   # scripted canvas demo, no mic, no usage
+python main.py --mode widgets         # floating button + task panel + mini monitor (Linux default)
 ```
 
 > First voice run downloads the Whisper `base.en` model (~150 MB), once.
@@ -499,13 +514,16 @@ Only one task talks out loud; the others report when they finish. `max_parallel`
 
 ## Voice
 
-Nova speaks with the Windows voice (SAPI), and **only** that. Free cloud voices sound
-better for about four sentences and then rate-limit, leaving the assistant silent
-mid-reply. A local voice is instant, free, and never fails.
+Nova's main voice is Fish Audio (a neural cloud voice), and a local voice always sits
+underneath it: SAPI on Windows, **Piper** (a small neural voice run on the CPU) on Linux.
+Any sentence Fish won't deliver is spoken locally at once, because a free cloud voice
+rate-limits and silence mid-reply is a bug. The local voice is instant, free, and never
+fails.
 
 ```toml
 [voice]
-engine = "auto"                # auto | sapi (Windows) | pyttsx3
+engine = "fish"                # fish | sapi (Windows) | local (Piper on Linux) | pyttsx3
+local_voice = "en_US-lessac-medium"   # Linux: a Piper voice, downloaded once
 voice_contains = "Zira"        # python main.py voices
 rate = 0                       # -10..10
 ```
@@ -746,8 +764,8 @@ hash, cached.
 
 | Needs | Why | Check |
 |:--|:--|:--|
-| Windows 10/11 | UI Automation and the tray live here | — |
-| Python 3.11 | everything | `python --version` |
+| Ubuntu 26.04 with GNOME on Wayland, or Windows 10/11 | the desktop hooks (AT-SPI + Nova's GNOME Shell extension, or UI Automation) | `nova linux status` |
+| Python 3.11+ (3.14 on Ubuntu) | everything | `python3 --version` |
 | `claude` CLI, logged in | the main brain; subscription, not an API key | `claude -p "say hi"` |
 | Node 18+ | only to rebuild the canvas | `node --version` |
 | A microphone | only for voice; `--text` works without one | — |
@@ -852,6 +870,13 @@ just buzz.
 
 ## Packaging and autostart
 
+**Linux:** `nova autostart install` writes a systemd user service (`nova.service`): it
+starts 20 s after you sign in, restarts after a crash, and logs to
+`journalctl --user -u nova.service`. Nova appears in Activities from
+`~/.local/share/applications/nova.desktop`. The PyInstaller build below is Windows-only.
+
+**Windows:**
+
 ```powershell
 powershell -ExecutionPolicy Bypass -File packaging\build.ps1   # -> dist\Nova\
 dist\Nova\nova-cli.exe autostart install                       # Task Scheduler, at logon
@@ -892,6 +917,7 @@ checks — use with care. To always allow specific tools, add entries like
 | Document | What it covers |
 |:--|:--|
 | [`EVOLUTION.md`](EVOLUTION.md) | How this got here: what was asked, what broke, and what each thing led to |
+| [`docs/linux.md`](docs/linux.md) | The move to Ubuntu: what replaced what and why, the GNOME Shell extension, permissions, root via polkit, widgets mode |
 | [`docs/overview.md`](docs/overview.md) | The whole system: architecture, abilities, security, and honest limits |
 | [`AGENTS.md`](AGENTS.md) | The rules any coding agent follows in this repo |
 | [`automations/README.md`](automations/README.md) | The TOML automation format |
