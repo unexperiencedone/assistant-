@@ -14,9 +14,10 @@ from typing import Any, Iterator
 
 
 class NdjsonProcess:
-    def __init__(self, cmd: list[str], cwd: Path) -> None:
+    def __init__(self, cmd: list[str], cwd: Path, env: dict[str, str] | None = None) -> None:
         self.cmd = cmd
         self.cwd = cwd
+        self.env = env
         self.proc: subprocess.Popen[str] | None = None
         self.stderr_tail: deque[str] = deque(maxlen=20)
         self.returncode: int | None = None
@@ -27,6 +28,7 @@ class NdjsonProcess:
         self.proc = subprocess.Popen(
             self.cmd,
             cwd=self.cwd,
+            env=self.env,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,

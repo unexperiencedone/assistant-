@@ -105,6 +105,10 @@ class AgentBackend(ABC):
     def close(self) -> None:
         """Optional: stop any long-lived process."""
 
+    def process_env(self) -> dict[str, str] | None:
+        """The environment for the CLI process; None inherits Nova's own."""
+        return None
+
     @abstractmethod
     def build_command(self, exe: str, task: str) -> list[str]: ...
 
@@ -124,7 +128,7 @@ class AgentBackend(ABC):
         task = self._with_carried(task)
         started = time.time()
         turn = self.start_turn_log(task)
-        process = NdjsonProcess(self.build_command(exe, task), self.workspace)
+        process = NdjsonProcess(self.build_command(exe, task), self.workspace, env=self.process_env())
         final: AgentEvent | None = None
         try:
             for obj in process.lines(cancel):

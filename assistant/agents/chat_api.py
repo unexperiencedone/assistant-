@@ -13,6 +13,9 @@ Two providers, same loop:
   calling, which is what makes the tools usable.
 - **OpenRouter** (`openrouter`) routes to many models; `openrouter/free` takes
   whatever free model is up, key in `OPENROUTER_API_KEY`.
+- **NVIDIA** (`nvidia`) runs Nemotron on NVIDIA's own endpoints, key in
+  `NVIDIA_API_KEY`. It has the budget to research a topic itself and write the report
+  (RESEARCH_RULE), where the other two hand that job to an agent.
 
 Whichever model you pick must support tool calling, or it can only talk.
 
@@ -22,6 +25,7 @@ No new dependency: the API is plain HTTPS over urllib.
 from __future__ import annotations
 
 import json
+import logging
 import re
 import threading
 import time
@@ -32,6 +36,14 @@ from typing import Any, Callable, Iterable
 from ..config import ChatAgentSettings
 from . import keypool
 from . import tools as tool_registry
+from .garble import garbled
+from .stall import StallWatch
+
+log = logging.getLogger("nova.agents.chat")
+
+# model -> until when it is skipped. Module-level so every twin of a brain (the front
+# door, parallel tasks, the research pipeline) sees a broken model at once.
+_DEGRADED: dict[str, float] = {}
 from .base import AgentBackend, AgentEvent, AgentResult, short
 
 USER_AGENT = "Nova-voice-assistant/1.0"
@@ -43,7 +55,7 @@ USER_AGENT = "Nova-voice-assistant/1.0"
 MAX_KEY_WAIT = 30.0
 SYSTEM_PROMPT = """{persona}
 
-You are {name}, a voice assistant on the user's Windows PC. The user speaks; your reply is read aloud.
+You are {name}, a voice assistant on the user's {pc}. The user speaks; your reply is read aloud.
 
 - Reply in one to three short spoken sentences. No markdown, lists, code or long file paths.
 - Write for the ear: commas where a person would pause, a full stop at the end of every sentence, and symbols as words ("50 percent", "and").
@@ -76,6 +88,25 @@ DELEGATE_RULE = (
     "\n- If a tool fails in a way that leaves you unable to finish at all, hand the whole request to "
     "delegate_to_claude rather than reporting a dead end. Only say you couldn't do it when the reason is "
     "something the user can fix in a word, like a name you need them to confirm.")
+
+# The research half of DELEGATE_RULE, for a brain with the context to do it itself.
+# Groq's 8,000-token minute can't hold five read pages and a report, so it hands
+# research to agy; a long-context brain doing it in place is cheaper and faster.
+RESEARCH_RULE = (
+    "\n- Anything you need to look up, including news, prices and current events: search the web yourself "
+    "with web_search, and read_page only if the snippets weren't enough."
+    "\n- Researching a topic, investigating a site, comparing options, or compiling a report: call "
+    "research_report with the user's whole request. It runs the checked research steps itself (plan, "
+    "sources, notes, draft, fact check) and saves the report. Don't research by hand first. Then tell the "
+    "user in one or two sentences what it says, without file paths."
+    "\n- write_report only saves a report whose content you were given; it is not for research."
+    "\n- Coding, editing or creating files, running commands, git, or a job that needs several careful "
+    "steps on the machine itself: call delegate_to_claude with the whole request, then tell the user what "
+    "it did. It is the slowest and costliest thing you can do, so it is the last resort."
+    "\n- If a tool fails in a way that leaves you unable to finish at all, hand the whole request to "
+    "delegate_to_claude rather than reporting a dead end.")
+
+from ..automation.report import STANDARD as REPORT_STANDARD  # noqa: E402  (shared with the research pipeline)
 
 
 # A reply that says the job went to Claude, written by a model that never called the
@@ -127,6 +158,7 @@ class ChatAgent(AgentBackend):
     label = "Chat model"
     api_url = ""
     headers: dict[str, str] = {}
+    delegate_rule = DELEGATE_RULE   # what to do itself and what to hand on (see RESEARCH_RULE)
 
     def __init__(self, settings: ChatAgentSettings, workspace, continue_session: bool, assistant_name: str) -> None:
         super().__init__("", workspace, continue_session)
@@ -145,6 +177,11 @@ class ChatAgent(AgentBackend):
         # session is "chat"; spawn() moves a twin to "parallel", and background callers
         # (the narrator) set "background" themselves.
         self.key_lane = "chat"
+        # Another free brain to run the turn on when this one can't be reached, before the
+        # job goes to Claude (the registry wires it from `fallback` in config).
+        self.fallback_agent: "ChatAgent | None" = None
+        self._research = False   # this turn was offered write_report (see NvidiaAgent._extra_body)
+        self._anchor: dict | None = None   # this turn's request: trimming never drops it
 
     # -- availability ------------------------------------------------------------------
     @property
@@ -192,6 +229,7 @@ class ChatAgent(AgentBackend):
         twin.profile = self.profile
         twin.recorder = self.recorder
         twin.key_lane = "parallel" if self.key_lane == "chat" else self.key_lane
+        twin.fallback_agent = self.fallback_agent
         twin.history = [dict(message) for message in self.history
                         if message.get("role") in ("user", "assistant")
                         and not message.get("tool_calls")][-self.CARRIED_TURNS:]
@@ -225,12 +263,15 @@ class ChatAgent(AgentBackend):
         from . import skills as skill_registry
 
         installed = getattr(self.context, "skills", None) or {}
+        from ..paths import machine
+
         prompt = SYSTEM_PROMPT.format(
+            pc=machine()["pc"],
             persona=persona.seed(self.assistant_name),
             name=self.assistant_name,
             delivery=delivery.TASK_GUIDE,
             tools=", ".join(names) or "none",
-            delegate=DELEGATE_RULE if "delegate_to_claude" in names else "",
+            delegate=self.delegate_rule if "delegate_to_claude" in names else "",
             skills=SKILLS_RULE.format(names=skill_registry.names(installed))
             if installed and "read_skill" in names else "")
         # Naming the one skill that fits, rather than leaving the model to notice it.
@@ -241,6 +282,12 @@ class ChatAgent(AgentBackend):
                 prompt += (f"\n\nFor this request in particular: the '{fits}' skill covers it. "
                            f"Call read_skill with name='{fits}' and follow it before you answer, "
                            "even if you believe you already know the answer.")
+        if "research_report" in names and self.delegate_rule is not RESEARCH_RULE:
+            prompt += ("\n\nResearching a topic or compiling a report: call research_report with the user's whole "
+                       "request instead of delegating it; it is fact-checked and costs nothing. Then say in one or "
+                       "two sentences what it found.")
+        if "write_report" in names:
+            prompt += REPORT_STANDARD.replace("{today}", time.strftime("%Y-%m-%d"))
         return f"{prompt}\n\n{self.profile}" if self.profile else prompt
 
     def set_profile(self, standing: str) -> None:
@@ -283,6 +330,42 @@ class ChatAgent(AgentBackend):
                            data={"escalated": reason, "backend_finished": "claude",
                                  "usage": dict(self._usage), "model": self.settings.model})
 
+    def _fall_back(self, prompt: str, reason: str, on_event: Callable[[AgentEvent], None],
+                   cancel: threading.Event, turn: Any) -> AgentResult | None:
+        """Run the turn on the fallback brain when this one is down or rate limited.
+
+        A free brain failing should cost nothing: the next free one takes the request with
+        this conversation's plain turns, and only if that fails too does it reach Claude
+        (through the fallback's own escalation). None when there is no usable fallback.
+        """
+        other = self.fallback_agent
+        if other is None or other is self or not other.is_available():
+            return None
+        twin = other.spawn()
+        twin.key_lane = self.key_lane
+        twin.fallback_agent = None      # one hop, never a loop between two brains
+        twin.history = [dict(m) for m in self.history[:-1]
+                        if m.get("role") in ("user", "assistant") and not m.get("tool_calls")][-self.CARRIED_TURNS:]
+        turn.raw({"fell_back_to": other.name, "reason": reason})
+        on_event(AgentEvent("text", text=f"{self.label} unavailable ({reason}); {other.label} took it."))
+        result = twin.run(prompt, on_event, cancel)
+        if result.ok:
+            # Keep this conversation whole, so the next turn here knows what was answered.
+            self.history.append({"role": "assistant", "content": result.summary})
+            data = dict(result.data or {})
+            data.setdefault("backend_finished", other.name)
+            result.data = data
+        turn.close(result.summary, result.ok, 0.0)
+        return result
+
+    def _extra_body(self) -> dict[str, Any]:
+        """Provider-specific request fields; none for a plain OpenAI-compatible API."""
+        return {}
+
+    def _clean(self, message: dict[str, Any]) -> dict[str, Any]:
+        """The assistant message as it goes back into the history."""
+        return message
+
     # -- one turn -----------------------------------------------------------------------
     def run(self, prompt: str, on_event: Callable[[AgentEvent], None], cancel: threading.Event) -> AgentResult:
         if not self.api_key:
@@ -291,12 +374,21 @@ class ChatAgent(AgentBackend):
         turn = self.start_turn_log(prompt)
         system = self._system_prompt(prompt)
         self._usage = {}
-        self.history.append({"role": "user", "content": prompt})
+        self._anchor = {"role": "user", "content": prompt}
+        self.history.append(self._anchor)
         self._trim_history()
 
         retried = False
         delegated = False   # did a real handover actually happen this turn?
-        for _ in range(max(1, self.settings.max_tool_calls)):
+        # A cap of 0 means none: the stall watch alone decides when the loop is going
+        # nowhere (agents/stall.py). A positive cap still applies, for a provider whose
+        # per-minute budget makes a long loop a rate limit (Groq's free tier).
+        cap = int(self.settings.max_tool_calls or 0)
+        watch = StallWatch(getattr(self.settings, "stall_rounds", 3))
+        self._research = "write_report" in {schema["function"]["name"] for schema in self._offered}
+        step = 0
+        while cap <= 0 or step < cap:
+            step += 1
             if cancel.is_set():
                 turn.close("cancelled", False, time.time() - started)
                 return AgentResult(False, "Cancelled.", None, time.time() - started, cancelled=True)
@@ -318,7 +410,11 @@ class ChatAgent(AgentBackend):
                     # limit on a single free key for a whole evening.
                     turn.raw({"error": str(exc)[:400], "status": getattr(exc, "status", None)})
                     reason = ("the free model's per-minute limit was used up" if getattr(exc, "status", None) == 429
+                              else "its replies came back garbled" if getattr(exc, "garbled", False)
                               else "the fast model couldn't be reached")
+                    moved = self._fall_back(prompt, reason, on_event, cancel, turn)
+                    if moved is not None:
+                        return moved
                     moved = self._escalate(prompt, reason, on_event, started, turn)
                     if moved is not None:
                         return moved
@@ -342,6 +438,7 @@ class ChatAgent(AgentBackend):
                                        cancelled=isinstance(second, Cancelled))
 
             turn.raw({"assistant": message})
+            message = self._clean(message)
             self.history.append(message)
             calls = message.get("tool_calls") or []
             text = (message.get("content") or "").strip()
@@ -374,12 +471,24 @@ class ChatAgent(AgentBackend):
                 if name == "delegate_to_claude":
                     delegated = True
                 result = tool_registry.call(self.context, name, arguments)
+                watch.call(name, arguments, result)
                 # The log and the canvas get the whole result; only the copy that will be
                 # resent on every remaining round is capped.
                 turn.raw({"tool": name, "arguments": arguments, "result": result})
                 on_event(AgentEvent("text", text=result))
                 self.history.append({"role": "tool", "tool_call_id": call.get("id", name), "name": name,
                                      "content": _fit(result, self.settings.tool_result_chars)})
+
+            if watch.end_round():
+                # Going nowhere: stop and say why, in the loop's own terms. Not handed on --
+                # the reason is what the user needs to decide what to try instead.
+                reason = watch.explain()
+                turn.raw({"stalled": watch.reasons, "usage": dict(self._usage)})
+                self.history.append({"role": "assistant", "content": reason})
+                turn.close(reason, False, time.time() - started)
+                return AgentResult(False, reason, None, time.time() - started, detail=reason,
+                                   data={"usage": dict(self._usage), "model": self.settings.model,
+                                         "stalled": list(watch.reasons)})
 
         # Out of tool rounds. This is the commonest "too complex for the fast tier"
         # signal there is, so it is the one that most needs to move up rather than come
@@ -406,15 +515,49 @@ class ChatAgent(AgentBackend):
         }
         if with_tools:
             body["tools"] = getattr(self, "_offered", None) or tool_registry.schemas(self.context)
-        payload = self._post_pooled(json.dumps(body).encode("utf-8"), cancel)
-        self._note_usage(payload)
+        body.update(self._extra_body())
+        chain = self._model_chain()
+        offered = {schema["function"]["name"] for schema in body.get("tools") or []}
+        problems: list[str] = []
+        for model in chain:
+            body["model"] = model
+            payload = self._post_pooled(json.dumps(body).encode("utf-8"), cancel)
+            self._note_usage(payload)
+            if "error" in payload and not payload.get("choices"):
+                raise ChatApiError(f"{self.label} error: {payload['error'].get('message', payload['error'])}")
+            choices = payload.get("choices") or []
+            if not choices:
+                raise ChatApiError(f"{self.label} returned no answer.")
+            message = choices[0].get("message") or {}
+            if len(chain) == 1 and model == self.settings.model and not self._fallback_models():
+                return message                      # no fallback configured: nothing to switch to
+            problem = garbled(message, offered, str(choices[0].get("finish_reason") or ""))
+            if not problem:
+                if model != self.settings.model:
+                    self._usage["model_used"] = model
+                return message
+            # A broken server, not a bad answer: the next model gets the same request, and
+            # this one sits out for a while so every request doesn't pay for it first.
+            problems.append(f"{model.rsplit('/', 1)[-1]}: {problem}")
+            self._usage["garbled"] = self._usage.get("garbled", 0) + 1
+            _DEGRADED[model] = time.time() + 60 * float(getattr(self.settings, "degrade_minutes", 10) or 10)
+            log.warning("%s gave a garbled reply (%s); %s", model, problem,
+                        "trying the next model" if model != chain[-1] else "no NVIDIA model left")
+        error = ChatApiError(f"{self.label}'s replies came back garbled ({'; '.join(problems)}).")
+        error.status, error.garbled = 502, True
+        raise error
 
-        if "error" in payload and not payload.get("choices"):
-            raise ChatApiError(f"{self.label} error: {payload['error'].get('message', payload['error'])}")
-        choices = payload.get("choices") or []
-        if not choices:
-            raise ChatApiError(f"{self.label} returned no answer.")
-        return choices[0].get("message") or {}
+    def _fallback_models(self) -> list[str]:
+        return [m for m in getattr(self.settings, "fallback_models", None) or [] if m and m != self.settings.model]
+
+    def _model_chain(self) -> list[str]:
+        """The main model, then the fallbacks -- minus any sitting out after a garbled reply.
+        When every one is sitting out, the main model is tried anyway: a stale mark must
+        not leave a brain with nothing to ask."""
+        now = time.time()
+        chain = [self.settings.model, *self._fallback_models()]
+        live = [m for m in chain if _DEGRADED.get(m, 0) <= now]
+        return live or chain[:1]
 
     def _post_pooled(self, data: bytes, cancel: threading.Event | None) -> dict[str, Any]:
         """Send once per key until one isn't rate limited.
@@ -524,23 +667,34 @@ class ChatAgent(AgentBackend):
 
         Dropping from the front is safe; dropping a tool message on its own is not, so a
         head that begins mid-exchange is dropped as far as the next real user turn.
+
+        Never past this turn's own request, though. With no step cap a long research turn
+        outgrew both budgets, the front-first trim took the request with it, and the model
+        -- left with only the system prompt -- wrote a document about its own instructions
+        (2026-11-10). Inside the turn only tool results shrink, never the question.
         """
+        anchor = getattr(self, "_anchor", None)
+        floor = next((i for i, m in enumerate(self.history) if m is anchor), len(self.history))
         limit = max(4, self.settings.history_messages)
         if len(self.history) > limit:
-            self.history = self.history[-limit:]
+            cut = min(len(self.history) - limit, floor)
+            self.history = self.history[cut:]
         budget = max(1000, self.settings.history_chars)
-        while len(self.history) > 2 and self._size() > budget:
+        while len(self.history) > 2 and self._size() > budget and self.history[0] is not anchor:
             self.history.pop(0)
         # A tool result with no assistant message asking for it, or an assistant message
         # whose tool results were just dropped, is rejected by the API outright.
-        while self.history and (self.history[0].get("role") in ("tool", "assistant")):
+        while self.history and self.history[0] is not anchor and \
+                self.history[0].get("role") in ("tool", "assistant"):
             self.history.pop(0)
+        if self._size() > budget:
+            self._digest_stale_tools(tight=True)
 
     def _size(self) -> int:
         return sum(len(str(m.get("content") or "")) + len(json.dumps(m.get("tool_calls") or []))
                    for m in self.history)
 
-    def _digest_stale_tools(self) -> None:
+    def _digest_stale_tools(self, tight: bool = False) -> None:
         """Shorten every tool result except the round just run.
 
         A result matters in full while the model is reacting to it. One round later it has
@@ -554,7 +708,8 @@ class ChatAgent(AgentBackend):
             if self.history[i].get("tool_calls"):
                 fresh = i
                 break
-        limit = max(40, self.settings.stale_tool_chars)
+        # Tight: the turn alone is over budget, so older results keep only their gist.
+        limit = 120 if tight else max(40, self.settings.stale_tool_chars)
         for message in self.history[:fresh]:
             if message.get("role") == "tool":
                 message["content"] = _fit(str(message.get("content") or ""), limit)
@@ -589,6 +744,28 @@ class OpenRouterAgent(ChatAgent):
     }
 
 
+class NvidiaAgent(ChatAgent):
+    """NVIDIA's hosted Nemotron: fast tool calls, and context enough to research in place."""
+
+    name = "nvidia"
+    label = "NVIDIA"
+    api_url = "https://integrate.api.nvidia.com/v1/chat/completions"
+    delegate_rule = RESEARCH_RULE
+
+    def _extra_body(self) -> dict[str, Any]:
+        # Nemotron 3's reasoning pass. Off, a tool call took 1.1 s instead of 2.7 s -- right
+        # for "open Spotify", wrong for a report: the first report written without it got
+        # a fact wrong (Genoa's memory channels). So "research" turns it on exactly when
+        # write_report is offered; "on" and "off" force it.
+        mode = str(getattr(self.settings, "thinking", "research")).lower()
+        think = mode in ("on", "true", "always") or (mode == "research" and getattr(self, "_research", False))
+        return {"chat_template_kwargs": {"enable_thinking": think}}
+
+    def _clean(self, message: dict[str, Any]) -> dict[str, Any]:
+        # The reasoning is for this round only; resending it every round is pure cost.
+        return {k: v for k, v in message.items() if k not in ("reasoning_content", "reasoning")}
+
+
 def list_models(agent: ChatAgent) -> str:
     """`python main.py models`: what this key can actually run, newest first."""
     if not agent.api_key:
@@ -608,6 +785,7 @@ def list_models(agent: ChatAgent) -> str:
 
 class ChatApiError(RuntimeError):
     retry_without_tools = False
+    garbled = False             # every model in the chain answered with noise (garble.py)
     status = 0                  # the HTTP status, when there was one
     retry_after = 0.0           # seconds the provider asked us to wait (429 only)
 
