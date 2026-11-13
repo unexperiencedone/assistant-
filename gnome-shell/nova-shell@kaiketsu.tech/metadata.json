@@ -1,0 +1,8 @@
+{
+  "uuid": "nova-shell@kaiketsu.tech",
+  "name": "Nova Shell Bridge",
+  "description": "Lets the Nova voice assistant see which window is in front, read and set the clipboard, press keys, place its own windows and take a still of a screen. Wayland gives ordinary apps none of these; GNOME Shell has all of them. Exposed on the session bus as org.kaiketsu.NovaShell.",
+  "shell-version": ["45", "46", "47", "48", "49", "50"],
+  "url": "https://github.com/unexperiencedone/assistant-",
+  "version": 1
+}
