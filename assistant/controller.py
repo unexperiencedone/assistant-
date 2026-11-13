@@ -130,6 +130,7 @@ class Controller(CaptureCommands, PointingCommands):
         self.phone = phone
         if self.automations is not None:
             bus.subscribe("macro_done", self._on_macro_done)
+        bus.subscribe("barge_in", self._on_barge_in)
         self.settings = settings
         self.bus = bus
         self.speaker = speaker
@@ -509,6 +510,23 @@ class Controller(CaptureCommands, PointingCommands):
         if source != "voice":
             return True, rest
         return heard or self._reply_window_open(), rest
+
+    def _on_barge_in(self, event) -> None:
+        """Someone talked over Nova and the microphone took it as a request (microphone.py).
+
+        Cutting Nova off is itself addressing it, so the words need no "Nova" in front,
+        on the same terms a reply to a question doesn't. That holds only when the voice
+        is known to be the owner's or the wake word was said: otherwise anyone speaking
+        in the room would be giving commands, so Nova takes up its sentence again and
+        the words are dropped as any speech without the wake word is."""
+        if event.data.get("stage") != "accepted":
+            return
+        a = self.settings.assistant
+        named, _rest = strip_wake_word(event.data.get("text", ""), a.wake_word, getattr(a, "wake_aliases", ()))
+        if named or self._voice_trusted() or self._reply_window_open():
+            self._expect_reply()
+        else:
+            self.speaker.resume()
 
     def _expect_reply(self) -> None:
         self.awaiting_reply = True

@@ -114,16 +114,24 @@ class _PipeStream:
     def __init__(self, proc: subprocess.Popen, width: int) -> None:
         self.proc = proc
         self.width = width
+        self._front = bytearray()      # audio handed back by unread(), read before the pipe
+
+    def unread(self, data: bytes) -> None:
+        """Put audio at the front of the stream, so the next read() returns it first.
+        How the words that interrupted Nova (heard on the echo-cancelled stream) become
+        the start of the request the ordinary capture then records."""
+        self._front[:0] = data
 
     def read(self, frames: int) -> bytes:
         import select
 
         wanted = frames * self.width
-        out = bytearray()
+        out = bytearray(self._front[:wanted])
+        del self._front[:wanted]
         pipe = self.proc.stdout
-        if pipe is None:
-            raise OSError("the microphone stream is closed")
         while len(out) < wanted:
+            if pipe is None:
+                raise OSError("the microphone stream is closed")
             ready, _, _ = select.select([pipe], [], [], self.STALL_SECONDS)
             if not ready:
                 raise OSError(f"the microphone sent nothing for {self.STALL_SECONDS:.0f}s (pw-record stalled)")
@@ -139,9 +147,10 @@ class _PipeStream:
         import select
 
         pipe = self.proc.stdout
+        dropped = len(self._front)
+        self._front.clear()
         if pipe is None:
-            return 0
-        dropped = 0
+            return dropped
         while select.select([pipe], [], [], 0)[0]:
             block = os.read(pipe.fileno(), 65536)
             if not block:
@@ -186,6 +195,146 @@ class PipeWireMicrophone(sr.AudioSource):
         if self.stream is not None:
             self.stream.close()
             self.stream = None
+
+
+# -- hearing the user while Nova talks ---------------------------------------------------------
+# The node an echo-cancelled copy of the microphone appears under. Never the default input:
+# other apps keep the real microphone, and only Nova asks for this one by name.
+EC_SOURCE = "nova_ec_source"
+
+_EC_CONF = """\
+# Written by Nova (assistant/linux/audio.py) each time it starts. A private PipeWire
+# filter: the microphone with whatever the speakers are playing subtracted from it.
+context.properties = {{ log.level = 0 }}
+context.spa-libs = {{
+    audio.convert.* = audioconvert/libspa-audioconvert
+    support.*       = support/libspa-support
+}}
+context.modules = [
+    {{ name = libpipewire-module-rt args = {{ }} flags = [ ifexists nofail ] }}
+    {{ name = libpipewire-module-protocol-native }}
+    {{ name = libpipewire-module-client-node }}
+    {{ name = libpipewire-module-adapter }}
+    {{ name = libpipewire-module-echo-cancel
+        args = {{
+            monitor.mode = true
+            library.name = aec/libspa-aec-webrtc
+            capture.props = {{ node.name = "nova_ec.capture"{target} }}
+            source.props = {{
+                node.name = "{source}"
+                node.description = "Nova microphone (echo cancelled)"
+                priority.session = 1
+                priority.driver = 1
+            }}
+            aec.args = {{
+                webrtc.gain_control = false
+                webrtc.extended_filter = true
+                webrtc.noise_suppression = true
+                webrtc.high_pass_filter = true
+            }}
+        }}
+    }}
+]
+"""
+
+
+class EchoCancelledMicrophone:
+    """A second microphone stream with the speakers' sound removed, for hearing the user
+    over Nova's own voice.
+
+    PipeWire ships WebRTC's echo canceller as a module. It runs here in a PipeWire
+    process of Nova's own (`pipewire -c <this config>`), so nothing is installed, no
+    system setting changes, the default microphone stays what it was, and the filter is
+    gone when Nova exits. `monitor.mode` takes the reference from the default output's
+    monitor, so everything the laptop plays is subtracted, not only Nova's voice.
+
+    Measured on this laptop's built-in speaker and microphone (2026-11-13), playing
+    Nova's cached lines: the raw microphone heard them at RMS 196-240 and the speech
+    detector called 11-29% of those frames speech; this stream heard RMS 3-5 (35 dB
+    less, below the room's own noise) and the detector called none. With the module's
+    noise suppression off the reduction was only 10-15 dB, so it stays on.
+
+    That suppression is also why this stream is only listened to while Nova talks. It
+    changes how a voice sounds, and the voiceprint was enrolled on the plain microphone;
+    ordinary listening stays on the plain stream so the owner check is unaffected.
+    """
+
+    WIDTH = 2
+
+    def __init__(self, target: str = "", rate: int = 16000) -> None:
+        self.target = target
+        self.rate = rate
+        self._filter: subprocess.Popen | None = None
+        self._stream: _PipeStream | None = None
+
+    @staticmethod
+    def supported() -> bool:
+        import glob
+
+        return bool(shutil.which("pipewire") and shutil.which("pw-record")
+                    and glob.glob("/usr/lib/*/spa-0.2/aec/libspa-aec-webrtc.so"))
+
+    def _conf_path(self) -> str:
+        import os
+
+        folder = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp", "nova")
+        os.makedirs(folder, exist_ok=True)
+        return os.path.join(folder, "echo-cancel.conf")
+
+    def start(self, timeout: float = 4.0) -> bool:
+        """True once the cancelled stream is open. False leaves Nova as it was: half-duplex."""
+        import time
+
+        if not self.supported():
+            return False
+        path = self._conf_path()
+        # A filter left by a Nova that was killed rather than stopped. The config path is
+        # Nova's own, so this can only match that process.
+        subprocess.run(["pkill", "-f", f"pipewire -c {path}"], capture_output=True)
+        target = f' target.object = "{self.target}"' if self.target else ""
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(_EC_CONF.format(target=target, source=EC_SOURCE))
+        self._filter = subprocess.Popen(["pipewire", "-c", path], stdin=subprocess.DEVNULL,
+                                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if self._filter.poll() is not None:
+                return False
+            if any(src["name"] == EC_SOURCE for src in sources()):
+                break
+            time.sleep(0.2)
+        else:
+            self.close()
+            return False
+        proc = subprocess.Popen(
+            ["pw-record", "--raw", "--rate", str(self.rate), "--channels", "1", "--format", "s16",
+             "--latency", "40ms", "--media-role", "Communication", "--target", EC_SOURCE, "-"],
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, bufsize=0)
+        self._stream = _PipeStream(proc, self.WIDTH)
+        return True
+
+    def read(self, frames: int) -> bytes:
+        if self._stream is None:
+            raise OSError("the echo-cancelled stream is closed")
+        return self._stream.read(frames)
+
+    def discard(self) -> int:
+        return self._stream.discard() if self._stream is not None else 0
+
+    def close(self) -> None:
+        if self._stream is not None:
+            self._stream.close()
+            self._stream = None
+        if self._filter is not None:
+            try:
+                self._filter.terminate()
+                self._filter.wait(timeout=2)
+            except Exception:
+                try:
+                    self._filter.kill()
+                except Exception:
+                    pass
+            self._filter = None
 
 
 class PcmPlayer:

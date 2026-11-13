@@ -54,6 +54,8 @@ class SpeechSettings:
     phrase_time_limit: float = 30
     min_avg_logprob: float = -1.0         # Whisper confidence below this is treated as noise (see audio/gate.py)
     microphone: str = ""                  # Linux: part of an input's name ("Digital Microphone"); "" = the default, unless it hears nothing
+    barge_in: bool = True                 # talk over Nova and it stops to listen (Linux, PipeWire echo cancellation)
+    barge_in_ms: int = 250                # how much continuous speech counts as an interruption
 
 
 @dataclass

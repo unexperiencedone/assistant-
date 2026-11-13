@@ -62,6 +62,27 @@ def _for_speech(text: str) -> str:
     return text
 
 
+# Roughly how fast the voice gets through text, counted in characters. Only used to guess
+# which sentence a cut-off line had reached; a guess that is early repeats a sentence, one
+# that is late would skip words, so it leans early.
+CHARS_PER_SECOND = 13.0
+_SENTENCE_END = re.compile(r"(?<=[.!?…])\s+")
+
+
+def unsaid_part(text: str, spoken_for: float) -> str:
+    """The sentences of `text` not yet finished after `spoken_for` seconds of speaking."""
+    if spoken_for <= 0:
+        return text
+    reached = spoken_for * CHARS_PER_SECOND
+    sentences = _SENTENCE_END.split(text)
+    position = 0.0
+    for index, sentence in enumerate(sentences):
+        position += len(sentence) + 1
+        if position > reached:
+            return " ".join(sentences[index:]).strip()
+    return ""
+
+
 class Speaker(ABC):
     def __init__(self, settings: VoiceSettings, bus: EventBus) -> None:
         self.settings = settings
@@ -74,6 +95,10 @@ class Speaker(ABC):
         # the delivery record can say whether its tags were performed or stripped.
         self.last_engine = "local"
         self.last_how = ""
+        # The line being spoken and when it started, for interrupt() and resume().
+        self._current: tuple | None = None
+        self._current_since = 0.0
+        self._cut: list[tuple] = []     # what the last interrupt() left unsaid
         self._thread = threading.Thread(target=self._worker, name="tts", daemon=True)
         self._thread.start()
 
@@ -100,6 +125,40 @@ class Speaker(ABC):
                 break
         self._interrupt.set()
 
+    def interrupt(self) -> list[tuple]:
+        """Stop like stop(), but give back what went unsaid, so it can be picked up again
+        if the interruption turns out to be nothing (resume()).
+
+        Each entry is (text, checked, seconds_spoken): the line in progress with how long
+        it had been playing, then the queued lines with 0.
+        """
+        unsaid: list[tuple] = []
+        current = self._current
+        if current is not None and self._speaking.is_set():
+            unsaid.append((current[0], current[1], max(0.0, time.time() - self._current_since)))
+        while True:
+            try:
+                text, checked = self._queue.get_nowait()
+            except queue.Empty:
+                break
+            unsaid.append((text, checked, 0.0))
+        self._interrupt.set()
+        self._cut = unsaid
+        return unsaid
+
+    def resume(self) -> bool:
+        """Carry on after a false alarm: the line that was cut restarts at the sentence it
+        was in, and the queued lines follow. Straight onto the queue, since these lines
+        already went through say()'s tag check. True if there was anything left to say."""
+        unsaid, self._cut = self._cut, []
+        said = False
+        for text, checked, spoken_for in unsaid:
+            rest = unsaid_part(text, spoken_for)
+            if rest:
+                self._queue.put((rest, checked))
+                said = True
+        return said
+
     @property
     def is_busy(self) -> bool:
         return self._speaking.is_set() or not self._queue.empty()
@@ -119,6 +178,7 @@ class Speaker(ABC):
         while True:
             text, checked = self._queue.get()
             self._interrupt.clear()
+            self._current, self._current_since = (text, checked), time.time()
             self._speaking.set()
             self.last_active_at = time.time()
             self.bus.status("speaking")

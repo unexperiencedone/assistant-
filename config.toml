@@ -34,6 +34,12 @@ phrase_time_limit = 15             # one piece; longer requests continue as join
 # Linux: which input to listen on, as GNOME's sound panel names it. Empty = the default
 # input, except that one which hears nothing (an empty headphone jack) is skipped.
 microphone = ""
+# Barge-in: talk over Nova and it stops to listen, the way you'd interrupt a person. While
+# Nova speaks, a second microphone stream with the speakers' sound cancelled out of it
+# (PipeWire's WebRTC echo canceller, run privately by Nova) is watched for your voice.
+# false = Nova hears nothing until it has finished talking, as before 2026-11-13.
+barge_in = true
+barge_in_ms = 250              # continuous speech needed to count; raise it if Nova stops for coughs
 # Whisper's average log-probability for the phrase; below this it was guessing
 # (background audio, mumbling) and the phrase is ignored. Lower it (e.g. -1.2) if
 # real requests get ignored, raise it (e.g. -0.8) if noise still gets through.
