@@ -1,0 +1,1313 @@
+# Nova to Jarvis: the implementation guide
+
+| | |
+|---|---|
+| **Written** | 2026-11-13, from a full read of the repo, Nova's service log since 2026-11-06, and the 23 earlier coding sessions on this project |
+| **For** | Any coding agent (Claude Sonnet or Opus, Antigravity, opencode) picking up one work package at a time |
+| **Owner** | Aakshant Kumar. Decisions marked **Owner decides** are his, not the agent's |
+| **Companions** | `AGENTS.md` (rules for this machine), `docs/decisions.md` (why past changes were made) |
+
+> **Summary.** Nova today is a good reactive voice tool: 40,000 lines, 1054 passing
+> tests, a sound cost ladder. It is not yet Jarvis, for six reasons that this guide turns
+> into 24 work packages: it misreads or drops what was said, its automations start jobs
+> without finishing them, it converses slowly, it does not know the situation it is in,
+> it never speaks first for a good reason, and it cannot be handed real work to do alone.
+> Parts A and B (understanding commands, finishing automations) come first because they
+> are what the owner hits every day.
+
+## How to use this guide
+
+1. Read sections 1 to 3 once. They do not change.
+2. Pick the first work package in the status table (section 4) that is `todo` and whose
+   dependencies are `done`. Do one package per session. Do not start a second.
+3. Follow the working rules in section 3 exactly. They are short and each exists because
+   breaking it cost something before.
+4. When the package's acceptance checks pass, set its status to `done` in section 4, add
+   an entry to `docs/decisions.md`, and commit.
+5. If you are blocked, set the status to `blocked`, write one line under it saying what
+   you need, and stop. Do not improvise around a blocker.
+
+---
+
+## 1. The vision, in plain words
+
+The owner says "like Iron Man's Jarvis". This is what that means for Nova, written so
+that every work package can be checked against it.
+
+**Jarvis is not a voice remote control.** A voice remote runs a command when it hears
+the right words. Jarvis is someone you work with. The difference shows in eight ways:
+
+1. **It understands what you mean, however you say it.** "Play something by Arijit",
+   "put Arijit on", "Arijit Singh laga do" and "play that again" are one request said
+   four ways. You never have to learn Nova's phrases; Nova learns yours.
+2. **It finishes.** You state the outcome once. Either it is done, with proof ("Playing
+   Tum Hi Ho"), or Nova says exactly what is in the way. It never opens Spotify and tells
+   you to pick a song yourself.
+3. **It talks like a person.** It answers within about a second, you can cut it off
+   mid-sentence, and it does not need its name before every line.
+4. **It knows what is going on.** It knows you are in a call, coding, watching a video or
+   away from the desk, without being told, and behaves differently in each.
+5. **It speaks first when it matters, and stays quiet when it does not.** "The build you
+   left running failed" is worth saying. A vaguely related memory from October is not.
+6. **It takes real work off you.** "Research this and write it up", "fix that bug",
+   "sort my mail", "post about this project": you hand the job over, carry on with
+   something else, and get back a finished result with evidence that it is right.
+7. **It gets cheaper and more yours over time.** The first time, a model works it out.
+   By the fifth time it is an instant saved routine. It learns your preferences from
+   what you approve and reject.
+8. **It can be trusted with your accounts.** It asks before anything that sends, spends,
+   posts or deletes, and it never claims to have done something it did not do.
+
+**"An extension of me in the digital world"** means the end of that line: Nova acts as
+you would, in your accounts, to your standards, within limits you set, while you are
+doing something else or asleep. You review results; you do not supervise steps.
+
+What the vision does **not** mean: a general chatbot, a product for other people yet, or
+more features. Nova already has more capabilities than it uses well. Nearly every
+package below makes existing parts work together; few add a new one.
+
+Figure 1 below shows the one structural change the whole guide builds toward.
+
+```mermaid
+flowchart LR
+    subgraph today["Today: reactive"]
+        direction TB
+        U1[You speak] --> R1[Router picks a path] --> X1[Path runs] --> A1[Nova answers]
+    end
+    subgraph target["Target: a loop that is always running"]
+        direction TB
+        S[Situation: what is going on] --> D{Decide}
+        V[You speak] --> D
+        E[Events: mail, a job ending, a meeting soon] --> D
+        D --> ACT[Act: do the work]
+        D --> SAY[Speak or show a card]
+        D --> HOLD[Stay quiet]
+        ACT --> S
+    end
+    today -.->|this guide| target
+```
+
+*Figure 1: From a request pipeline to an agent loop — today nothing happens unless you
+speak; in the target, your voice is one input among several and Nova decides when to
+act, speak or stay silent.*
+
+---
+
+## 2. Where Nova is today
+
+Every claim here was checked on 2026-11-13. Re-check before relying on one: the code
+moves.
+
+| Area | State | Evidence |
+|---|---|---|
+| Tests | 1054 pass in about 20 s | `.venv/bin/python -m unittest discover -s tests` |
+| Cost ladder | Works: regex intents, saved automations, loose match, free model, Claude last | `controller.handle`, `assistant/routes.py` |
+| Share of requests that reach a model | Still the majority most weeks (week 42: 115 of 165) | `data/routes.json` |
+| Front-door brain | NVIDIA Nemotron, Groq behind it | `[agents] default = "nvidia"` |
+| Barge-in | Shipped 2026-11-13, not yet tried by a human voice | `docs/decisions.md` |
+| End-of-speech detection | Loudness plus a 1.0 s pause plus a 0.7 s wait: about 1.7 s of silence before transcription is final | `[speech] pause_threshold`, `continuation_seconds` |
+| Model replies | Not streamed; the whole answer arrives before the voice starts | `ChatAgent._chat` uses one blocking request |
+| Per-turn timing | None recorded | no stage timings anywhere in `assistant/` |
+| Proactive behaviour | Clock-driven only: goals, reminders, a greeting; plus AfterThought | `goals/service.py`, `schedule/`, `afterthought/` |
+| AfterThought suggestions | Owner: "the replies don't make any sense". Log shows suggestions at similarity 0.51 to 0.60, one spoken as "From on Saturday, Claude, Claude: Claude Code. Useful?" | service log; `[afterthought] threshold = 0.55` |
+| Coding by a free model | opencode on Nemotron passed 4 of 4 small tasks; no isolation, no verify loop, no review | `assistant/agents/opencode_cli.py` |
+| Research | Fixed, fact-checked pipeline works (502 s, free, 59 claims checked on one real job) | `assistant/research/pipeline.py` |
+| Claude budget | Weekly limit hit 11 to 13 Nov; an hourly mail check had used about half | session transcripts; now scripted in `assistant/mail/` |
+
+Two rules follow from the last row and apply to every package: **anything that runs
+unprompted must cost nothing** (rules, local models, free brains), and **Claude is for
+escalation only**.
+
+---
+
+## 3. Working rules for the implementing agent
+
+Read `AGENTS.md` first; it wins over this section where they differ.
+
+**Before writing code**
+
+- Read every file listed under the package's "Read first". Names in this guide were
+  correct on 2026-11-13; if a function is not where the guide says, find it with Grep
+  before assuming it is gone.
+- Run the suite. If it is not green before you start, stop and report.
+
+**While writing code**
+
+- Python is `.venv/bin/python` (3.14 here, although `AGENTS.md` still says 3.11). Never
+  the system `python3`.
+- Small modules, one job each. Modules talk through `EventBus` topics
+  (`assistant/events.py`), never by reaching into each other.
+- No new dependencies unless the package says so. No Anthropic API calls, ever.
+- Write the tests in the package's "Tests" list before or with the code. Test names in
+  this repo are sentences (`test_a_click_does_not`); follow that.
+- Comments say why, in the repo's existing voice, with the date and the evidence when a
+  choice came from a measurement.
+- New UI state is a slice in `AppState.__init__`, set in `_on_event`
+  (`assistant/state.py`). Never resend the whole snapshot.
+- Anything reporting agent progress on the bus carries `task=<id>`.
+- Every new behaviour gets a setting in `config.toml` with a default that can turn it
+  off, documented in a comment beside it, and a field in `assistant/config.py`.
+
+**Never**
+
+- Never edit a file under `automations/` directly. Proposals go to
+  `automations/pending/`; the owner says "keep that automation".
+- Never delete or overwrite user files; use `gio trash`. Never `sudo`, never
+  `git reset --hard`, never `git push --force`.
+- Never test a destructive permission against a real file. Use a scratch folder.
+- Never print or commit `.env`, `data/nova_token`, or any token file.
+- Never add a co-author trailer to commits. The owner is the sole author.
+
+**When done**
+
+1. `.venv/bin/python -m unittest discover -s tests` and
+   `.venv/bin/python -m compileall -q assistant` both clean.
+2. Canvas changed? `npm run build` in `canvas/` and commit the built files.
+3. `systemctl --user restart nova.service`, wait 30 s, read
+   `journalctl --user -u nova.service -n 40` for errors.
+4. Add an entry to `docs/decisions.md` in its format: what was broken (with evidence) or
+   why the change was needed, what was done, how to undo it, what is unverified.
+5. Update the status table in section 4.
+6. Commit on the current branch with a message in the repo's style
+   (`feat(voice): ...`, `fix(automation): ...`). Do not push unless asked.
+
+**Reporting honestly.** If a check could not be run (it needs the owner's voice, a
+signed-in account, a physical action), say so under "Open" in the decision entry. Do
+not write "verified" for anything you did not observe.
+
+---
+
+## 4. The work packages
+
+Table 1 is the whole plan. Do them in this order unless a dependency says otherwise.
+
+| ID | Package | Depends on | Size | Status |
+|---|---|---|---|---|
+| A1 | Stop dropping real requests as "not for me" | — | S | todo |
+| A2 | One normaliser for every matcher | — | S | todo |
+| A3 | Command frames: actions and slots, not phrases | A2 | L | todo |
+| A4 | Slot resolvers and defaults instead of open questions | A3 | M | todo |
+| A5 | Follow-ups, corrections and compound commands | A3 | M | todo |
+| A6 | The golden utterance set | A2 | M | todo |
+| A7 | Small interpretation fixes | — | S | todo |
+| B1 | Every automation proves it finished | — | M | todo |
+| B2 | Linux audit of all 20 automations, `nova macro doctor` | B1 | M | todo |
+| B3 | General automations replace one-off ones | A3, B1 | M | todo |
+| B4 | Agent turns must finish too | — | S | todo |
+| B5 | One brain chain for errands | — | S | todo |
+| B6 | Pending proposals do not rot | E2 | S | todo |
+| C1 | Turn timing trace | — | S | todo |
+| C2 | Speech-detector endpointing | C1 | M | todo |
+| C3 | Streamed replies | C1 | L | todo |
+| C4 | Barge-in follow-ups | — | S | todo |
+| D1 | The situation snapshot | — | M | todo |
+| E1 | AfterThought stops talking nonsense | — | S | todo |
+| E2 | The initiative engine | D1 | L | todo |
+| E3 | Long-task companion | E2 | S | todo |
+| F1 | Jobs: hand work over and get it back | D1 | L | todo |
+| F2 | The coding worker | F1 | L | todo |
+| F3 | The autonomy ladder | F1 | M | todo |
+| F4 | Workflow agents for mail and posting | F1, F3 | L | todo |
+| G1 | One pending-question mechanism in the controller | — | M | todo |
+| G2 | CI and documentation drift | — | S | todo |
+
+*Table 1: Work packages in order — A and B fix what fails daily, C makes conversation
+feel right, D and E make Nova proactive, F lets it work alone, G is upkeep.*
+
+Sizes: S is under half a day for a capable agent, M about a day, L several sessions
+(split it and commit each part).
+
+---
+
+## Part A — Understanding what was said
+
+This part has the owner's special emphasis. The complaint, in his words: "we have many
+commands but still it's more like step by step hardcoded". The log agrees. The cause is
+structural: Nova matches **phrases**, and people speak in **meanings**.
+
+Figure 2 shows the interpretation path this part builds. The first two stages exist; the
+rest is new or repaired.
+
+```mermaid
+flowchart TD
+    H[Heard text] --> ADDR{For Nova?<br/>A1}
+    ADDR -->|no| CHIP[Quiet chip: 'was that for me?']
+    ADDR -->|yes| N[Normalise<br/>A2]
+    N --> STRICT{Strict intent or<br/>automation phrase?}
+    STRICT -->|yes| RUN[Run it]
+    STRICT -->|no| FR{Frame by rules<br/>A3}
+    FR -->|parsed| RES[Resolve slots, apply defaults<br/>A4, A5]
+    FR -->|no| FM{Frame by free model<br/>A3}
+    FM -->|parsed| RES
+    FM -->|talk| TALK[Conversation]
+    FM -->|no| AG[Agent with tools]
+    RES -->|all slots filled| RUN
+    RES -->|a required slot missing,<br/>no default| ASK[One question with options]
+    RUN --> DONE[Verified result, said in words<br/>Part B]
+```
+
+*Figure 2: How an utterance becomes an action — phrases are tried first because they are
+instant, but a meaning-level parse catches every other wording before a paid or slow
+model turn is needed.*
+
+### A1. Stop dropping real requests as "not for me"
+
+**Evidence.** With voice ID on, speech without the wake word is accepted only if
+`Controller._meant_for_me` judges it a confident action. On 2026-11-10 the log shows the
+owner asking Nova directly and being ignored five times in a row:
+
+```
+(not for me) Are you connected to the internet?
+(not for me) Noa, are you connected to the internet?
+(not for me) Do you understand my voice?
+(not for me) and then who I am talking to if it is not for you.
+```
+
+Two faults: "Noa" is a mishearing of "Nova" that the mid-sentence name check
+(`names_wake_word` in `assistant/intents.py`) does not accept, and a direct question to
+"you" is not treated as addressed. The same log also shows a long phone call correctly
+ignored, so the fix must not simply accept everything.
+
+**Read first.** `controller.py`: `handle`, `_addressed`, `_meant_for_me`,
+`_voice_trusted`. `intents.py`: `strip_wake_word`, `names_wake_word`, `_wake_pattern`.
+`understanding.py` whole file. `tests/test_understanding.py`.
+
+**Do.**
+
+1. *Wake-word mishearings.* In `names_wake_word`, when the voice is the verified owner's,
+   also accept a single token at the very start or very end of the sentence that is
+   within edit distance 1 of the wake word and at least 3 letters ("noa", "novo",
+   "nava"). Add `wake_aliases = ["noa", "noah"]` to `config.toml` as the explicit list.
+   Do not loosen the rule for unverified voices.
+2. *Direct address.* Add a rule to `understanding.by_rules`: a sentence that opens with a
+   second-person question or request form ("are you", "can you", "could you", "do you",
+   "did you", "will you", "would you", "have you", "tell me", "show me", "what's",
+   "what is", "how do i") from the verified owner is `ACT` with confidence 0.8, **unless
+   a conversation with someone else is under way**.
+3. *"A conversation with someone else"* is true when three or more owner utterances were
+   judged not-for-me in the last 120 s, or (after D1) when `Situation.in_call` is true.
+   Keep a small deque of timestamps in the controller for the first test.
+4. *Never drop silently.* When an owner utterance is rejected as not-for-me, keep it in
+   `self._last_unaddressed = (text, time)` and publish
+   `heard(text, accepted=False, reason="not for me", recoverable=True)`. The canvas shows
+   a small chip for 8 s. Add an intent `that_was_for_you` ("that was for you", "I was
+   talking to you", "I'm talking to you", "yes you", "I meant you") which replays the
+   kept utterance through `handle` as addressed.
+5. *Log every addressing decision* to `data/addressing.jsonl`:
+   `{ts, text, verdict, reason, source_rule, voice_score, replayed}`. A later replay sets
+   `replayed: true` on the earlier line's id. This file is how the rules get tuned.
+
+**Tests** (`tests/test_addressing.py`): the four log lines above are accepted when no
+other conversation is running; the same sentences are rejected after three recent
+not-for-me utterances; "noa, what time is it" from a verified voice is accepted and from
+an unverified one is not; "that was for you" replays the last rejected utterance once
+and only within 30 s.
+
+**Done when.** Tests pass, and a week of `data/addressing.jsonl` shows no `replayed`
+lines for sentences the new rules should have caught.
+
+### A2. One normaliser for every matcher
+
+**Evidence.** `macros.py` has `_normalize`, `matching.py` has its own cleaning,
+`intents.py` strips the wake word, `understanding.py` has `_clean`. Politeness and
+filler ("could you please", "for me", "right now", "yaar") are handled differently by
+each, so the same sentence can match in one layer and miss in another.
+
+**Do.** Create `assistant/normalise.py` with one function
+`normalise(text) -> Normalised(text, removed)` that, in order: lowercases; strips the
+wake word at either end; removes leading politeness ("please", "can you", "could you",
+"would you", "will you", "i want you to", "i need you to", "i'd like you to", "go ahead
+and", "just"); removes trailing politeness ("please", "for me", "right now", "now",
+"thanks", "thank you", "na", "yaar", "bhai"); collapses whitespace and strips
+punctuation that Whisper adds. Keep the removed words: "right now" matters to a
+reminder. Call it once at the top of `Controller.handle` (after `_addressed`) and pass
+the result to the automation matcher, `match_intent`, the loose matcher and the frame
+parser. Leave each module's own function as a thin call into this one.
+
+**Tests.** A table of 30 raw/expected pairs; every existing intent and automation test
+still passes.
+
+### A3. Command frames: actions and slots, not phrases
+
+**Evidence.**
+
+- `automations/open_website.toml` is named after the general task but opens exactly one
+  site (Google Finance) for four fixed phrasings.
+- Six separate files (`spotify_repeat_all`, `_off`, `_one`, `spotify_shuffle_on`, `_off`,
+  `spotify_smart_shuffle`) are one command with one slot.
+- `data/task_frequency.json` counts `play_song`, `play_music`, `resume_music` and
+  `play_random_youtube` separately, and `scan_gmail_important`,
+  `check_gmail_important` and `gmail_triage` separately. Each is the same job. Split
+  counts mean none reaches the promotion threshold as fast as it should.
+- The service log shows the agent asked "what do you want to listen to right now?" and
+  "need the site name or URL" for requests a person would simply carry out.
+
+**The idea.** A *frame* is what was meant: an action name plus named values.
+"Put Arijit on Spotify", "spotify play arijit" and "Arijit Singh laga do" all become
+`{action: "media.play", slots: {query: "arijit singh", service: "spotify"}}`. Everything
+after interpretation works on frames, so adding a wording never needs a new automation.
+
+**Read first.** `intents.py` (`_RULES`, `Intent`, `match_intent`, `intent_examples`),
+`matching.py`, `classify.py`, `automation/macros.py` (`Macro.match`), `automations/README.md`,
+`automation/promotion.py` (`extract_task`).
+
+**Do.**
+
+1. *The catalogue.* Create `commands.toml` at the repo root, loaded by
+   `assistant/commands/catalogue.py`. One table per action:
+
+   ```toml
+   [media.play]
+   say = "Play {query}"                  # how Nova names this command back to you
+   verbs = ["play", "put on", "start", "laga do", "chalao", "bajao", "listen to"]
+   slots.query   = { type = "text", required = false }
+   slots.service = { type = "choice", values = ["spotify", "youtube", "yt music"], default = "spotify" }
+   when_missing.query = "media.resume"   # "play" alone means carry on, not a question
+   run = "automation:play_song"          # or "intent:<name>", "local:<name>", "agent"
+   examples = ["play tum hi ho", "put some lofi on", "spotify play arijit singh"]
+   aliases = ["play_song", "play_music", "play_random_youtube"]   # old task-type names
+   ```
+
+2. *Start with these action families* (Table 2). Each row is a class of command the
+   owner must be able to say any way he likes. Fill the catalogue from the existing
+   intents and automations; do not invent capabilities Nova lacks.
+
+   | Family | Actions | Existing executor to point at |
+   |---|---|---|
+   | Media | play, resume, pause, next, previous, volume, repeat mode, shuffle mode, what's playing | `play_song`, `media_keys`, `next_track`, `spotify_*`, `_intent_now_playing` |
+   | Apps and windows | open, close, switch to, minimise, show Nova, hide Nova | `system/voice.py` local intents, `minimize_window` |
+   | Web | open site, search (web, Wikipedia, YouTube), read this page | `open_website`, `wikipedia_search`, `play_on_youtube`, `nova web` |
+   | Files | find, open, reveal, find duplicates | `nova sysindex` tools |
+   | System | health, battery, Wi-Fi, volume, settings page | `_intent_laptop_health`, `linux/` |
+   | Phone | torch, find, battery, call, text, notify | `_intent_phone_*` |
+   | Time | time, date, schedule list, add reminder, remove | `schedule/`, `_intent_time` |
+   | Memory | remember, recall, forget, pause | `_intent_memory_*` |
+   | Mail | check important, read latest from a person | `assistant/mail/` |
+   | Information | weather, news, markets, a factual question | `today/`, `ambient/news.py`, agent |
+   | Nova itself | stop, cancel, status, switch brain, new session, quit | urgent intents |
+   | Work | research, write, code, plan, post | agent, `research_report`, Part F jobs |
+
+   *Table 2: Command families the catalogue must cover — every row already has code that
+   does the work; the catalogue only gives each a meaning-level name.*
+
+3. *Parse by rules* (`assistant/commands/parse.py`). For each action, build a pattern
+   from its verbs and slot types: `<verb> <text-slot> [on|in <choice-slot>]` plus the
+   reversed order `<choice> <verb> <text>`. Slot types and their grammars: `text` (the
+   rest of the sentence), `choice` (one of the listed values or their synonyms),
+   `on_off`, `number`, `duration` and `when` (reuse `assistant/schedule/when.py`),
+   `app`, `site`, `person`, `path` (resolved in A4). Return
+   `Frame(action, slots, confidence, source="rules")` or `None`. Two actions matching
+   means the more specific one wins (more literal words matched); a tie returns `None`
+   and lets the model decide.
+
+4. *Parse by a free model* when rules return `None`. Replace `classify.py`'s "which
+   script is this" prompt with one that receives the catalogue's action names,
+   one-line `say` descriptions and slot lists, and returns strict JSON:
+   `{"kind": "act|talk|unknown", "action": "...", "slots": {...}, "confidence": 0..1}`.
+   Validate the JSON in code: an unknown action or slot is `unknown`. Use the same key
+   lane and model as `understanding.by_model`, and make it one call that answers both
+   "act or talk" and "which action", so it does not add a second round trip.
+
+5. *Execute.* `assistant/commands/run.py` maps `Frame.run` to the existing executor:
+   an automation by name with the slots as its parameters, an `_intent_<name>` method, a
+   local handler, or `dispatch` with a brief built from the frame.
+
+6. *Wire it in.* In `Controller.handle`, after the strict automation and intent matches
+   and before `_try_loosely`: `frame = commands.parse(normalised)`. Publish
+   `route(route="frame", name=frame.action)`. Add `frame` to the routes counted as free
+   in `assistant/routes.py`. Keep the loose matcher behind it for now; remove it once
+   A6 shows the frame layer catches everything it did.
+
+7. *Canonical task types.* In `promotion.extract_task`, map the model's `[[TASK: x]]`
+   through every action's `aliases` to the action name before counting. Write a one-off
+   migration that merges the existing counts in `data/task_frequency.json` and keeps a
+   backup beside it.
+
+**Tests** (`tests/test_command_frames.py`): each action's `examples` parse to that action
+by rules; ten rewordings per family parse to the same frame; an unknown action from the
+model is rejected; alias mapping merges the three Gmail task types into one.
+
+**Done when.** The golden set (A6) reaches its target, and a week of `data/routes.json`
+shows `frame` taking requests that used to be `agent:*`.
+
+**Pitfalls.** Do not let the frame layer run anything that sends, pays, posts or
+deletes without the confirmation the old path had. Do not remove a strict intent because
+a frame covers it: strict is still faster and certain. "A bare name said while chatting
+once became a phone call" (see `understanding.py`): person-slot actions need a verb, and
+never fire from a name alone.
+
+### A4. Slot resolvers and defaults instead of open questions
+
+**Evidence.** "Open latest news pages — I tried to open a news page in Chrome but need
+the site name or URL. Which news site…" and "Got it—what do you want to listen to right
+now?". A person would open the news site you usually read and resume your music.
+
+**Do.** `assistant/commands/resolve.py`, one resolver per slot type:
+
+| Slot type | Resolve in this order |
+|---|---|
+| `site` | a name in `[commands.sites]` in `config.toml` (owner's usual sites, e.g. `news = "https://www.bbc.com/news"`); a known site in the local index; anything with a dot is a URL; otherwise the top web result via `agents/web.py` |
+| `app` | `nova sysindex find --kind app`; the running windows list |
+| `path` | `nova sysindex find`; then the last file or folder Nova opened |
+| `person` | phone contacts through the bridge, subject to the profile's Phone visibility |
+| `text` | as heard, with close-spelling tolerance left to the executor (as `click_best` does) |
+| `when`, `duration` | `schedule/when.py` |
+
+Then apply, in order: the catalogue's `default` for the slot; `when_missing.<slot>`
+(switch to another action, such as resume); the value from the last frame of the same
+action within 10 minutes. Only if a *required* slot is still empty, ask **one** question
+through `ClarifyService.ask` with two to four concrete options and a recommended one,
+never an open "which one?".
+
+**Tests.** "open the news" opens the configured site; "play" resumes; "open finance"
+resolves through the sites table; a required slot with no default produces exactly one
+clarify question with options.
+
+### A5. Follow-ups, corrections and compound commands
+
+**Read first.** `tests/test_followup_context.py`, `controller._recent`,
+`controller.carry`, `triage.py` (`_CLAUSES`).
+
+**Do.**
+
+1. Keep `self._last_frame` and `self._last_entities` (last site, app, file, track,
+   person, with timestamps) in the controller, updated when a frame finishes.
+2. *References.* "it", "that", "this one", "the same", "again", "another one" in a slot
+   position resolve from `_last_entities` by slot type. "Play it again" re-runs the last
+   `media.play`. "Close it" closes the last opened app or tab.
+3. *Corrections.* "No, I meant X", "not that, X", "actually X" within 20 s of a finished
+   frame re-runs the last action with the slot that X fits replaced, and undoes the
+   first where an undo exists (close the wrong tab).
+4. *Compound commands.* Split on " and then ", " then ", " and " only when **both**
+   halves parse to frames by rules. Run them in order; the second waits for the first's
+   done check. If either half does not parse, leave the sentence whole for the agent, as
+   `triage` does today.
+5. *Ordinal answers* ("the second one") are already handled by `clarify.interpret`; make
+   sure frames started by a clarify answer reuse that.
+
+**Tests.** The five behaviours above, each with a negative case (a correction after 60 s
+is a new request; "salt and pepper" is not split).
+
+### A6. The golden utterance set
+
+This is how "each and every kind of command" becomes a number instead of a hope.
+
+**Do.**
+
+1. Build `tests/data/utterances.jsonl`, at least 200 lines, one JSON object each:
+   `{"said": "...", "expect": {"action": "...", "slots": {...}}, "layer": "strict|rules|model|agent", "note": "..."}`.
+   Also lines with `"expect": "talk"` and `"expect": "not_for_me"`.
+2. Sources, in order: real requests from `data/history.db` and the service log (use the
+   owner's own wordings, including the mis-transcribed ones); each automation's phrases;
+   each intent's examples; then at least five rewordings per action written by hand,
+   including Hinglish ("gaana chalao", "band karo", "awaaz kam karo").
+   **Do not copy private speech** (phone calls, other people) from the log into the file.
+3. `tests/test_golden_utterances.py` runs every line whose layer is `strict` or `rules`
+   through normalise, strict match and frame rules, offline. It fails if accuracy is
+   below 95% and prints the misses.
+4. `nova commands eval` (a subcommand in `main.py`, like `usage`) runs the `model` lines
+   against the live free model and prints accuracy per family. Not part of the unit
+   suite: it needs the network.
+
+**Done when.** The unit test passes at 95% and the live eval is at 90% or better on the
+model lines. Every future interpretation bug adds a line here first.
+
+### A7. Small interpretation fixes
+
+Each is a few lines; do them together.
+
+1. **The loose matcher asks nonsense.** The log has: *Did you mean "call of that open
+   website on chrome"?* It echoed the misheard utterance. In `Controller._ask_about`,
+   build the question from the matched script's description with slots filled ("Did you
+   mean: open a website in Chrome?"), never from the raw utterance or raw phrase. Do not
+   ask at all when fewer than two content words overlap.
+2. **A tool call with an empty argument name crashes the tool.** The log has: *Wrong
+   arguments for list_automations: got an unexpected keyword argument ''*. In
+   `agents/tools.py` `call`, drop keys that are empty or not in the tool's schema before
+   calling, and log what was dropped.
+3. **The morning greeting was said twice** ("Hey Aakshant, good early morning…" then
+   "Morning Aakshant, hope you're up…"). In `today/greeting.py` and its caller, persist
+   `{date, part_of_day}` of the last greeting in `data/today_state.json` and skip a
+   repeat.
+4. **Whisper hears names wrong.** Extend `profile.hotwords` to include every catalogue
+   verb, the names of the 30 most-used apps from the index, and the 30 most recent
+   artist or track names Nova played.
+
+---
+
+## Part B — Automations that finish the job
+
+The owner's words: "automations that trigger should finish the work". The log shows
+jobs that started and stopped short:
+
+- *"Spotify is open, just pick a playlist or song and enjoy."*
+- *"How about I start a shuffled mix from your Discover Weekly playlist? If that's fine,
+  I'll hit play."*
+- *"'Spotify' failed; letting Groq finish it, then I'll ask it to patch the automation."*
+- *"My quick model ran out of its per-minute limit, so it never got as far as pressing
+  play."*
+
+Figure 3 shows the contract every automation and every errand must follow after this
+part.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Running
+    Running --> Verified: done check passed
+    Running --> StepFailed: a step failed
+    StepFailed --> Fallback: the automation names a fallback
+    Fallback --> Verified
+    Fallback --> AgentFinishes: fallback failed too
+    StepFailed --> AgentFinishes: no fallback
+    AgentFinishes --> Verified: agent ran the done check
+    AgentFinishes --> Blocked: nothing worked
+    Verified --> [*]: say what actually happened
+    Blocked --> [*]: say exactly what is in the way
+```
+
+*Figure 3: The life of an automation — there are only two ways to end: a verified
+result said in words, or a precise statement of the blocker. "I opened the app" is
+neither.*
+
+### B1. Every automation proves it finished
+
+**Evidence.** Of the 20 live files in `automations/`, only 4 contain any check step
+(`wait_title`, `wait_value` or `wait_window`), and only `play_song.toml` checks the real
+outcome (the title changed to a track). The rest report success when the last click did
+not raise.
+
+**Read first.** `automation/macros.py` (`MacroRunner._run`, `_execute`, `_fallback`),
+`automation/review.py` (`problems`, `_step_problems`), `controller._on_macro_done`,
+`automations/README.md`.
+
+**Do.**
+
+1. *Outcome, not a boolean.* `MacroRunner._run` currently returns `(ok, detail)`. Return
+   an outcome with `state` in `verified | unverified | failed`, the failing step's index
+   and label, the reason, and the values saved so far. `verified` requires that at least
+   one check step ran and passed **after** the last acting step.
+2. *Check steps.* These count as checks: `wait_title` with `changed_from`, `wait_value`,
+   `browser_wait`, `read` followed by a comparison, and two new ones:
+   - `media` gains `expect = "playing" | "paused" | "changed"`, verified through MPRIS
+     (`linux/media.status`, `now_playing`) within 3 s.
+   - `expect_window = "<title or exe:name>"` with `state = "open" | "closed" | "focused"`.
+3. *What Nova says.* On `verified`, the automation's `say` step runs with the observed
+   values. On `unverified`, Nova says what it did and that it could not confirm it
+   ("I pressed next, but I can't tell if the track changed"). On `failed`, the existing
+   fallback chain runs.
+4. *The agent continues, it does not restart.* When a failure goes to the agent
+   (`_on_macro_done`), the prompt must include: the request, the steps that already
+   succeeded with their saved values, the step that failed and why, and the done check
+   in words ("finished means Spotify's title shows a track name"). Today it re-sends the
+   bare request.
+5. *Review rejects unproven proposals.* In `review.problems`, add: "no check after the
+   last action". A proposal with no check step is refused before it is offered.
+
+**Tests** (`tests/test_macro_outcomes.py`): a macro whose check passes is `verified`; the
+same macro without the check is `unverified` and Nova's line says so; a failed step with
+a fallback ends `verified` through the fallback; the agent prompt after a failure
+contains the completed steps and the done check; review rejects a proposal with no
+check.
+
+### B2. Linux audit of all 20 automations, and `nova macro doctor`
+
+**Evidence.** The machine moved from Windows on 2026-11-05. `automations/README.md` still
+documents "Windows UI Automation", "Playwright driving Microsoft Edge" and pywinauto key
+syntax. The live `play_song.toml` opens `spotify:search:{query}`, and the notes in
+`automations/pending/play_song.toml` record that Spotify's Linux client ignores that link
+(tried three ways on 2026-11-06). So the live Spotify automation very likely fails on
+every use and is rescued by its YT Music fallback or an agent turn. The fix has been
+waiting in `pending/` since then, itself unverified.
+
+**Do.**
+
+1. Add `nova macro doctor [name] [--live]`, in `automation/__main__.py`:
+   - *Static:* every `do` is a step the Linux runner implements; every slot used is
+     provided by a phrase; every `fallback` names a file that loads (the test run already
+     prints "First names a fallback second.toml that doesn't load"); a check follows the
+     last action (B1).
+   - *Resolve:* for steps that name a window or control, if the app is running, confirm
+     the control exists with `nova ui controls "<window>" --filter <word>`. Chromium and
+     Electron apps publish controls only if started after accessibility was on; report
+     "needs a restart" rather than "missing".
+   - *`--live`:* run the automation once with the first example of its first phrase and
+     report the B1 outcome. Skip, and say so, for anything that sends, pays, posts,
+     calls or texts.
+2. Run the doctor on all 20 and fix what it finds, **as proposals in `pending/`**, each
+   with a header comment saying what was verified and how. Table 3 is the starting
+   list.
+
+   | File | What to check on Linux |
+   |---|---|
+   | `play_song.toml` | The `spotify:search:` link. Verify the pending version live, then ask the owner to keep it |
+   | `play_on_yt_music.toml`, `play_on_youtube.toml` | Driven through the Chrome extension, not Edge or Playwright; add a done check on the tab title |
+   | `spotify_repeat_*`, `spotify_shuffle_*`, `spotify_smart_shuffle.toml` | Control names in Spotify's Linux client; add a check that the button state changed |
+   | `media_keys.toml`, `next_track.toml`, `previous_track.toml` | Go through MPRIS; add `expect` |
+   | `open_website.toml` | Works for one site; replaced in B3 |
+   | `wikipedia_search.toml`, `news_briefing.toml` | Browser path and a done check |
+   | `calculator_demo.toml` | GNOME Calculator's control names differ from Windows Calculator |
+   | `antigravity_prompt.toml`, `prompt_claude_app.toml` | Window titles and field names on Linux; both already wait on a value |
+   | `minimize_window.toml` | Uses the GNOME Shell extension; add `expect_window` |
+   | `phone_goodnight.toml` | Needs the phone bridge reachable; report unreachable as the blocker |
+
+   *Table 3: Where to look in each automation — none is assumed broken; each is assumed
+   unverified on Linux until the doctor has run it.*
+
+3. Rewrite `automations/README.md` for Linux: AT-SPI instead of UI Automation, the Chrome
+   extension instead of Edge, the key syntax `nova ui keys` really accepts, and the new
+   outcome contract.
+
+**Done when.** `nova macro doctor` reports no static problems, every automation safe to
+run live has a recorded `verified` result, and the README matches the machine.
+
+### B3. General automations replace one-off ones
+
+After A3, replace phrase-per-case files with one parametrised file per action (as
+proposals; the owner approves and the old files go to the Trash):
+
+- `open_site.toml`: one `{site}` slot resolved by A4, replacing `open_website.toml`.
+- `spotify_mode.toml`: a `{mode}` slot with a lookup, replacing the six toggle files.
+  This needs one new runner feature: a `[choose.<slot>]` table mapping each allowed
+  value to the fields the steps use (control name, expected state). Implement it in
+  `Macro` and `_render`; a value not in the table fails review.
+- `media_transport.toml`: next, previous, pause, resume in one file the same way.
+
+**Tests.** Each old phrase still triggers the right behaviour through the new file; a
+value outside the lookup is refused, not guessed.
+
+### B4. Agent turns must finish too
+
+**Evidence.** The first two log lines at the top of this part came from a model, not an
+automation: it opened the app and stopped, or asked permission to do what was asked.
+
+**Do.**
+
+1. In `agents/rules.py`, add the completion rule to every brain's instructions: *"When
+   asked to do something, do it. Choose the most likely option yourself. Ask only when
+   something that sends, spends, posts or deletes needs a yes, or when a required detail
+   is missing and no sensible default exists. Never end by offering to do what you were
+   asked to do. Say what actually happened, from what you observed."*
+2. Add `assistant/persona/finish.py`: `stopped_short(request, reply, tools_used) -> bool`.
+   True when the request was an action (the frame or `understanding` said `ACT`), and the
+   reply ends in an offer or hand-back ("want me to", "shall I", "if that's fine",
+   "just pick", "you can now", "let me know") or no state-changing tool was called.
+3. In `Controller.on_agent_finished`, when `stopped_short` is true for a `LIGHT` task
+   (`triage.weight`), do not speak the reply. Send one follow-up turn on the same
+   session: *"You were asked to do it, not to offer. Do it now with the most likely
+   choice and say what you did."* One retry only; if it stops short again, speak the
+   reply as it is.
+4. Log each catch to `data/finish.jsonl` so the rule's hit rate is visible.
+
+**Tests.** The two log lines are caught; a genuine clarifying question for a missing
+required slot is not; a reply to a question ("what's the weather") is never retried; the
+retry happens at most once.
+
+### B5. One brain chain for errands
+
+**Evidence.** *"My quick model ran out of its per-minute limit, so it never got as far as
+pressing play"* and *"Claude Code couldn't take it (You've hit your weekly limit…)"* were
+spoken as answers. `failover.py` pairs only Claude with Antigravity; the chat brains
+have their own single `fallback`.
+
+**Do.** Add `[agents] errand_chain = ["nvidia", "groq", "openrouter"]` and
+`job_chain = ["opencode", "claude", "antigravity"]`. In `agent_runner._work`, when a turn
+fails with a provider reason (rate limit, quota, unreachable, garbled) and no tool has
+changed anything yet, run the same prompt on the next brain in the chain before anything
+is spoken. Speak a failure only when the chain is exhausted, in one sentence, naming
+what the owner can do. Never surface a provider's raw error text as the reply.
+
+**Tests.** A rate-limited first brain hands to the second silently; a turn that already
+acted is not replayed from the start (it gets the hand-over prompt `failover` already
+builds); an exhausted chain produces one plain sentence.
+
+### B6. Pending proposals do not rot
+
+**Evidence.** `automations/pending/play_song.toml` has waited since 2026-11-06.
+
+**Do** (after E2). A trigger in the initiative engine: once a day, if `pending/` is not
+empty, a card (never speech): "1 automation fix is waiting: Spotify on Linux. Verified
+live: no." with three actions: run it once now, keep it, discard it. `nova macro verify
+pending/<name>` runs a proposal once and writes the outcome into its header.
+
+---
+
+## Part C — Conversation feel
+
+### C1. Turn timing trace
+
+Nothing can be made faster until it is measured. Figure 4 shows the marks to record.
+
+```mermaid
+sequenceDiagram
+    participant U as You
+    participant M as Microphone
+    participant W as Whisper
+    participant C as Controller
+    participant B as Brain
+    participant S as Speaker
+    U->>M: stop speaking
+    Note over M: mark speech_end
+    M->>W: audio
+    W->>C: text
+    Note over C: mark transcribed
+    C->>B: routed request
+    Note over C: mark routed
+    B-->>C: first text or tool
+    Note over B: mark first_output
+    B->>C: answer
+    Note over C: mark answered
+    C->>S: say
+    S->>U: sound
+    Note over S: mark first_sound
+```
+
+*Figure 4: The six marks of a spoken turn — the gap you feel is `speech_end` to
+`first_sound`; the trace says which stage owns it.*
+
+**Do.**
+
+1. `assistant/trace.py`: `TurnTrace` subscribes to the bus and assembles one record per
+   turn. Marks come from a new topic `turn_mark {mark, turn, t}` where `t` is
+   `time.monotonic()`.
+2. Publish the marks: `speech_end` in `MicrophoneListener.capture_request` when the last
+   piece ends; `transcribed` when it returns; `routed` in `Controller.handle` beside each
+   existing `route` event; `first_output` in `agent_runner._work.on_event` on the first
+   `text` or `tool` event of a task; `answered` in `_finish`; `first_sound` in
+   `FishSpeaker` at the first PCM write and in the local speakers just before speaking.
+3. A turn id is created at `speech_end` (or at `handle` for typed input) and carried in
+   the controller until the reply is spoken.
+4. Append to `data/turns.jsonl`:
+   `{ts, source, route, backend, words, ms: {transcribe, route, first_output, answer, speak, total}, barged}`.
+5. `nova turns [--last 100]`: median and 90th percentile per stage, grouped by route.
+
+**Tests.** Fake bus events in order produce one correct record; a missing mark leaves
+that stage `null` instead of dropping the turn; typed turns have no speech stages.
+
+**Done when.** After a day of use `nova turns` prints a table. Paste it into the decision
+entry: it is the baseline for C2 and C3.
+
+### C2. Speech-detector endpointing
+
+**Why.** End of speech is found by loudness plus `pause_threshold = 1.0` s, then
+`continuation_seconds = 0.7` s more. That is about 1.7 s of dead air on every turn, and
+loudness also triggers on doors and music.
+
+**Read first.** `audio/microphone.py` whole file, `audio/vad.py`, `tests/test_barge_in.py`.
+
+**Do.**
+
+1. Add `[speech] endpointing = "vad"` (`"energy"` keeps today's path), `endpoint_ms = 500`,
+   `preroll_ms = 300`.
+2. In `MicrophoneListener`, add `_listen_vad(source, timeout)` beside `_listen`: read
+   512-sample frames from `source.stream`, keep a pre-roll ring, start a phrase when
+   `SpeechRun` fires, end it after `endpoint_ms` of frames below the threshold, enforce
+   `phrase_time_limit`, publish `mic` level events as now, raise `_NovaSpoke` when the
+   speaker starts, and return `sr.AudioData`.
+3. `capture_request` keeps its logic. With VAD on, set the continuation wait to 0.3 s;
+   `looks_unfinished` still extends a trailing-off sentence.
+4. If the VAD fails to load, log once and use the energy path.
+
+**Tests.** Scripted frame probabilities: speech then 500 ms of silence ends the phrase;
+a 200 ms gap inside a sentence does not; the pre-roll is included; the speaker starting
+raises `_NovaSpoke`.
+
+**Done when.** `nova turns` shows the silence-to-transcribed stage down by about a second
+with no rise in cut-off sentences over three days (watch for "Waiting for the rest of"
+lines in the log).
+
+### C3. Streamed replies
+
+**Why.** `ChatAgent._chat` makes one blocking request. A three-sentence answer is spoken
+only after all of it exists.
+
+**Do, in two stages.**
+
+*Stage 1, conversation only* (no tools, so it is simple): find the model call behind
+`Controller._converse`. Add `ChatAgent._chat_stream(messages)` that sends `"stream": true`,
+reads server-sent events from the same `urllib` response line by line, and yields text
+deltas. Split on sentence ends; pass each finished sentence to `Speaker.say` at once,
+after the same guards the full reply goes through (`persona/guard`, tag check). Collect
+the whole text for the transcript and history. On any stream error, fall back to the
+blocking call and speak normally.
+
+*Stage 2, tool turns:* stream every round. A round whose first delta is a tool call is
+handled as now. A round that is plain text is the final answer: speak it sentence by
+sentence. The garble check (`agents/garble.py`) needs the whole message, so hold the
+first sentence until it passes a cheap check (mostly printable words) and run the full
+check at the end; a garbled stream is interrupted with `Speaker.stop` and retried on the
+next model without speaking.
+
+`Controller.on_agent_finished` must not speak a reply that was already streamed: the
+result carries `data["spoken"] = True`, and only the canvas transcript is published.
+`spoken_reply`'s sentence limit applies to the stream too: after the limit, stop
+speaking and let the canvas show the rest.
+
+**Tests.** A fake event stream yields sentences in order; an error mid-stream falls back
+without saying anything twice; a tool-call round is not spoken; the sentence limit holds.
+
+**Done when.** `nova turns` shows `first_sound` arriving before `answered` on streamed
+turns.
+
+### C4. Barge-in follow-ups
+
+Barge-in shipped on 2026-11-13 (see `docs/decisions.md`). Still to do:
+
+1. **A live check by the owner** (cannot be done by an agent): talk over a long reply.
+   Expected: Nova stops within half a second and takes the sentence as a request. Then
+   cough during a reply. Expected: Nova stops, then carries on from the sentence it was
+   in.
+2. Record every `barge_in` event (stage, reason, the peak level and probability of the
+   triggering frames) in `data/barge.jsonl`, and tune `barge_in_ms` and the loudness
+   floor (`SpeechRun.min_rms`, 80) from a week of it.
+3. Resume from the real position: `PcmPlayer` knows how many seconds were written; use
+   that instead of the 13-characters-a-second guess in `tts.unsaid_part`.
+4. For one week, compute the voiceprint on both streams for the same utterance and log
+   both scores. If the echo-cancelled stream scores within 0.05 of the plain one, a
+   later package can listen on it all the time, which removes the two-stream handoff.
+
+---
+
+## Part D — Knowing the situation
+
+### D1. The situation snapshot
+
+**Why.** Awareness, the media player, the watcher, the schedule and the idle timer each
+know one thing, and each is asked separately. Being proactive (Part E), not talking over
+a call (A1), and running jobs when the owner is away (Part F) all need one answer to
+"what is going on right now?".
+
+**Read first.** `awareness/collector.py` (`sample`), `awareness/service.py` (`_coding`),
+`linux/media.py`, `linux/session.py` (`idle_seconds`), `watcher.py` (`state`),
+`schedule/service.py`, `goals/service.py` (`waking`), `app.py` (`_free_to_speak`).
+
+**Do.** `assistant/situation.py`:
+
+```python
+@dataclass(frozen=True)
+class Situation:
+    at: float
+    app: str                 # foreground app, "" when unknown
+    category: str            # awareness's category: coding, browser, media, chat, idle...
+    context: str             # awareness's context line, never window contents
+    project: str             # the project being worked on, from awareness, or ""
+    idle_seconds: float
+    away: bool               # idle for more than [situation] away_after_seconds
+    media_playing: bool
+    media_what: str
+    in_call: bool            # a meeting or call app in front, or another app holds the microphone
+    nova: str                # idle | listening | thinking | speaking | working
+    running: tuple[str, ...] # labels of running tasks
+    last_finished: str       # the watcher's last finished job, one line
+    next_event: str          # "Standup in 25 min", or ""
+    quiet_hours: bool
+    focus_minutes: int       # unbroken minutes in the current category
+```
+
+`SituationService(bus, sources...)` exposes `snapshot()` (cached for 2 s), `line()` (one
+sentence for prompts) and publishes a `situation` slice when a field other than `at`
+changes. `in_call` is true when the foreground matches `[situation] call_apps` (default:
+meet, zoom, teams, whatsapp call, discord voice) **or** `pw-dump` shows a capture stream
+on the microphone that is not Nova's own. Respect `permissions.allowed("window_titles")`:
+when it is off, the window fields are empty and nothing else breaks.
+
+Replace `app._free_to_speak` with a check on the snapshot. Add the snapshot's `line()` to
+the context `Controller.dispatch` already prepends (next to `today.context()`).
+
+**Tests.** Each field from fake sources; a permission that is off blanks only its own
+fields; the cache; `in_call` from each of its two signals.
+
+---
+
+## Part E — Acting first
+
+The owner's words: "most of all I want it to be actually proactive". Today nothing in
+Nova starts from a reason; goals and reminders start from a clock.
+
+### E1. AfterThought stops talking nonsense
+
+Do this first; it is small and it is the proactive behaviour the owner already dislikes.
+
+**Evidence.** Spoken: *"From on Saturday, Claude, Claude: ✳ Claude Code. Useful?"*
+Logged suggestions sit at similarity 0.51 to 0.60: the snippet is a window title or a
+URL, not a thought.
+
+**Do**, in `afterthought/service.py` (`_trigger`, `_suggest`) and `rank.py`:
+
+1. A memory may be suggested only if its focus text has at least 8 words and is not a
+   bare title, URL or file name. Titles are context, not content.
+2. Require at least one shared entity (`entities.extract`) between the current context
+   and the memory, in addition to the similarity threshold.
+3. Raise `threshold` to 0.62 and `voice_threshold` to 0.72, then tune: write
+   `nova memory tune`, which reads the suggestion log (`store.log_suggestion`) and prints
+   the accepted rate per similarity band. Set each threshold where the accepted rate
+   passes 50%.
+4. Fix the sentence builder: no doubled source ("Claude, Claude"), no "From on".
+5. Until E2 exists, never speak a suggestion; show it in the tray and Memory screen only
+   (`[afterthought] voice = false`). After E2, suggestions go through the engine like
+   everything else.
+
+**Tests.** A title-only memory is never suggested; a memory with no shared entity is
+not; the two malformed sentences cannot be produced.
+
+### E2. The initiative engine
+
+Figure 5 shows the engine. It contains no model call: every decision is a rule over the
+situation, so it costs nothing and can be explained.
+
+```mermaid
+flowchart TD
+    T1[Triggers<br/>events and timers] --> CAND[Candidate:<br/>kind, text, urgency, confidence, action]
+    SIT[Situation snapshot] --> POL
+    CAND --> POL{Policy}
+    HIST[Feedback history<br/>per kind] --> POL
+    POL -->|urgent and free to hear| SPEAK[Speak, maybe offer an action]
+    POL -->|useful but busy, in a call, low confidence| CARD[Card in Needs-you]
+    POL -->|bad moment, may be worth it later| HOLD[Hold until the situation changes]
+    POL -->|duplicate, muted, stale| DROP[Drop]
+    SPEAK --> LOG[(data/initiative.jsonl)]
+    CARD --> LOG
+    HOLD --> LOG
+    DROP --> LOG
+    SPEAK --> FB[Your answer: yes, no, not now, stop telling me]
+    CARD --> FB
+    FB --> HIST
+```
+
+*Figure 5: The initiative engine — triggers propose, a rule-based policy decides between
+speaking, a quiet card, waiting and dropping, and your reactions change what it does
+next time.*
+
+**Do.** New package `assistant/initiative/`:
+
+- `candidates.py`: `Candidate(kind, key, text, urgency 0..3, confidence 0..1, action,
+  expires_at, card)`. `key` identifies the thing, for de-duplication. `action` is a
+  request string that runs through `Controller.dispatch` on a yes, or empty.
+- `triggers.py`: one small function per trigger, each subscribing to bus events or a
+  one-minute tick and returning candidates. Start with Table 4.
+
+  | Trigger | Fires when | Urgency | Says (example) |
+  |---|---|---|---|
+  | `task_finished_away` | a task ended while `away`, and you return | 2 | "The research on X finished while you were out. Want the summary?" |
+  | `task_failed` | a heavy task or job ended in failure | 2 | "The build job failed at the tests. Want me to look?" |
+  | `return_brief` | back after 30+ min away and something is waiting | 1 | "While you were away: two things need you." |
+  | `important_mail` | `mail/triage.py` classes a new mail as security, payment, interview or deadline | 2 | "Google Cloud says your verification is past due." |
+  | `meeting_prep` | an event in 10 min and a related document or thread exists | 1 | card with the links |
+  | `low_battery` | under 15% and not charging | 3 | "Battery is at 12 percent." |
+  | `long_focus` | 90 unbroken minutes in one category | 0 | card only |
+  | `uncommitted_work` | the current project has changes older than 4 hours | 0 | card only |
+  | `pending_approval` | proposals in `automations/pending/` or drafts in the publish gate | 0 | card only, once a day |
+  | `memory_match` | AfterThought has a suggestion that passed E1 | 1 | the suggestion |
+  | `rate_limit_ahead` | a brain has used 80% of a known budget | 1 | card |
+
+  *Table 4: The first triggers — each uses a signal Nova already collects; none needs a
+  model.*
+
+- `policy.py`: `decide(candidate, situation, history) -> speak | card | hold | drop`.
+  The rules, in order:
+  1. Muted kind, or the same `key` handled in the last 24 h: drop.
+  2. Expired: drop.
+  3. `quiet_hours`: card, unless urgency is 3.
+  4. `in_call`: card. Urgency 3 becomes a desktop notification, never speech.
+  5. Nova is speaking or listening, or you spoke in the last 10 s: hold.
+  6. `media_playing`: card, unless urgency is 2 or more.
+  7. Confidence under 0.6: card.
+  8. More than one spoken initiative in the last 20 min, or over the daily budget
+     (`[initiative] max_spoken_per_day = 6`): card.
+  9. A kind whose accepted rate is under 30% over its last 5 or more answers: card.
+  10. Otherwise speak, if urgency is 1 or more; urgency 0 is always a card.
+- `service.py`: runs the triggers, applies the policy, re-evaluates held candidates when
+  the `situation` slice changes, and delivers: speech through `Controller.offer` (when
+  there is an action) or `Controller.announce`; cards through a new `initiative` state
+  slice shown in the Needs-you list (`canvas/src/spaces/NeedsYou.jsx`).
+- `store.py`: SQLite `data/initiative.db` for history and mutes; every decision appended
+  to `data/initiative.jsonl` with the candidate, the situation snapshot and the rule
+  number that decided. That file is how the policy is tuned.
+- Feedback: yes, no, "not now" (hold for an hour) and "stop telling me about that" (mute
+  the kind; an intent `initiative_mute`). `nova initiative why` prints the last ten
+  decisions in words.
+
+Wire it in `app.py` beside `GoalsService`. Settings under `[initiative]`, `enabled =
+true`, each trigger switchable.
+
+**Tests** (`tests/test_initiative.py`): one test per policy rule, each with the situation
+that flips it; de-duplication by key; a held candidate is delivered when the call ends;
+a muted kind stays silent; three rejections demote a kind to cards.
+
+**Done when.** A week of `data/initiative.jsonl` shows: no speech during calls or quiet
+hours, an accepted rate above 50% for spoken initiatives, and at least one moment the
+owner says was worth it.
+
+**Pitfalls.** The failure mode of a proactive assistant is nagging. When unsure, show a
+card. Never let a trigger call a paid model. Never act on a trigger without the yes that
+`Controller.offer` collects, until F3 says a given action class may run alone.
+
+### E3. Long-task companion
+
+For any task running longer than 30 s, speak at real milestones only: the `phase` events
+agents already declare (`watcher.note_phase`). At most one line every 45 s, as an
+initiative candidate of kind `task_progress` (urgency 1), so the same policy keeps it
+quiet during calls and media. When a task passes three times its recipe's usual duration
+(`recipes/`), say so once and offer to cancel.
+
+---
+
+## Part F — Doing work alone
+
+This is "an extension of me in the digital world": handing over a job and getting back a
+finished result.
+
+### F1. Jobs: hand work over and get it back
+
+**Why.** A spoken request today is a turn: it runs now, in the foreground, and its result
+is a spoken sentence. Real work (research, a bug fix, a mail sweep) needs a brief, time,
+a place to keep its output, and a review at the end. Figure 6 shows a job's life.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Queued: "Nova, take this on: ..."
+    Queued --> Briefed: brief written, definition of done agreed
+    Briefed --> Running: a worker is free and the situation allows
+    Running --> NeedsYou: a question or an approval
+    NeedsYou --> Running: answered
+    Running --> Verifying: worker says it is finished
+    Verifying --> Running: checks failed, repair (max 3)
+    Verifying --> Review: checks passed
+    Verifying --> Failed: still failing, or stalled
+    Review --> Done: you accept
+    Review --> Running: you ask for changes
+    Failed --> Queued: escalated to a stronger brain
+    Done --> [*]
+```
+
+*Figure 6: The life of a job — a job cannot reach "review" on the worker's word alone;
+code-run checks stand between "it says it is finished" and "you are asked to look".*
+
+**Do.** New package `assistant/jobs/`:
+
+- `store.py`: SQLite `data/jobs.db`. A job has: id, title, request, `brief` (JSON:
+  goal, context, constraints, definition of done, checks), kind (`code | research |
+  mail | writing | other`), worker, state, autonomy level (F3), attempts, artifacts
+  (paths under `data/jobs/<id>/`), a log of events, cost.
+- `brief.py`: one free-model call (thinking on) turns a spoken request into a brief and
+  a **definition of done** written as checkable statements. If the request is too vague
+  to write one, it asks **one** question through `ClarifyService`. The brief is read
+  back in one sentence; the owner can correct it by voice.
+- `service.py`: the queue. A job runs when a worker is free and the situation allows:
+  heavy jobs prefer `away` or `idle`, never start during `in_call`, and may run in quiet
+  hours silently. One heavy job at a time (reuse `agent_runner`'s rule). Progress goes
+  to the canvas lane and to E3.
+- `verify.py`: per-kind checks run **by code**, not by the worker: for `code`, F2's
+  loop; for `research`, the existing pipeline's fact check; for `writing`,
+  `automation/report.check`; for `other`, a second free model reads the result against
+  the definition of done and answers per statement, with a quote as evidence.
+- Results: `data/jobs/<id>/report.md` (what was asked, what was done, the evidence, what
+  is unverified) plus the artifacts. Finishing raises an initiative candidate
+  (`task_finished_away` or a card).
+- Voice and tools: intents `job_add` ("take this on", "queue a job to", "when you get
+  time"), `job_list`, `job_status`, `job_cancel`; tools `job_add` and `job_status` in
+  `agents/tools.py` so a brain can queue work instead of trying it inline. A canvas list
+  in the Work space.
+
+**Tests.** The state machine's transitions; a job never starts during a call; a job
+whose checks fail three times ends `failed` with the reason; the brief asks at most one
+question; a restart of Nova resumes a queued job and marks a running one interrupted.
+
+### F2. The coding worker
+
+The owner's ask: refine the opencode layer "so it can take on tasks that you can take on
+and actually deliver good results".
+
+**An honest limit first.** A free mid-size model does not become a frontier model
+through prompting. What closes most of the gap on everyday tasks is the harness around
+it: a clear brief, an isolated workspace, checks that code runs, a repair loop, an
+independent review, and escalation when it is out of its depth. The research pipeline
+already proved this pattern here: the same model went from inventing facts to 59 checked
+claims once the code owned the steps. F2 is that pattern for code.
+
+**Today.** `agents/opencode_cli.py` runs `opencode run --format json` once, in the given
+folder, with `opencode_policy.json` allowing edits and a short list of shell commands.
+It passed 4 of 4 small tasks on 2026-11-12, with one real bug found in review of its
+diff (a `#` inside a value treated as a comment). There is no isolation (it edits the
+live working tree), no enforced test run, no review, and no measurement beyond those
+four tasks.
+
+**Do.** `assistant/jobs/coding.py`, a pipeline in the style of `research/pipeline.py`
+(read that file first; copy its `Brain`, `StepFailed` and trace conventions):
+
+1. **Isolate** (code). `git worktree add <data/jobs/<id>/tree> -b nova/<id>` from the
+   project's current branch. All work happens there. The owner's working tree is never
+   touched. A project that is not a git repo is copied to a scratch folder instead.
+2. **Map** (code). Collect what a capable engineer would read first: `AGENTS.md` or
+   `CLAUDE.md` or `README`, the top two levels of the tree, the test command (from those
+   docs, else detect `pytest`, `unittest`, `npm test`), and `rg` hits for the nouns in
+   the request. Cap at about 6,000 tokens.
+3. **Plan** (model, thinking on; JSON checked by code). Output: the files to change, the
+   approach in five lines or fewer, the tests to add, the exact test command, and what
+   "done" means. Code rejects a plan that names files that do not exist (unless marked
+   new) or has no test.
+4. **Implement** (opencode). The prompt is the brief, the map and the plan. Policy: the
+   current allowlist, working directory locked to the worktree.
+5. **Verify** (code, never the model). Run: the test command; `compileall` or the
+   language's syntax check; the project's linter if configured. Also check the diff:
+   no test file deleted, the number of tests did not drop, no assertion lines removed
+   from existing tests, no secrets (the patterns `privacy.py` already has), no change
+   outside the worktree, diff size under `[jobs.coding] max_diff_lines` (default 600).
+6. **Repair** (opencode). Failures go back verbatim: the failing test output, trimmed to
+   the last 80 lines, and the diff checks that failed. At most 3 rounds, and the stall
+   watch (`agents/stall.py`) stops a round that repeats the previous one's failure.
+7. **Review** (a different model, so it does not share the worker's blind spots: Groq's
+   largest free model; Claude only when `job_chain` escalates). It gets the brief and
+   the diff, and answers a fixed checklist with a quoted line as evidence for each
+   finding: does the change do what was asked; is anything outside the request changed;
+   are edge cases the brief names handled; are the new tests meaningful. A "no" with
+   evidence goes back to repair once.
+8. **Report** (code). `report.md`: the request, the plan, files changed with line counts,
+   the test output, the review's findings, and anything unverified. Nova commits in the
+   worktree (the model never runs `git commit`), and the job moves to `review`.
+9. **Never merge by itself.** The owner hears: "The fix is on branch nova/42, tests
+   pass, 3 files changed. Want me to merge it?" Merging is F3 level 3.
+10. **Escalate.** Verify still failing after 3 repairs, or review rejecting twice: if
+    Claude has budget, the job goes to Claude with the whole trace; otherwise it ends
+    `failed` with the trace, and the owner is told exactly where it got stuck.
+
+**Measure it, or it will not improve.** Create `tests/agent_evals/`:
+
+- At least 20 tasks. Take the first 4 from the 2026-11-12 run. Build the rest from this
+  repo's own history: pick a commit that added a feature with tests, check out its
+  parent, give the worker the commit's intent as the request, and hide that commit's
+  tests as the judge.
+- `nova jobs eval [--worker opencode] [--model ...]` runs them in worktrees and prints:
+  pass rate, median time, repair rounds used, and review catches. Results go to
+  `data/evals/<date>.json`.
+- Run it before and after any change to the prompts, the policy or the model. A change
+  that lowers the pass rate is reverted.
+
+**Tests.** The worktree is created and removed; a deleted test fails verify; a lower test
+count fails verify; three failed repairs end the job; the report lists unverified items;
+nothing is written outside the worktree (assert on a scratch repo).
+
+**Done when.** The eval set passes at 70% or better on the free worker, no eval run
+changes a file outside its worktree, and one real job from the owner ends with a branch
+he merges.
+
+**Policy changes.** Keep `opencode_policy.json` deny-by-default. Add only what verify
+needs that is missing. Do not allow `git commit`, `git push`, `rm`, package installs or
+network tools to the model; Nova's own code does the git steps.
+
+### F3. The autonomy ladder
+
+Trust has to be explicit before anything runs unattended. One table, enforced in
+`assistant/permissions.py` at the point of use (the rule there already: no tool may
+change a permission).
+
+| Level | What may happen without asking | Examples |
+|---|---|---|
+| 0 Read | Look, search, summarise | read mail headers, read a repo, browse |
+| 1 Sandbox | Create and change files inside a job's own folder or worktree | write a report, edit code on a job branch |
+| 2 Your files | Change files in a project you named for this job | apply a fix to the working tree |
+| 3 Outward | Anything another person or service sees | merge, push, send mail, post, submit a form |
+| 4 Irreversible | Delete, pay, change an account | always asked, every time, no exceptions |
+
+*Table 5: The autonomy ladder — levels 0 and 1 are free for any job; 2 is granted per
+job; 3 is asked each time until the owner sets a standing rule; 4 is never automatic.*
+
+**Do.** Each job carries a level. Each tool and automation step declares the level it
+needs. A call above the job's level becomes a `needs_you` question through
+`ClarifyService` (marked risky, so it is never auto-answered). Standing rules ("you may
+always push to branches named nova/") live in the profile, are added only by the owner's
+voice or the Profile screen, and are listed by `nova permissions`. Every level 3 and 4
+action is written to an audit file.
+
+**Owner decides:** which standing rules to grant. The default is none.
+
+### F4. Workflow agents for mail and posting
+
+Same shape as research and coding: fixed steps, a code check at each, approval before
+anything outward.
+
+- **Mail.** `mail/triage.py` already sorts by rules. Add: for each mail that needs a
+  reply, draft one in the owner's style (samples from the profile, opt-in), save it as a
+  Gmail draft (needs the compose scope: **Owner decides**), and raise a card: "3 drafts
+  ready". Never send.
+- **Posting.** The publish gate (`publish/gate.py`) already stages. Make "post about
+  this project" a job: facts gathered by code from the repo, draft from facts only (the
+  ghostwriter prompt already says so), a check that every claim appears in the facts,
+  then the gate.
+- **Standing research.** A weekly job per topic in the profile, through the research
+  pipeline, delivered as a card with the report.
+
+---
+
+## Part G — Upkeep
+
+### G1. One pending-question mechanism in the controller
+
+`Controller.handle` checks six separate fields in sequence (`_pending_promotion`,
+`_pending_offer`, `_pending_guess`, `_pending_sms_number`, `_pending_system`,
+`_pending_phone`), each with its own lapse rule, before the clarify broker. Move them to
+one `assistant/pending.py`: a single slot holding `PendingQuestion(kind, ask, on_yes,
+on_no, on_other, risky, expires)`. `handle` asks it once. Rules that must survive, each
+already covered in `tests/test_pending_answers.py`: a request is never eaten as a "no";
+an ambiguous sentence never confirms something risky; a lapsed question vanishes
+quietly. No behaviour change; the existing tests are the proof.
+
+### G2. CI and documentation drift
+
+- A GitHub Actions workflow running the unit suite and `compileall` on every push. The
+  repo is private; install from `requirements.txt` on `ubuntu-latest`, and skip (with a
+  printed reason) tests that need PipeWire, a display or model files.
+- Fix the drift found on 2026-11-13: `AGENTS.md` says Python 3.11 (the venv is 3.14);
+  it says "Speech is local (SAPI) on purpose… don't reintroduce a cloud TTS" while Fish
+  is the default voice (`config.py`'s `VoiceSettings` docstring explains the rule
+  changed); it still mentions WinEvent hooks and ffmpeg gdigrab; `config.toml` calls the
+  local voice "the Windows voice". Make each say what is true now.
+
+---
+
+## 5. The finished product
+
+When every package is done, these scenes work. They are the acceptance test for the
+vision in section 1, and each names the packages it depends on.
+
+1. **Any wording.** "Arijit laga do", "put on some Arijit", "play that again" and "no,
+   the other one" each do the right thing with no model turn. (A2 to A6)
+2. **It finishes.** "Play Tum Hi Ho" ends with "Playing Tum Hi Ho by Arijit Singh", or
+   with "Spotify isn't responding; I've put it on YT Music instead". Never "Spotify is
+   open". (B1 to B5)
+3. **A real conversation.** You ask a question, Nova starts answering in about a second,
+   you cut in with "no, shorter", and it stops and gives the short version. No "Nova"
+   needed between turns. (C1 to C4, A1)
+4. **It knows the room.** You join a call. Nova says nothing for an hour, even though a
+   job finished and mail arrived. When the call ends: "Two things came up while you were
+   on the call." (D1, E2)
+5. **It speaks first, rarely and usefully.** You come back from lunch: "The scraper job
+   failed at the login step. Want me to look at it?" You say yes; it does. (E2, F1)
+6. **It stays quiet.** A week of the initiative log shows no interruption you would call
+   noise, and the reasons for each silence are written down. (E1, E2)
+7. **Hand over a bug.** "Nova, take this on: the CSV export drops the last row." You
+   carry on. Twenty minutes later: "Fixed on branch nova/42. The test that reproduces it
+   now passes, 2 files changed. Merge it?" (F1, F2, F3)
+8. **Hand over research.** "Research X and write it up" produces a document whose every
+   claim is cited and checked, while you do something else. (F1, existing pipeline)
+9. **Overnight.** You queue three jobs before bed. In the morning one card lists three
+   reports, one question that needs you, and nothing sent, posted or deleted without
+   your yes. (F1, F3, F4)
+10. **Cheaper every week.** `data/routes.json` shows the share of requests that never
+    reach a model rising week over week, and `nova turns` shows the median spoken turn
+    under 1.5 s. (A3, A6, C1)
+
+## Glossary
+
+| Term | Meaning here |
+|---|---|
+| Frame | What a sentence means: an action name plus named values (slots) |
+| Slot | One named value in a frame: the song, the site, the person |
+| Done check | An observation, made by code, that the outcome really happened |
+| Barge-in | Interrupting Nova by speaking while it is speaking |
+| Endpointing | Deciding that the speaker has finished a sentence |
+| Situation | One snapshot of what is going on: app, activity, call, media, tasks, schedule |
+| Initiative | Nova starting something without being asked |
+| Candidate | Something Nova might say or do unprompted, before the policy decides |
+| Job | Work handed over to be done alone, with a brief, checks and a report |
+| Worktree | A separate checkout of a repo on its own branch, so the owner's files are untouched |
+| Autonomy level | How much a job may do without asking (Table 5) |

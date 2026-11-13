@@ -19,6 +19,7 @@ The machine moved from Windows 11 to Ubuntu on 2026-11-05; docs/linux.md records
 - Clicking inside apps: desktop apps via `nova ui ...` (AT-SPI accessibility tree plus Nova's GNOME Shell extension), websites via `nova web ...` (the Nova Chrome extension: the user's own Chrome, profile "Default", logged in; Playwright MCP only when `web status` says not connected), repeatable tasks via `nova macro run "<phrase>"`. Never click by pixel coordinates. There is no xdotool: on Wayland, keys and window moves go through `nova ui`.
 - Never use `sudo`: nothing can type a password into it here. Administrator tasks go through Nova's root helper, which shows GNOME's password dialog: `nova linux root <action> [args]` (actions: `nova linux root`), or the `[[SYSTEM: ...]]` marker from a voice turn.
 - Never delete, move or overwrite user files without explicit confirmation. Use the Trash (`gio trash`), not `rm`.
+- Building toward the Jarvis vision: `docs/jarvis_roadmap.md` is the plan (work packages in order, each with files, tests and done checks; one package per session), and `docs/decisions.md` records why each past change was made. Add a decision entry with every behaviour change.
 - Creating written documents (articles, reports, blogs, Word docs): follow the formatting and diagram placement rules in section 11 and `docs/document_standards.md`. Always introduce visuals in text, format captions with takeaways, and pace diagrams every 300-500 words.
 <!-- quickref:end -->
 
