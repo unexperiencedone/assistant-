@@ -13,6 +13,7 @@ from __future__ import annotations
 import os
 import random
 import re
+import sys
 import threading
 import time
 from typing import TYPE_CHECKING, Any, Callable
@@ -24,8 +25,9 @@ from .audio import fish as fish_tts
 from .audio.tts import Speaker
 from .config import Settings
 from .controller_capture import CaptureCommands
+from .controller_pointing import PointingCommands
 from .events import EventBus
-from .intents import LOCAL_INTENTS, Intent, match_intent, normalize, strip_wake_word
+from .intents import LOCAL_INTENTS, Intent, match_intent, names_wake_word, normalize, strip_wake_word
 from . import matching, persona, progress, reader, understanding
 from .persona import delivery
 from .persona import guard as persona_guard
@@ -78,7 +80,7 @@ def yes_or_no(text: str) -> bool | None:
     return None
 
 
-class Controller(CaptureCommands):
+class Controller(CaptureCommands, PointingCommands):
     def __init__(
         self,
         settings: Settings,
@@ -167,6 +169,11 @@ class Controller(CaptureCommands):
         self._pending_promotion: tuple[str, str] | None = None
         # A phone action waiting on a yes: (action, args, how to describe it).
         self._pending_phone: tuple[str, dict, str] | None = None
+        # An administrator task an agent asked for ([[SYSTEM: ...]]), waiting on your yes
+        # (assistant/linux/root.py). GNOME then asks for the password as well.
+        self._pending_system: tuple[str, list[str]] | None = None
+        # Widgets mode: the shell's show/hide for the orb, panel and monitor (ui/shell.py).
+        self.windows = None
         self._pending_guess = None   # a "did you mean ...?" awaiting an answer
         self._phone_queue: list[tuple[str, dict]] = []   # asked for at once, confirmed one by one
         # A text waiting on its words ("send a message to 555"), and the last body sent,
@@ -242,6 +249,11 @@ class Controller(CaptureCommands):
                 self.bus.publish("heard", text=text, accepted=False, reason="no wake word")
                 self.bus.log(f"(ignored: no wake word) {short(text, 60)}")
                 return
+            if not addressed:
+                named, without = names_wake_word(text, self.settings.assistant.wake_word,
+                                                 getattr(self.settings.assistant, "wake_aliases", ()))
+                if named:
+                    addressed, text = True, without
             if not addressed and not self._meant_for_me(text):
                 # The owner's voice, but not said to Nova: a phone call, someone in the
                 # room. Never shown as if it were a request.
@@ -254,6 +266,22 @@ class Controller(CaptureCommands):
                 return
         self.bus.publish("transcript", role="user", text=text, source=source)
         self._recent.append(("You", text[:300]))
+
+        # A question a job is blocked on comes before everything: "the second one",
+        # "say the options again", "never mind". A reply that names no option but is an
+        # instant command ("pause the music") is the command, not a free-text answer.
+        clarify = getattr(self, "clarify", None)
+        if clarify is not None and clarify.live_question() is not None:
+            from .clarify import interpret
+            from .intents import match_intent as is_command   # not `match_intent`: that name is used below
+
+            kind, answer = interpret(clarify.live_question(), text)
+            if not (kind == "answer" and answer is not None and answer.other and is_command(text)):
+                reply = clarify.hear(text)
+                if reply is not None:
+                    if reply:
+                        self.say(reply)
+                    return
 
         # A yes/no answer to "want me to save that as an instant command?" — but only if
         # it really is one. "play karan aujla" is a request, not a "no".
@@ -292,6 +320,18 @@ class Controller(CaptureCommands):
             number, self._pending_sms_number = self._pending_sms_number, ""
             self._intent_phone_sms(text, number=number, body=text)
             return
+
+        # ...or to "run that as administrator?". Anything but a clear yes drops it.
+        if self._pending_system:
+            answer = yes_or_no(text)
+            action, args = self._pending_system
+            self._pending_system = None
+            if answer:
+                self._run_system(action, args)
+                return
+            if answer is False:
+                self.say("Okay, I won't.")
+                return
 
         # ...or to "send that text?". Asked on the device that asked for it, answered there.
         if self._pending_phone:
@@ -335,6 +375,10 @@ class Controller(CaptureCommands):
             if judgement.kind == understanding.TALK:
                 self.bus.publish("route", utterance=text, route="talk", name=judgement.source)
                 self._talk(text, judgement)
+                return
+            # A short command that plainly names a button in the app in front ("present
+            # my screen" over a meeting) is pressed there and then (controller_pointing.py).
+            if self.try_on_screen(text):
                 return
             # Before paying for an agent turn, check whether this is something Nova
             # already has a script for, said differently.
@@ -541,6 +585,11 @@ class Controller(CaptureCommands):
         asked_for = phone_bridge.parse_markers(result.summary)
         if asked_for:
             result.summary = phone_bridge.strip_markers(result.summary)
+        from .linux import root as system_root
+
+        system_asks = system_root.parse_markers(result.summary)
+        if system_asks:
+            result.summary = system_root.strip_markers(result.summary)
         if result.ok and command:
             self._remember_command(command)  # only requests that worked teach the quick actions
             self._last_command, self._last_task_type = command, task_type
@@ -592,13 +641,15 @@ class Controller(CaptureCommands):
         if PLAN_BLOCK.search(result.summary) and not self.plan.is_empty and "go ahead" not in spoken.lower():
             ask = "Say go ahead when you want me to run it."
             spoken, shown = f"{spoken} {ask}".strip(), f"{shown}\n\n{ask}".strip()
-        if not spoken and not (result.ok and asked_for):
+        if not spoken and not (result.ok and (asked_for or system_asks)):
             # Never a bare "Done.", and never a vague failure: say the actual reason,
             # because a voice user may have no screen in front of them.
             spoken = self._failure_reason(backend, result) if not result.ok else (
                 f"{backend.label} finished but didn't report anything. Check the canvas to see what it did.")
             shown = self._failure_reason(backend, result, short=False) if not result.ok else spoken
         self.say(prefix + shown, spoken=prefix + spoken)
+        if system_asks:
+            self._ask_system(*system_asks[0])   # one at a time; the rest can be asked for again
         if asked_for:
             self._run_phone_markers(asked_for)
         elif decision == promotion.DECISION_ASK:
@@ -809,6 +860,12 @@ class Controller(CaptureCommands):
 
     # -- local intents ------------------------------------------------------------
     def _handle_intent(self, intent: Intent, text: str) -> None:
+        # "Do it" / "go ahead" right after Nova pointed at a button means press it; the
+        # plan it would otherwise run was asked for earlier, if at all.
+        if intent.name == "execute_plan" and self._pointed is not None and self._pointed.fresh() \
+                and len(text.split()) <= 5:
+            self._intent_do_pointed(text)
+            return
         getattr(self, f"_intent_{intent.name}")(text, **intent.args)
 
     def _intent_quit(self, _text: str) -> None:
@@ -911,7 +968,7 @@ class Controller(CaptureCommands):
         """A copy of the free model for the conversation: it keeps what was said so far,
         but changing its instructions can never touch a task running on the original."""
         backends = getattr(self.registry, "backends", {}) or {}
-        for name in ("groq", "openrouter"):
+        for name in ("groq", "openrouter", "nvidia"):
             found = backends.get(name)
             if found is not None and found.is_available():
                 return found.spawn()
@@ -945,6 +1002,10 @@ class Controller(CaptureCommands):
 
     # -- one conversation, no modes (assistant/understanding.py) -----------------------
     CONVERSING_SECONDS = 180
+    # The owner speaking this soon after Nova finished is reacting to it ("you didn't
+    # point it, you opened it"); that was dropped as "not for me" when the classifier
+    # called it talk rather than a request.
+    REACTION_SECONDS = 20
 
     def _voice_trusted(self) -> bool:
         """Is the voice itself proof that the owner is speaking? Then the wake word is optional."""
@@ -955,13 +1016,18 @@ class Controller(CaptureCommands):
     def _meant_for_me(self, text: str) -> bool:
         """Owner speech without the wake word: a command, a clear request, or the next
         line of a conversation already going. Anything else is not for Nova."""
-        if self._conversing():
+        if self._conversing() or self._reacting():
             return True
         if (self.automations and self.automations.match(text)) or match_intent(text):
             return True
         judgement = self._understand(text)
         self._prejudged = judgement
         return judgement.kind == understanding.ACT and judgement.source != "lean" and judgement.confidence >= 0.75
+
+    def _reacting(self) -> bool:
+        """Did Nova just finish saying something? Then the owner is most likely answering it."""
+        spoke = getattr(self.speaker, "last_active_at", 0.0) or 0.0
+        return bool(spoke) and time.time() - spoke < self.REACTION_SECONDS
 
     def _conversing(self) -> bool:
         """Was the last thing a talk turn, recently? Then a fragment is a reply."""
@@ -1100,6 +1166,53 @@ class Controller(CaptureCommands):
         self.waiting.clear()
         self.bus.publish("queue", items=[])
         self.say(f"Cleared {count} waiting request{'s' if count != 1 else ''}." if count else "Nothing was waiting.")
+
+    @staticmethod
+    def _window_name(which: str) -> str:
+        which = (which or "").lower()
+        if "monitor" in which:
+            return "monitor"
+        if "button" in which or "orb" in which:
+            return "orb"
+        return "panel"
+
+    def _intent_window_show(self, _text: str, which: str = "") -> None:
+        if self.windows is None or not self.windows(self._window_name(which), "show"):
+            self.say("That window is part of widgets mode, which isn't on right now.")
+
+    def _intent_window_hide(self, _text: str, which: str = "") -> None:
+        if self.windows is None or not self.windows(self._window_name(which), "hide"):
+            self.say("That window isn't open.")
+
+    def _intent_laptop_health(self, _text: str) -> None:
+        """Battery, load, memory and what's busy, from the kernel. No model, under a second."""
+        if not sys.platform.startswith("linux"):
+            self.dispatch(_text)
+            return
+        from .linux import system_status
+
+        self.say(system_status.spoken(system_status.report()))
+
+    def _intent_what_did_i_miss(self, _text: str) -> None:
+        watcher = getattr(self, "notifications", None)
+        if watcher is None:
+            self.dispatch(_text)   # no local record: a brain can still look (Gmail, the phone)
+            return
+        self.say(watcher.spoken())
+
+    def _intent_now_playing(self, _text: str) -> None:
+        if not sys.platform.startswith("linux"):
+            self.dispatch(_text)
+            return
+        from .linux import media
+
+        found = media.now_playing()
+        if not found:
+            self.say("Nothing's playing right now.")
+            return
+        by = f" by {found['artist']}" if found.get("artist") else ""
+        paused = " It's paused." if found.get("status") == "Paused" else ""
+        self.say(f"That's {found['title']}{by}, on {found['player'].split('.')[0].title()}.{paused}")
 
     def _intent_status(self, _text: str) -> None:
         if self.runner.running:
@@ -1365,6 +1478,32 @@ class Controller(CaptureCommands):
         else:
             self.say(f"I need a number for {name or 'that'}.")
             self._ask_next_phone()
+
+    def _ask_system(self, action: str, args: list[str]) -> None:
+        """An agent wants something done as root. Say exactly what, and wait for a yes."""
+        from . import permissions
+        from .linux import root as system_root
+
+        if permissions.state("system_admin") == "off":
+            self.say("That needs administrator rights, and system admin is switched off in my permissions.")
+            return
+        self._pending_system = (action, args)
+        self.awaiting_reply = True
+        self.say(f"That needs administrator rights: {system_root.describe(action, args)}. "
+                 "Shall I? Your password will be asked on screen.")
+
+    def _run_system(self, action: str, args: list[str]) -> None:
+        from .linux import root as system_root
+
+        def work() -> None:
+            ok, message = system_root.run(action, args)
+            self.bus.log(f"system task {action} {' '.join(args)}: {'ok' if ok else message}",
+                         "info" if ok else "warn")
+            self.say(message if not ok else (message if action in system_root.READ_ONLY
+                                             else f"Done: {system_root.describe(action, args)}."))
+
+        self.say("Asking for your password now.")
+        threading.Thread(target=work, name="system-task", daemon=True).start()
 
     def _resolve_pending_phone(self, yes: bool) -> None:
         action, args, description = self._pending_phone

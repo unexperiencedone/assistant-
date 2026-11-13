@@ -72,8 +72,10 @@ def signed_in(path: Path = TOKEN_FILE) -> bool:
     return bool(load(path).get("refresh_token"))
 
 
-def sign_in(path: Path = TOKEN_FILE, wait: float = 300, open_browser: bool = True) -> tuple[bool, str]:
-    """The consent page in the browser, the code caught on localhost, the tokens stored."""
+def sign_in(path: Path = TOKEN_FILE, wait: float = 300, open_browser: bool = True,
+            scopes: str = SCOPES, label: str = "YouTube") -> tuple[bool, str]:
+    """The consent page in the browser, the code caught on localhost, the tokens stored.
+    Gmail (assistant/mail) signs in through this too, with its own scope and token file."""
     cid, secret = client()
     if not (cid and secret):
         return False, "GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET need to be in .env."
@@ -82,7 +84,7 @@ def sign_in(path: Path = TOKEN_FILE, wait: float = 300, open_browser: bool = Tru
     verifier = secrets.token_urlsafe(64)
     challenge = urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
     url = AUTH_URL + "?" + urllib.parse.urlencode({
-        "client_id": cid, "redirect_uri": redirect, "response_type": "code", "scope": SCOPES,
+        "client_id": cid, "redirect_uri": redirect, "response_type": "code", "scope": scopes,
         "access_type": "offline", "prompt": "consent", "state": state,
         "code_challenge": challenge, "code_challenge_method": "S256"})
     caught: dict[str, str] = {}
@@ -96,7 +98,7 @@ def sign_in(path: Path = TOKEN_FILE, wait: float = 300, open_browser: bool = Tru
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.end_headers()
-            self.wfile.write(("<p>Nova is signed in to YouTube. You can close this tab.</p>" if ok else
+            self.wfile.write((f"<p>Nova is signed in to {label}. You can close this tab.</p>" if ok else
                               "<p>That didn't work; go back to Nova and try again.</p>").encode())
 
         def log_message(self, *args: Any) -> None:
@@ -122,7 +124,7 @@ def sign_in(path: Path = TOKEN_FILE, wait: float = 300, open_browser: bool = Tru
         return False, f"Google refused the sign-in: {data.get('error_description') or data.get('error') or response.status_code}"
     _save({"refresh_token": data["refresh_token"], "access_token": data.get("access_token", ""),
            "expires_at": time.time() + float(data.get("expires_in", 0)) - 60}, path)
-    return True, "Signed in to YouTube."
+    return True, f"Signed in to {label}."
 
 
 def access_token(path: Path = TOKEN_FILE) -> str:
@@ -185,7 +187,9 @@ def find_existing(package: dict[str, Any]) -> dict[str, Any] | None:
     if package.get("video_id"):
         found = get_videos([package["video_id"]])
         return found[0] if found else None
-    names = {_plain(Path(package["video"]).stem), _plain(package["title"])}
+    from ..paths import any_path
+
+    names = {_plain(any_path(package["video"]).stem), _plain(package["title"])}
     for video in my_uploads():
         if _plain(video["snippet"].get("title", "")) in names:
             return video

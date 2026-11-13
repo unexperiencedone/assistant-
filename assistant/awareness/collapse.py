@@ -1,6 +1,6 @@
 """Turning raw focus events into something worth keeping.
 
-Pure functions only: no Windows calls, no database. The collector uses them live and
+Pure functions only: no system calls, no database. The collector uses them live and
 the tests use them directly, so the part that decides what counts as "a stretch of
 work" can be checked without a desktop.
 
@@ -18,9 +18,13 @@ from typing import Any, Iterable
 # drives colour and grouping, so an unknown app is simply "other".
 CATEGORIES = {
     "editor": {"code", "code - insiders", "devenv", "antigravity", "cursor", "idea64", "pycharm64",
-               "sublime_text", "notepad++", "rider64", "clion64", "webstorm64", "studio64"},
-    "browser": {"chrome", "msedge", "firefox", "brave", "opera", "arc", "zen"},
-    "terminal": {"windowsterminal", "cmd", "powershell", "pwsh", "wt", "conhost", "alacritty"},
+               "sublime_text", "notepad++", "rider64", "clion64", "webstorm64", "studio64",
+               # Linux program names (the file name of /proc/<pid>/exe)
+               "code-insiders", "gnome-text-editor", "gedit", "idea", "pycharm", "studio", "zed", "nvim"},
+    "browser": {"chrome", "msedge", "firefox", "brave", "opera", "arc", "zen",
+                "google-chrome", "chromium", "firefox-bin", "brave-browser"},
+    "terminal": {"windowsterminal", "cmd", "powershell", "pwsh", "wt", "conhost", "alacritty",
+                 "ptyxis", "ptyxis-agent", "gnome-terminal-server", "kgx", "konsole", "kitty", "wezterm-gui", "tilix"},
     "call": {"zoom", "teams", "ms-teams", "discord", "slack", "skype", "webex"},
 }
 
@@ -51,6 +55,11 @@ def app_name(process: str) -> str:
         "firefox": "Firefox", "windowsterminal": "Terminal", "pwsh": "PowerShell",
         "powershell": "PowerShell", "cmd": "Command Prompt", "explorer": "File Explorer",
         "ms-teams": "Teams", "teams": "Teams",
+        # Linux
+        "claude-desktop": "Claude", "ptyxis": "Terminal", "gnome-terminal-server": "Terminal",
+        "nautilus": "Files", "gnome-text-editor": "Text Editor", "google-chrome": "Chrome",
+        "gnome-control-center": "Settings", "soffice.bin": "LibreOffice", "unityhub-bin": "Unity Hub",
+        "firefox-bin": "Firefox",
     }
     if name in pretty:
         return pretty[name]

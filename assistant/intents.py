@@ -121,6 +121,22 @@ _RULES: list[tuple[str, re.Pattern[str]]] = [
         ("execute_plan", r"^(?:go ahead|execute|run|start|kick off|ship|do)(?: it| the plan| this| that| work(?:ing)?)?[.!]?$|^(?:execute|run|start)(?: the)? plan\b|^let'?s do it\b"),
         # A question about progress must never be queued behind the task it asks about,
         # which is what happened to "so how much part of the research is done".
+        # Widgets mode's small windows (ui/shell.py): the mini monitor, the task panel, the orb.
+        ("window_show", r"^(?:show|open|bring up|bring back)\s+(?:me\s+)?(?:the\s+|my\s+)?(?P<which>mini\s+monitor|monitor|task\s+panel|panel|tasks|widgets|nova\s+button|button|orb)\b"),
+        ("window_hide", r"^(?:hide|close|dismiss|put away)\s+(?:the\s+|my\s+)?(?P<which>mini\s+monitor|monitor|task\s+panel|panel|tasks|widgets|nova\s+button|button|orb)\b"),
+        # This laptop, read from the kernel without a model (assistant/linux/system_status.py).
+        ("laptop_health", r"^why\s+is\s+(?:my\s+|the\s+|this\s+)?(?:laptop|computer|pc|system|machine)\s+(?:so\s+|running\s+)?(?:slow|laggy|lagging|hot|loud|hanging|stuck)\b"
+                          r"|^what'?s?\s+(?:is\s+)?(?:using|eating|hogging)\s+(?:all\s+)?(?:my\s+|the\s+)?(?:cpu|processor|memory|ram)\b"
+                          r"|^(?:how'?s|how\s+is)\s+(?:my\s+|the\s+|this\s+)?(?:laptop|computer|pc|system|machine)(?:\s+doing)?\s*\??$"
+                          r"|^(?:system|laptop|computer)\s+(?:health|status|check)\b"
+                          r"|^(?:laptop|computer)(?:'s)?\s+battery\b"
+                          r"|^how\s+much\s+battery\s+(?:do\s+i\s+have|is\s+left|(?:is\s+)?(?:left\s+)?on\s+(?:my|the|this)\s+(?:laptop|computer))\b"),
+        # The desktop's notifications, kept locally (assistant/linux/notifications.py).
+        ("what_did_i_miss", r"^what\s+did\s+i\s+miss\b"
+                            r"|^(?:any|read(?:\s+me)?|show(?:\s+me)?|check|what\s+are)\s+(?:my\s+|the\s+|new\s+|recent\s+)*notifications\b(?!.*\bphone\b)"
+                            r"|^(?:did\s+)?anything\s+(?:new\s+)?come\s+in\b"),
+        ("now_playing", r"^(?:what'?s|what\s+is)\s+(?:playing|this\s+song|the\s+song|on\s+spotify)\b"
+                        r"|^(?:what|which)\s+song\s+(?:is\s+)?(?:this|playing|on)\b"),
         ("status", r"^(?:status|progress)\b"
                    r"|^what(?:'?s|s| is)? (?:it|the agent|claude|antigravity|groq|nova) doing\b"
                    r"|^how'?s it going\b"
@@ -267,6 +283,18 @@ _RULES: list[tuple[str, re.Pattern[str]]] = [
         ("list_automations", r"^(?:list|show|what are)(?: me)?(?: my| the)? (?:automations|macros|routines|scripts)\b"),
         ("remember_automation", r"^(?:remember|teach yourself|learn from)\s+(?:how you (?:did|do)\s+)?(?:that|this|it)\b.*$"
                                  r"|^(?:save|turn)\s+(?:that|this|it)(?:\s+one)?\s+(?:as|into)\s+(?:an?\s+)?(?:automation|instant\s+command|macro|script)\b.*$"),
+        # -- pointing at things on screen (assistant/pointing.py, controller_pointing.py) --
+        # Each falls through to the agent when nothing on screen fits, so "how do I cook
+        # rice" still gets an answer. Before find_item, which would take "where is the
+        # mute button" for a file search.
+        ("do_pointed", r"^(?:(?:yes|yeah|yep|sure|ok(?:ay)?)[,\s]+)?(?:do\s+it|do\s+that|click\s+(?:it|that)|press\s+(?:it|that)"
+                       r"|tap\s+(?:it|that)|go\s+ahead(?:\s+and\s+(?:click|press)\s+it)?)(?:\s+(?:for\s+me|now|please))?[.!]*$"),
+        ("point_at", r"^(?:how\s+(?:do|can|could|would|should)\s+i|how\s+to)\s+(?P<what>.{2,80}?)[?.!]*$"
+                     r"|^where(?:'s|\s+is|\s+are|\s+do\s+i\s+find|\s+can\s+i\s+find)\s+(?:the\s+)?(?P<what2>.{2,60}?)\s+"
+                     r"(?:button|option|icon|setting|menu|tab|toggle|switch|control)s?(?:\s+(?:here|on\s+(?:this|the)\s+screen))?[?.!]*$"
+                     r"|^show\s+me\s+(?:where\s+(?:is\s+|to\s+)?|how\s+to\s+|which\s+button\s+)(?P<what3>.{2,60}?)[?.!]*$"
+                     r"|^point\s+(?:at|to|out)\s+(?:the\s+)?(?P<what4>.{2,60}?)[?.!]*$"),
+        ("click_on_screen", r"^(?:click|press|tap|hit)\s+(?:on\s+)?(?:the\s+)?(?P<what>(?!it\b|that\b).{2,60}?)(?:\s+button)?[.!]*$"),
         # Local computer commands (handled by assistant/system/voice.py; they fall
         # through to the agent when nothing on disk matches confidently).
         ("wrong_result", r"^(?:no[,.!]?\s+)?(?:(?:not|wrong)\s+(?:that|this|the)?\s*(?:one|file|folder|app)|(?:(?:open|i meant|i mean)\s+)?the other (?:one|file|folder|app)|that'?s (?:the )?wrong(?: one| file| folder| app)?)[.!]?$"),
@@ -339,6 +367,25 @@ def strip_wake_word(text: str, wake_word: str, aliases: list[str] | tuple[str, .
     m = _wake_pattern(wake_word, tuple(aliases)).match(text)
     return (True, text[m.end():]) if m else (False, text)
 
+
+
+def names_wake_word(text: str, wake_word: str, aliases: list[str] | tuple[str, ...] = ()) -> tuple[bool, str]:
+    """(said the name anywhere, text without a closing ", Nova").
+
+    strip_wake_word only accepts the name at the start, which is right for a stranger's
+    voice ("I told Nova" on a video must not count). For the owner's verified voice it
+    dropped real requests as "not for me": "Okay, goodbye Nova", "I couldn't point this
+    time Nova- no, I meant the home folder". Only the name itself and configured
+    aliases count here, not the looser mishearings ("no va", "noah") used at the start.
+    """
+    if not wake_word:
+        return False, text
+    names = sorted({wake_word.lower(), *(a.lower() for a in aliases)}, key=len, reverse=True)
+    alt = "|".join(re.escape(n).replace(r"\ ", r"[\s-]?") for n in names)
+    if not re.search(rf"\b(?:{alt})\b", text, re.I):
+        return False, text
+    rest = re.sub(rf"[\s,.;:-]*\b(?:{alt})\b[\s.!?]*$", "", text, flags=re.I).strip()
+    return True, rest or text
 
 # One plain phrasing per intent worth catching loosely, for assistant/matching.py. The
 # strict rules above stay the only fast path; these are what a near miss is compared

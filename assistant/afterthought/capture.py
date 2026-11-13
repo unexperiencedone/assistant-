@@ -1,6 +1,6 @@
 """The probes: what is in front, what was just copied, what text the window shows.
 
-All three are Windows calls and nothing else: no screenshots, no keystrokes, no
+All three are system calls and nothing else (Windows here, GNOME/AT-SPI on Linux): no screenshots, no keystrokes, no
 network. Each one fails soft (None), because a probe that throws must never stop the
 watcher. The text probe uses UI Automation (the same accessibility tree a screen
 reader reads) and is bounded in time and length, since some apps answer slowly.
@@ -57,12 +57,42 @@ if sys.platform == "win32":
                 _kernel32.GlobalUnlock(handle)
         finally:
             _user32.CloseClipboard()
-else:  # pragma: no cover - the watcher only runs on Windows
+elif sys.platform.startswith("linux"):
+    # Wayland only gives the clipboard to the focused app, so it comes from Nova's GNOME
+    # Shell extension, which also honours the password-manager marks (x-kde-passwordManagerHint).
+    from ..linux import shell as _shell
+
+    def clipboard_sequence() -> int:
+        return _shell.clipboard_sequence()
+
+    def clipboard_text(limit: int = 4000) -> str | None:
+        text = _shell.clipboard("clipboard")
+        return text[:limit] if text else None
+else:  # pragma: no cover
     def clipboard_sequence() -> int:
         return 0
 
     def clipboard_text(limit: int = 4000) -> str | None:
         return None
+
+
+def _focused_text_linux(limit: int) -> str | None:
+    """AT-SPI: the focused control's text, then up to the nearest document around it."""
+    from ..linux import a11y
+
+    element = a11y.focused_element()
+    for _ in range(6):
+        if element is None:
+            return None
+        text = a11y.text_of(element, limit)
+        if text and len(text.strip()) > 20:
+            return text
+        with a11y.LOCK:
+            try:
+                element = element.get_parent()
+            except Exception:
+                return None
+    return None
 
 
 def _focused_text(limit: int) -> str | None:
@@ -105,6 +135,12 @@ def window_text(limit: int = 4000, timeout: float = 1.5) -> str | None:
     result: dict[str, Any] = {}
 
     def probe() -> None:
+        if sys.platform.startswith("linux"):
+            try:
+                result["text"] = _focused_text_linux(limit)
+            except Exception:
+                result["text"] = None
+            return
         try:
             import comtypes
 
@@ -121,3 +157,19 @@ def window_text(limit: int = 4000, timeout: float = 1.5) -> str | None:
     worker.join(timeout)
     text = result.get("text")
     return " ".join(text.split())[:limit] if text else None
+
+
+# -- the owner's permissions (assistant/permissions.py), checked on every call ------------------
+_clipboard_text, _window_text = clipboard_text, window_text
+
+
+def clipboard_text(limit: int = 4000) -> str | None:  # noqa: F811
+    from .. import permissions
+
+    return _clipboard_text(limit) if permissions.allowed("clipboard") else None
+
+
+def window_text(limit: int = 4000, timeout: float = 1.5) -> str | None:  # noqa: F811
+    from .. import permissions
+
+    return _window_text(limit, timeout) if permissions.allowed("screen_text") else None

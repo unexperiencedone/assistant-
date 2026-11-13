@@ -397,7 +397,7 @@ def free_writer(registry: Any) -> Callable[[str], str]:
     rewrites "I'm a developer" into Nova's identity, which is wrong for a post written as
     the owner (docs/publishing.md, "two identities")."""
     def ask(prompt: str) -> str:
-        for name in ("groq", "openrouter"):
+        for name in ("groq", "openrouter", "nvidia"):
             backend = registry.backends.get(name)
             if backend is None or not backend.is_available():
                 continue

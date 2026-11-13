@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from typing import Any
 
-FREE_BACKENDS = ("groq", "openrouter")
+FREE_BACKENDS = ("groq", "openrouter", "nvidia", "opencode")
 # Antigravity has no per-turn price: it runs on its own plan's quota. It is counted as a
 # subscription brain like Claude, with tokens but no dollar figure.
 SUBSCRIPTION_BACKENDS = ("claude", "antigravity")
@@ -26,7 +26,7 @@ SUBSCRIPTION_BACKENDS = ("claude", "antigravity")
 def backend_key(label: str) -> str:
     """'Claude Code' -> claude, 'Groq' -> groq. Labels are what the bus carries."""
     lower = (label or "").lower()
-    for key in ("claude", "antigravity", "groq", "openrouter"):
+    for key in ("claude", "antigravity", "groq", "openrouter", "nvidia", "opencode"):
         if key in lower:
             return key
     return lower.split()[0] if lower.split() else "unknown"

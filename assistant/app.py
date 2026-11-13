@@ -147,7 +147,8 @@ class VoiceAssistant:
             self.goals = GoalsService(db if db.is_absolute() else settings.base_dir / db,
                                       self.bus, settings.goals,
                                       submit=lambda text, source, brain="": self.submit(text, source, brain=brain),
-                                      busy=lambda: self.runner.running or not self.inbox.empty())
+                                      busy=lambda: self.runner.running or not self.inbox.empty(),
+                                      scripts={"mail": lambda since: self._mail_check(since)})
 
         # What today is (weather, markets, news, holidays, calendars) and what's on it.
         # Both bring things up unasked: the greeting, the reminders, the evening check-in.
@@ -187,6 +188,18 @@ class VoiceAssistant:
                 offer=lambda question, answered: self.controller.offer(question, "", answered),
                 can_speak=self._free_to_speak,
                 known=lambda: [w for w in self.profile.hotwords().split(", ") if w])
+
+        # Linux: the desktop's notifications, for "what did I miss" (assistant/linux/notifications.py).
+        # Off with the `notifications` permission; AfterThought's excluded apps are never kept.
+        self.notifications = None
+        if sys.platform.startswith("linux"):
+            from .linux.notifications import NotificationWatcher
+
+            self.notifications = NotificationWatcher(
+                data_path("data/notifications.json"),
+                set(getattr(settings.afterthought, "deny_apps", []) or []),
+                list(getattr(settings.afterthought, "deny_titles", []) or []),
+                own_name=settings.assistant.name)
 
         # Capture and publishing: the hands. The recorder writes into the inbox folder;
         # the publish service stages drafts and sends none of them without your word.
@@ -231,11 +244,16 @@ class VoiceAssistant:
                                           graph_tracker=self.graph, profile=self.profile, history=self.history,
                                           ambient=self.ambient, awareness=self.awareness,
                                           host=settings.ui.host, token=token)
+            self.server.widgets = self.widget_facts   # the panel's facts (widgets mode)
 
         # The Chrome extension connects to the server above; this says whether it may drive.
         from .automation.extension import BRIDGE
 
         BRIDGE.driver = settings.browser.driver
+        if sys.platform.startswith("linux"):
+            from .linux import apps as linux_apps
+
+            linux_apps.CHROME_PROFILE["name"] = getattr(settings.browser, "chrome_profile", "") or "Default"
         BRIDGE.on_call = lambda line, ok: self.bus.log(f"Chrome extension: {line}", "info" if ok else "warn")
 
         # The phone, when it is set up: a client for the Termux bridge over Tailscale.
@@ -374,8 +392,19 @@ class VoiceAssistant:
             skills=installed_skills, skill_limit=settings.skills.read_limit,
             capture_settings=settings.capture, orchestrator=self.orchestrator, plan=self.plan,
             profile=self.profile, assistant_name=settings.assistant.name,
-            browser=settings.browser.enabled,
+            browser=settings.browser.enabled, notifications=self.notifications,
         ))
+        # Research reports through fixed, fact-checked steps (assistant/research), on the
+        # brain [research] names; without that brain the tool is simply not offered.
+        research = getattr(settings, "research", None)
+        brain = self.registry.backends.get(getattr(research, "brain", "nvidia")) if research else None
+        if research is not None and research.enabled and brain is not None and brain.is_available() \
+                and hasattr(brain, "context"):
+            from .research import researcher
+
+            brain.context.researcher = researcher(
+                brain, research, settings.base_dir, self.local_system,
+                progress=lambda step, text: self.bus.log(f"Research: {step} done ({text})"))
 
         # Whose voice: only yours, once it has learned it (assistant/audio/voiceid.py).
         # Building this loads nothing; the model is only opened for a voiceprint.
@@ -407,6 +436,7 @@ class VoiceAssistant:
             publisher=self.publisher,
             capture_settings=settings.capture,
         )
+        self.controller.notifications = self.notifications   # "what did I miss", answered locally
         # The owner's standing rule: a project posted on LinkedIn also gets its portfolio
         # articles. The showcase calls this right after it stages a project post.
         showcase = getattr(self.publisher, "showcase", None) if self.publisher else None
@@ -442,9 +472,47 @@ class VoiceAssistant:
             # Keys go where load_settings reads them from: next to config.toml.
             env_dir = getattr(settings, "base_dir", None) or APP_DIR
             self.server.connections = ConnectionsService(settings, Path(env_dir) / ".env")
+        self._wire_clarify()
         self._greeting = threading.Lock()
         if self.local_system:
             self.controller.publish_quick_actions()  # the chips are there before the first request
+
+    def _wire_clarify(self) -> None:
+        """Questions a job is blocked on (assistant/clarify): one service, every channel.
+        Spoken only when someone is at the machine and nothing is playing; the panel
+        beside the orb opens itself; Needs-you lists it; the tools and `nova ask` ask it."""
+        from .clarify import ClarifyService
+
+        def attended() -> bool:
+            from .awareness.collector import idle_seconds
+
+            return idle_seconds() < 300
+
+        def media_playing() -> bool:
+            import sys
+
+            if not sys.platform.startswith("linux"):
+                return False
+            from .linux import media
+
+            return any(media.status(p) == "Playing" for p in media.players())
+
+        def show() -> None:
+            windows = getattr(self.server, "windows", None) if self.server else None
+            if windows is not None:
+                windows("panel", "show")
+
+        self.clarify = ClarifyService(self.bus, say=self.controller.say, attended=attended,
+                                      media_playing=media_playing, show=show)
+        self.controller.clarify = self.clarify
+        self.needs_you.clarify = self.clarify
+        self.bus.subscribe("clarify", lambda event: self.needs_you.refresh())
+        if self.server:
+            self.server.clarify = self.clarify
+        for backend in self.registry.backends.values():
+            context = getattr(backend, "context", None)
+            if context is not None:
+                context.clarify = self.clarify
 
     def _restore_previous_session(self, settings: Settings) -> None:
         """Conversation and plan survive a restart (Nova is meant to run for days)."""
@@ -579,8 +647,14 @@ class VoiceAssistant:
 
     # -- actions used by the UI shell and voice commands ---------------------------
     def show_canvas(self) -> bool:
+        """A second launch (the app grid, the dock) asking the running Nova to show itself.
+        In widgets mode that opens the floating button's task panel, not the full window."""
         if self.shell:
-            self.shell.show()
+            if getattr(self.shell, "mini", None):
+                self.shell.window_action("orb", "show")
+                self.shell.window_action("panel", "show")
+            else:
+                self.shell.show()
             return True
         if self.server:
             webbrowser.open(self.server.open_url)
@@ -614,6 +688,8 @@ class VoiceAssistant:
         self._report_environment()
         if self.local_system:
             self.local_system.start_background_indexing()
+        if self.notifications is not None:
+            threading.Thread(target=self.notifications.start, name="notifications-start", daemon=True).start()
 
         threading.Thread(target=self._work_loop, name="controller", daemon=True).start()
         # Launch the agent session now so the first request doesn't wait for start-up.
@@ -627,10 +703,11 @@ class VoiceAssistant:
             threading.Thread(target=self._start_microphone, name="mic-start", daemon=True).start()
 
         try:
-            if self.mode in ("window", "tray") and self.server:
+            if self.mode in ("window", "tray", "widgets") and self.server:
                 from .ui.shell import AppShell
 
-                self.shell = AppShell(self, self.server.open_url, start_hidden=self.mode == "tray")
+                self.shell = AppShell(self, self.server.open_url, start_hidden=self.mode in ("tray", "widgets"),
+                                      widgets=self.mode == "widgets")
                 self.shell.run()  # blocks on the main thread until quit
                 self._quit.set()
             else:
@@ -661,6 +738,8 @@ class VoiceAssistant:
                 self.schedule.stop()
             if self.afterthought:
                 self.afterthought.stop()
+            if self.notifications is not None:
+                self.notifications.stop()
             if self.today:
                 self.today.stop()
             if self.capture and self.capture.running:
@@ -682,7 +761,7 @@ class VoiceAssistant:
         It is handed the same compact rows the canvas shows and nothing else. When no
         free backend is configured this returns "" and the factual summary stands.
         """
-        for name in ("groq", "openrouter"):
+        for name in ("groq", "openrouter", "nvidia"):
             backend = self.registry.backends.get(name)
             if backend is None or not backend.is_available():
                 continue
@@ -764,7 +843,7 @@ class VoiceAssistant:
 
     def _compose(self, instructions: str, prompt: str) -> str:
         """One tool-free turn on a free model, on the background key. "" if none answers."""
-        for name in ("groq", "openrouter"):
+        for name in ("groq", "openrouter", "nvidia"):
             backend = self.registry.backends.get(name)
             if backend is None or not backend.is_available() or not hasattr(backend, "talk"):
                 continue
@@ -776,20 +855,83 @@ class VoiceAssistant:
                 return result.summary.strip()
         return ""
 
+    def _mail_check(self, since: float, quiet: bool = True, period: str = "") -> bool:
+        """Important mail since a time, read by assistant/mail: the Gmail API and rules,
+        no model. Says what matters (or nothing, when quiet and nothing does). False when
+        Gmail isn't signed in, so the caller can do it some other way."""
+        from . import mail
+
+        if not mail.available():
+            # Once a day out loud; otherwise only in the log.
+            state = self.today.state() if self.today is not None else {}
+            if time.time() - float(state.get("mail_auth_said_at") or 0) > 86400 and self.today is not None:
+                self.today.remember(mail_auth_said_at=time.time())
+                self.controller.announce("I can't check your mail: Gmail isn't connected. "
+                                         "Run nova mail auth once and I'll take it from there.")
+            self.bus.log("mail check skipped: Gmail isn't signed in (python main.py mail auth)", "warn")
+            return False
+        text, verdicts = mail.check(since, quiet=quiet, period=period)
+        self.bus.log(f"mail check: {len(verdicts)} important, by script (no model)")
+        if verdicts:
+            from .mail import triage
+
+            self.bus.log("important mail:\n" + triage.screen(verdicts))
+        if text != mail.triage.QUIET:
+            self.controller.announce(text)
+        return True
+
     def _mail_digest(self) -> None:
-        """The day's first look at the mail, on Claude (it holds the Gmail connector).
-        The hourly mail goal then carries on from here instead of re-reading the same mail."""
+        """The day's first look at the mail: the script when Gmail is signed in, Claude
+        otherwise. The hourly mail goal then carries on from here instead of re-reading
+        the same mail."""
         state = self.today.state()
         since = int(state.get("mail_digest_at") or time.time() - 86400)
         self.today.remember(mail_digest_at=time.time())
         if self.goals:
             self.goals.defer_matching("Gmail")
+        try:
+            if self._mail_check(since, quiet=False, period=" since you last looked"):
+                return
+        except Exception as error:
+            self.bus.log(f"mail digest by script failed ({error}); asking Claude", "warn")
         self.submit(
             f"Go through my Gmail for everything that arrived since {since} (search: after:{since}). "
             "Tell me the important ones in two to four spoken sentences: who it's from and what it needs, "
             "most urgent first. Skip newsletters, promotions and automated noise. If nothing important came "
             "in, say so in one relaxed sentence. Only read: don't reply, send, archive, label or delete anything.",
             "goal", brain="claude")
+
+    def widget_facts(self) -> dict:
+        """What the widgets panel shows besides your requests: today, this laptop, what's
+        playing and what came in. Everything here is local and model-free, so the panel can
+        refresh it freely; each part respects its permission."""
+        facts: dict = {}
+        if self.today is not None:
+            try:
+                facts["today"] = self.today.context()
+            except Exception:
+                facts["today"] = ""
+        if sys.platform.startswith("linux"):
+            from .linux import media, system_status
+
+            try:
+                report = system_status.report(include_processes=True)
+                busiest = (report.get("busiest") or {}).get("cpu") or []
+                facts["laptop"] = {"said": system_status.spoken(report), "battery": report.get("battery"),
+                                   "cpu": (report.get("load") or {}).get("busy_percent"),
+                                   "temp": (report.get("load") or {}).get("cpu_temp_c"),
+                                   "memory": (report.get("memory") or {}).get("used_percent"),
+                                   "disk_free_gb": (report.get("disk") or {}).get("free_gb"),
+                                   "network": ", ".join(c["name"] for c in (report.get("network") or {}).get("connections", [])),
+                                   "busy": [b["name"] for b in busiest[:3]]}
+            except Exception:
+                pass
+            facts["playing"] = media.now_playing()
+        if self.notifications is not None:
+            rows = self.notifications.recent(240, 6)
+            facts["came_in"] = {"count": len(self.notifications.recent(240, 200)),
+                                "items": [{"app": r["app"], "title": r["title"], "at": r["at"]} for r in rows[::-1]]}
+        return facts
 
     def _tray_note(self, text: str) -> None:
         tray = getattr(getattr(self, "shell", None), "tray", None)

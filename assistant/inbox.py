@@ -34,6 +34,7 @@ class InboxService:
         self.publisher = publisher
         self.automations = Path(automations) if automations else None
         self.matches_intent = matches_intent
+        self.clarify: Any = None   # assistant.clarify.ClarifyService, set by the app
         self.poll = poll_seconds
         self._acknowledged: set[str] = set()   # "looks good" on a scheduled post: seen, keep it out of the way
         self._lock = threading.Lock()
@@ -59,6 +60,7 @@ class InboxService:
     # -- reading ----------------------------------------------------------------------
     def items(self) -> list[dict[str, Any]]:
         found: list[dict[str, Any]] = []
+        found += self._questions()
         found += self._drafts()
         found += self._proposals()
         found += self._signin()
@@ -76,6 +78,22 @@ class InboxService:
         if changed:
             self.bus.publish("inbox", items=items, count=len(items))
         return items
+
+    def _questions(self) -> list[dict[str, Any]]:
+        """The question a job is blocked on, first: nothing else moves until it is answered."""
+        question = self.clarify.current() if self.clarify is not None else None
+        if not question:
+            return []
+        actions = [_action(f"opt:{i}", option["label"], primary=i == 1)
+                   for i, option in enumerate(question["options"], 1)]
+        return [{"id": f"question:{question['id']}", "kind": "question", "tag": "Question",
+                 "title": question["text"], "when": question["asked_at"],
+                 "detail": ("Waits for you" if question["risky"] else
+                            f"Takes '{question['options'][0]['label']}' if you don't answer"
+                            if question["options"] else ""),
+                 "text": " · ".join(f"{i}. {o['label']}" + (f" — {o['description']}" if o["description"] else "")
+                                    for i, o in enumerate(question["options"], 1)),
+                 "media": [], "actions": actions + [_action("cancel", "Don't ask")]}]
 
     def _drafts(self) -> list[dict[str, Any]]:
         if self.publisher is None:
@@ -155,6 +173,13 @@ class InboxService:
         try:
             if kind == "draft" and self.publisher is not None and ref.isdigit():
                 ok, said = self._act_draft(int(ref), action)
+            elif kind == "question" and self.clarify is not None:
+                if action == "cancel":
+                    ok, said = self.clarify.cancel(ref)
+                elif action.startswith("opt:") and action[4:].isdigit():
+                    ok, said = self.clarify.answer(ref, [int(action[4:])], how="inbox")
+                else:
+                    ok, said = False, "That isn't one of the options."
             elif kind == "automation" and self.automations is not None:
                 ok, said = self._act_automation(ref, action)
             else:

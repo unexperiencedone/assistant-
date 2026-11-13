@@ -8,6 +8,7 @@ name = "Nova"
 # Leave empty to treat everything you say as a command. Typed input never needs it.
 wake_word = "nova"
 wake_word_optional = true   # your voice is enough (voice ID): commands and clear requests work without "Nova"
+pointing = true             # "how do I present my screen?" rings the button on screen; "do it" presses it
 # Extra spellings to accept when speech recognition mishears the wake word.
 wake_aliases = []
 # When you can reply without the wake word: "questions" = after "Hey Nova" on its
@@ -29,7 +30,10 @@ energy_threshold = 300         # raised automatically by ambient calibration
 pause_threshold = 1.0          # seconds of silence that end a phrase
 continuation_seconds = 0.7     # after a pause, keep listening this long; more speech joins the same request
 incomplete_wait_seconds = 4.0  # if it sounds unfinished ("I want you to..."), wait up to this long for the rest
-phrase_time_limit = 30
+phrase_time_limit = 15             # one piece; longer requests continue as joined pieces (music no longer holds the mic 30 s)
+# Linux: which input to listen on, as GNOME's sound panel names it. Empty = the default
+# input, except that one which hears nothing (an empty headphone jack) is skipped.
+microphone = ""
 # Whisper's average log-probability for the phrase; below this it was guessing
 # (background audio, mumbling) and the phrase is ignored. Lower it (e.g. -1.2) if
 # real requests get ignored, raise it (e.g. -0.8) if noise still gets through.
@@ -63,19 +67,22 @@ fish_voice = "be5f87d18c6e4319a672608cf1d92d08"
 # voice's timbre steady through an emotional line; raise it for more lively delivery.
 fish_temperature = 0.6
 fish_top_p = 0.7
-fish_timeout = 20
+fish_timeout = 6               # seconds to wait on Fish before the local voice speaks instead (first byte is ~0.7 s)
 fish_cache = "data/tts-cache"  # synthesised lines, reused; delete the folder to reset
 fish_cache_mb = 200           # cap; least-recently-played clips are dropped past it. 0 = no limit
 
 [agents]
 # Everything you say (except instant local commands) goes to this agent.
-# Groq is the front door on purpose: it answers in about a second, it is free, and with
+# NVIDIA (Nemotron) is the front door since 2026-11-11: about a second a step with
+# thinking off, no step cap (the stall watch stops a loop that goes nowhere), research
+# through the fact-checked pipeline, and Groq takes the turn whenever NVIDIA is down.
+# Before that Groq was the front door on purpose: it answers in about a second, it is free, and with
 # web_search, read_page and nova_status it can finish most requests by itself. What it
 # cannot do -- editing files, running commands, git, anything multi-step -- it hands to
 # Claude Code through its delegate_to_claude tool, so the hard jobs still get the good
 # model without every "what's the weather" costing a Claude turn. Say "use Claude" to
 # switch for a while, or set this back to "claude" to make that permanent.
-default = "groq"               # groq | claude | antigravity | openrouter
+default = "nvidia"             # nvidia | groq | claude | antigravity | openrouter (nvidia falls back to groq)
 max_parallel = 2               # agent tasks at once (each gets its own session and canvas lane); 1 = strictly one at a time
 workspace = "."                # folder the agent works in
 continue_session = true        # keep one conversation going (resumed after cancel/restart)
@@ -134,6 +141,45 @@ history_messages = 24
 tool_result_chars = 2000             # see [agents.groq]: the history is resent every round
 stale_tool_chars = 240
 history_chars = 12000
+
+[agents.nvidia]
+# Nemotron on NVIDIA's own endpoints (build.nvidia.com): say "use nvidia" or "use nemotron".
+# Nemotron 3 Ultra made a correct tool call in about a second with thinking off. Unlike
+# Groq it has the room to research a topic itself -- search, read the sources, then
+# write_report saves a Markdown report plus a rendered page to Documents/Reports.
+# Other models on this key: "nvidia/nemotron-3-super-120b-a12b", "nvidia/nemotron-3.5-lightning-30b-a3b".
+model = "nvidia/nemotron-3-ultra-550b-a55b"
+api_key_env = "NVIDIA_API_KEY"       # in .env, never here
+thinking = "research"                # reasoning on for research and reports, off for quick commands ("on" | "off")
+fallback = "groq"                    # down or rate limited: Groq takes the turn before Claude does
+# A garbled reply (broken server: scrambled tokens, loops, bad tool JSON) goes to the next
+# model here, and the broken one sits out degrade_minutes. All garbled: Groq takes it.
+# Mistral on the same key works too, e.g. add "mistralai/mistral-large-4-1t-a52b".
+fallback_models = ["nvidia/nemotron-3.5-lightning-30b-a3b"]
+degrade_minutes = 10
+max_tool_calls = 0                   # no cap: the loop runs while it's making progress
+stall_rounds = 3                     # ...and stops, saying why, after 3 rounds in a row that got nowhere
+max_tokens = 16000                   # the reasoning plus the whole report in one write_report argument
+temperature = 0.3
+timeout = 300                        # a thinking draft of a long report can take minutes
+history_messages = 40
+tool_result_chars = 6000
+stale_tool_chars = 600
+history_chars = 60000
+escalate_to_claude = true
+
+[research]
+# research_report: a research job as fixed steps, each checked before the next --
+# plan, gather sources and local files, notes with verbatim quotes (a quote that isn't
+# in its source drops the fact), draft from verified facts only, the document standard,
+# then a fact check of every claim (numbers checked by code, claims by a judge), one
+# correction pass, and anything still unproven marked *(unverified)*. Saved to
+# Documents/Reports; the full trace of each run goes to trace_dir.
+enabled = true
+brain = "nvidia"
+max_sources = 8
+judge_batch = 10
+trace_dir = "data/research"
 
 [agents.antigravity]
 executable = "agy"
@@ -220,9 +266,10 @@ ask_min_seconds = 123   # ...or simply take this long (2 min 3 s). Quicker than 
 
 [ui]
 # browser: live canvas in your browser | window: native app window | tray: start hidden in the tray
-mode = "browser"
+mode = "widgets"               # Linux: floating Nova button + task panel + mini monitor (docs/linux.md)
 hotkey = "ctrl+alt+n"          # shows/hides the canvas window (window and tray modes)
 overlay_hotkey = "ctrl+alt+h"   # "help me here": Nova over any app, reads your selection, answers in place (ctrl+alt+space is taken here)
+monitor_hotkey = "ctrl+alt+m"  # widgets mode: show or hide the mini monitor
 terminal_dashboard = true      # rich dashboard in the terminal (ignored when there's no console)
 web_dashboard = true           # the canvas server; always on in window/tray mode
 web_port = 8765
@@ -356,7 +403,7 @@ db_path = "data/publish.db"
 # this Remotion studio, renders, writes the YouTube title/description/chapters, and the
 # video waits in Studio. It goes up through YouTube Studio in your Chrome when you say so.
 enabled = true
-folder = 'C:/video-comp'
+folder = '~/DATA/Projects/Own-Products/video-comp'   # was C:/video-comp; not on this machine yet
 render_concurrency = 3
 
 [articles]
@@ -364,7 +411,7 @@ render_concurrency = 3
 # portfolio. Claude Code writes them in the portfolio repo from every doc in the project;
 # the push that publishes them waits in Studio for your yes.
 enabled = true
-portfolio = 'C:/commercial folder/my_portfolio'
+portfolio = '~/DATA/Projects/Client-Work/my_portfolio'
 auto = true
 
 [showcase]
@@ -374,19 +421,25 @@ auto = true
 # A repo whose commits are all by someone else is skipped on its own (git user.email).
 # Drafts wait at the publishing gate like any other: "post it" sends, "drop it" doesn't.
 enabled = true
+# The same projects the Windows roots covered, where they live now (moved 2026-11-05):
+# C:\ProjectCode, C:\BuildwithBharat2.0, C:\attendance_system, C:\AI_ML, C:\Assisstant, and
+# OneDrive\Desktop (whose "Food safety checker\nutrisafe" is now Own-Products/nutrisafe).
+# Widen this deliberately: with auto_draft on, every new root is new posts to review.
 roots = [
-    'C:\ProjectCode',
-    'C:\BuildwithBharat2.0',
-    'C:\attendance_system',
-    'C:\AI_ML',
-    'C:\Assisstant',
-    'C:\Users\kumar\OneDrive\Desktop',
+    '~/DATA/Projects/Own-Products/ProjectCode',
+    '~/DATA/Projects/Hackathons-Events/BuildwithBharat2.0',
+    '~/DATA/Projects/Own-Products/attendance_system',
+    '~/DATA/Learning/AI_ML',
+    '~/DATA/Projects/Own-Products/Assistant',
+    '~/DATA/Projects/Own-Products/nutrisafe',
+    '~/Desktop',
 ]
 ignore = [
-    'C:\commercial folder',
-    'C:\Contribution',
+    '~/DATA/Projects/Client-Work',
+    '~/DATA/Projects/Open-Source/Contribution',
     'desktop-tutorial',
     'github_profile',
+    'nutrisafe-original',   # an older copy inside NutriSafe's folder, already posted as NutriSafe
 ]
 depth = 2
 ledger_path = "data/linkedin_posted.json"
@@ -451,7 +504,7 @@ hint_agents = true    # false records recipes but stops feeding them back
 # document itself is loaded only when a model calls read_skill, because these run to a
 # thousand lines and would otherwise cost more than the answer.
 enabled = true
-paths = ["C:/claude_skills", ".claude/skills"]   # first match wins, so a project skill beats a shared one
+paths = ["~/DATA/AI-Tooling/claude_skills", "~/.claude/skills", ".claude/skills"]   # first match wins, so a project skill beats a shared one
 read_limit = 6000    # characters of one skill handed over per call
 
 [phone]
