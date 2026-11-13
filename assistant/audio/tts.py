@@ -1,6 +1,7 @@
 """Text-to-speech with a background queue and instant interruption.
 
-Speech is local: the Windows voice (SAPI) on this machine, pyttsx3 elsewhere. A
+Speech is local: SAPI on Windows, Piper (a neural voice run on the CPU) on Linux, pyttsx3
+elsewhere. A
 cloud voice sounds better but the free tiers rate-limit within a few sentences,
 which leaves Nova silent mid-reply, so naturalness comes from punctuation instead
 (see `_for_speech`). Local speech also costs nothing and never waits on a network.
@@ -69,14 +70,26 @@ class Speaker(ABC):
         self._interrupt = threading.Event()
         self._speaking = threading.Event()
         self.last_active_at = 0.0  # used by the mic to discard self-heard audio
+        # Which voice spoke the last line, and how (FishSpeaker sets these per line), so
+        # the delivery record can say whether its tags were performed or stripped.
+        self.last_engine = "local"
+        self.last_how = ""
         self._thread = threading.Thread(target=self._worker, name="tts", daemon=True)
         self._thread.start()
 
     # -- public API -------------------------------------------------------
+    # Whether this voice performs delivery tags. Only Fish does; the local voices strip them.
+    performs_tags = False
+
     def say(self, text: str) -> None:
-        text = _for_speech(text)
+        """Every spoken line comes through here, from any brain, automation or reminder,
+        so this is where its delivery tags are checked (persona/tagcheck.py)."""
+        from ..persona import delivery, tagcheck
+
+        checked = tagcheck.check(delivery.normalise(text), add=self.performs_tags)
+        text = _for_speech(checked.text)
         if text:
-            self._queue.put(text)
+            self._queue.put((text, checked))
 
     def stop(self) -> None:
         """Drop anything queued and cut off the current sentence."""
@@ -104,7 +117,7 @@ class Speaker(ABC):
             self.bus.log(f"Text-to-speech failed to start: {exc}", "error")
             return
         while True:
-            text = self._queue.get()
+            text, checked = self._queue.get()
             self._interrupt.clear()
             self._speaking.set()
             self.last_active_at = time.time()
@@ -113,11 +126,24 @@ class Speaker(ABC):
                 self._speak(text)
             except Exception as exc:
                 self.bus.log(f"Speech error: {exc}", "warn")
+            else:
+                self._record(checked)
             finally:
                 self.last_active_at = time.time()
                 if self._queue.empty():
                     self._speaking.clear()
                     self.bus.status("idle")  # the microphone switches this to "listening" when it resumes
+
+    def _record(self, checked) -> None:
+        from ..paths import APP_DIR
+        from ..persona import tagcheck
+
+        tagcheck.record(APP_DIR / "data" / "delivery.jsonl", checked, self.last_engine, self.last_how)
+        if checked.added or checked.renamed or checked.dropped or checked.unbracketed:
+            parts = [f"{k} {', '.join(v)}" for k, v in (("added", checked.added), ("renamed", checked.renamed),
+                                                         ("dropped", checked.dropped),
+                                                         ("unbracketed", checked.unbracketed)) if v]
+            self.bus.log("delivery tags: " + "; ".join(parts))
 
     @abstractmethod
     def _open(self) -> None: ...
@@ -185,8 +211,31 @@ class Pyttsx3Speaker(Speaker):
         self._engine.runAndWait()
 
 
+class LinuxSpeaker(Speaker):
+    """Piper, or speech-dispatcher if Piper isn't available (assistant/linux/voices.py)."""
+
+    def _open(self) -> None:
+        from ..linux.voices import make_local_voice
+        from ..paths import APP_DIR
+
+        self._voice = make_local_voice(self.settings, APP_DIR / "data")
+        self.bus.log(f"Local voice: {self._voice.name}.")
+
+    def _speak(self, text: str) -> None:
+        from .fish import strip_tags
+
+        spoken = strip_tags(text)   # delivery tags are for a neural cloud voice, not read aloud
+        if spoken:
+            self._voice.speak(spoken, self._interrupt)
+
+
 def list_installed_voices() -> str:
     """`python main.py voices`: the voices on this machine, for voice_contains."""
+    if sys.platform.startswith("linux"):
+        from ..linux.voices import list_voices
+        from ..paths import APP_DIR
+
+        return list_voices(APP_DIR / "data")
     if sys.platform != "win32":
         import pyttsx3
 
@@ -200,11 +249,13 @@ def list_installed_voices() -> str:
 
 
 def make_speaker(settings: VoiceSettings, bus: EventBus) -> Speaker:
-    """`engine` picks the voice: fish (neural, falls back to SAPI), sapi, pyttsx3, auto."""
-    if settings.engine == "fish" and sys.platform == "win32":
+    """`engine` picks the voice: fish (neural, falls back to the local one), sapi/local, pyttsx3, auto."""
+    if settings.engine == "fish" and (sys.platform == "win32" or sys.platform.startswith("linux")):
         from .fish import FishSpeaker
 
         return FishSpeaker(settings, bus)
+    if sys.platform.startswith("linux") and settings.engine != "pyttsx3":
+        return LinuxSpeaker(settings, bus)
     if settings.engine == "pyttsx3" or sys.platform != "win32":
         return Pyttsx3Speaker(settings, bus)
     return SapiSpeaker(settings, bus)

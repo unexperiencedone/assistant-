@@ -32,6 +32,17 @@ from .tts import Speaker
 MAX_EXTENSIONS = 4          # how many times one request may be extended
 MAX_REQUEST_SECONDS = 90    # hard cap on a single request's audio
 THRESHOLD_CEILING = 3.0     # dynamic energy threshold may not exceed calibrated level x this
+# Calibration in a quiet room lands at 60-600 here. One run measured 5562 (Nova's own
+# greeting was playing), and at that level ordinary speech never counts as speech: the
+# microphone looked dead until a restart. A reading above this is retried, then capped.
+CALIBRATION_CEILING = 1500.0
+# The speaker's last syllable and the room's echo of it outlast the audio data by a
+# moment; listening resumes this long after Nova stops, on freshly flushed audio.
+ECHO_TAIL = 0.35
+
+
+class _NovaSpoke(Exception):
+    """Nova started talking mid-capture: what is being captured is now its own voice."""
 
 # Words a finished request almost never ends on. Deliberately excludes words that
 # end real questions and answers ("what time is it", "yes I can", "open this").
@@ -53,6 +64,23 @@ def looks_unfinished(text: str) -> bool:
         return True
     words = re.findall(r"[a-zA-Z']+", text.lower())
     return bool(words) and words[-1] in _DANGLING
+
+
+def open_microphone(wanted: str = "", note=None) -> sr.AudioSource:
+    """16 kHz mono from the default microphone. Linux reads it from PipeWire directly
+    (assistant/linux/audio.py), because sr.Microphone needs PyAudio and PortAudio, and
+    skips a default input that hears nothing (an empty headphone jack)."""
+    import sys
+
+    if sys.platform.startswith("linux"):
+        from ..linux.audio import PipeWireMicrophone, available, pick_source
+
+        if available():
+            target, why = pick_source(wanted)
+            if why and note:
+                note(why)
+            return PipeWireMicrophone(sample_rate=16000, target=target)
+    return sr.Microphone(sample_rate=16000)
 
 
 def join_audio(pieces: list[sr.AudioData]) -> sr.AudioData:
@@ -106,45 +134,96 @@ class MicrophoneListener:
 
     # -- main loop --------------------------------------------------------------------
     def _run(self) -> None:
-        recognizer = self.make_recognizer()
-        try:
-            source = sr.Microphone(sample_rate=16000)
-        except Exception as exc:
-            self.bus.log(f"No microphone available: {exc}. Type commands instead.", "error")
-            return
+        """Keep a microphone open for the life of the process.
 
-        with source:
-            self.bus.log("Calibrating microphone for background noise, stay quiet...")
+        A device that stalls or disappears used to end this thread, and Nova went deaf
+        until a restart. Now the device is reopened, with a growing pause between tries.
+        """
+        delay = 1.0
+        while not self._stop.is_set():
+            try:
+                source = open_microphone(getattr(self.settings, "microphone", ""),
+                                         lambda why: self.bus.log(f"Microphone: {why}."))
+            except Exception as exc:
+                self.bus.log(f"No microphone available: {exc}. Type commands instead.", "error")
+                return
+            started = time.monotonic()
+            try:
+                with source:
+                    self._listen_forever(source)
+            except Exception as exc:
+                self.bus.log(f"Microphone stopped ({exc}); reopening it.", "warn")
+            if time.monotonic() - started > 30:
+                delay = 1.0                     # it had been working: retry promptly
+            self._stop.wait(delay)
+            delay = min(delay * 2, 15.0)
+
+    def _calibrate(self, recognizer: sr.Recognizer, source: sr.AudioSource) -> None:
+        self.speaker.wait_idle(timeout=20)      # never measure the room while Nova talks
+        self._flush(source)
+        self.bus.log("Calibrating microphone for background noise, stay quiet...")
+        for attempt in range(2):
             recognizer.adjust_for_ambient_noise(source, duration=1.0)
-            self._calibrated_threshold = recognizer.energy_threshold
-            self.bus.log(f"Microphone ready (energy threshold {recognizer.energy_threshold:.0f}).")
-            while not self._stop.is_set():
-                # Half-duplex: never listen while the assistant is talking,
-                # otherwise it transcribes its own voice.
-                if self.muted.is_set() or self.speaker.is_busy:
-                    time.sleep(0.1)
-                    continue
-                self.bus.status("listening")
-                started = time.time()
+            if recognizer.energy_threshold <= CALIBRATION_CEILING:
+                break
+            if attempt == 0:
+                self.bus.log(f"Calibration read {recognizer.energy_threshold:.0f}, too loud to be the room; again.")
+                self.speaker.wait_idle(timeout=10)
+                self._flush(source)
+        recognizer.energy_threshold = min(recognizer.energy_threshold, CALIBRATION_CEILING)
+        self._calibrated_threshold = recognizer.energy_threshold
+        self.bus.log(f"Microphone ready (energy threshold {recognizer.energy_threshold:.0f}).")
+
+    def _quiet(self) -> bool:
+        """Has Nova been silent long enough that what the mic hears is the room?"""
+        if self.muted.is_set() or self.speaker.is_busy:
+            return False
+        return time.time() - self.speaker.last_active_at >= ECHO_TAIL
+
+    @staticmethod
+    def _flush(source: sr.AudioSource) -> None:
+        """Drop audio recorded while nobody was listening (Nova's own voice, mostly)."""
+        stream = getattr(source, "stream", None)
+        if stream is not None and hasattr(stream, "discard"):
+            stream.discard()
+
+    def _listen_forever(self, source: sr.AudioSource) -> None:
+        recognizer = self.make_recognizer()
+        self._calibrate(recognizer, source)
+        while not self._stop.is_set():
+            # Half-duplex: never listen while the assistant is talking, otherwise it
+            # transcribes its own voice. The device keeps recording meanwhile, so what it
+            # recorded is thrown away rather than heard as the next request.
+            if not self._quiet():
+                self._flush(source)
+                time.sleep(0.05)
+                continue
+            self._flush(source)
+            self.bus.status("listening")
+            started = time.time()
+            try:
                 heard = self.capture_request(recognizer, source)
-                if heard is None:
-                    continue
-                if self.speaker.last_active_at >= started:
-                    continue  # the assistant spoke during this capture: likely an echo
-                verdict = self._voice_verdict(heard)
-                if verdict is not None and verdict.kind == "enrol":
-                    # A sample for the voiceprint, not a request.
-                    if verdict.reason:
-                        self.bus.publish("heard", text=heard.text, accepted=False, reason=verdict.reason)
-                    continue
-                reason = rejection(heard, self.settings.min_avg_logprob)
-                if not reason and verdict is not None and verdict.kind == "reject":
-                    reason = verdict.reason
-                if reason:
-                    self.bus.publish("heard", text=heard.text, accepted=False, reason=reason)
-                    self.bus.log(f"(ignored: {reason}) {heard.text[:80]}")
-                    continue
-                self.on_utterance(heard.text)
+            except _NovaSpoke:
+                self.bus.publish("mic", level=0.0, speaking=False)
+                continue                    # dropped before Whisper ever saw it
+            if heard is None:
+                continue
+            if self.speaker.last_active_at >= started:
+                continue  # the assistant spoke during this capture: likely an echo
+            verdict = self._voice_verdict(heard)
+            if verdict is not None and verdict.kind == "enrol":
+                # A sample for the voiceprint, not a request.
+                if verdict.reason:
+                    self.bus.publish("heard", text=heard.text, accepted=False, reason=verdict.reason)
+                continue
+            reason = rejection(heard, self.settings.min_avg_logprob)
+            if not reason and verdict is not None and verdict.kind == "reject":
+                reason = verdict.reason
+            if reason:
+                self.bus.publish("heard", text=heard.text, accepted=False, reason=reason)
+                self.bus.log(f"(ignored: {reason}) {heard.text[:80]}")
+                continue
+            self.on_utterance(heard.text)
 
     # -- whose voice ------------------------------------------------------------------------
     def _start_voice(self, audio: sr.AudioData) -> None:
@@ -234,6 +313,12 @@ class MicrophoneListener:
         last_published = 0.0
         for chunk in recognizer.listen(source, timeout=timeout,
                                        phrase_time_limit=self.settings.phrase_time_limit, stream=True):
+            if self.speaker.is_busy or self.muted.is_set():
+                # Nova began a reply (or a reminder) while this phrase was open. Before,
+                # the capture ran on through the whole reply, then Whisper transcribed it,
+                # then it was thrown away as an echo: seconds in which a real request
+                # could not be heard.
+                raise _NovaSpoke()
             now = time.time()
             if now - last_published > 0.1:  # ~10 updates a second is plenty for a meter
                 last_published = now
