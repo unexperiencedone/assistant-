@@ -1,5 +1,7 @@
 """Small Windows helpers via ctypes (no extra dependencies): single-instance
-lock, global hotkey, and the system light/dark preference."""
+lock, global hotkey, and the system light/dark preference. The first and last also
+answer on Linux (assistant/linux/session.py); hotkeys there are GNOME's
+(assistant/linux/hotkeys.py)."""
 
 from __future__ import annotations
 
@@ -23,6 +25,10 @@ _mutex_handle = None  # kept alive for the life of the process
 def acquire_single_instance(name: str = "Local\\NovaVoiceAssistant") -> bool:
     """True if this is the only running instance."""
     global _mutex_handle
+    if sys.platform.startswith("linux"):
+        from ..linux.session import acquire_single_instance as linux_lock
+
+        return linux_lock()   # an flock in $XDG_RUNTIME_DIR, released by the kernel if Nova dies
     if not IS_WINDOWS:
         return True
     kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -32,6 +38,10 @@ def acquire_single_instance(name: str = "Local\\NovaVoiceAssistant") -> bool:
 
 
 def system_prefers_dark() -> bool:
+    if sys.platform.startswith("linux"):
+        from ..linux.session import prefers_dark
+
+        return prefers_dark()
     if not IS_WINDOWS:
         return False
     try:

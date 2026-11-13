@@ -1,0 +1,200 @@
+/* Widgets mode: the floating orb, the task panel and the mini monitor (Widgets.jsx).
+   Each is its own frameless window. The window itself is transparent, so only the drawn
+   parts show over the desktop: paper inside ink frames, nothing around them. The paper is
+   very slightly see-through (94%) because these sit over your work all day; the ink and
+   the frames stay solid, so nothing loses contrast. No shadows (DESIGN.md: depth is frame
+   weight, never shadow).
+
+   Small on purpose (300 px wide by default, the orb 60 px): drag a corner to make one
+   bigger. The 6 px of transparent margin around each frame is where the resize edges sit. */
+
+html.w-root, html.w-root body, html.w-root #root {
+  background: transparent !important;
+  margin: 0; height: 100%; overflow: hidden;
+}
+html.w-root body { font-family: var(--text); color: var(--pen); }
+html.w-root button:focus-visible { outline: 3px solid var(--spot); outline-offset: 1px; }
+
+/* Screen readers only: what Nova is doing, announced as it changes. */
+.w-sr {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+
+/* -- the floating button ------------------------------------------------------------- */
+.w-orb-window { position: relative; width: 100vw; height: 100vh; display: grid; place-items: center; }
+.w-orb-btn {
+  position: relative; z-index: 1; width: 50px; height: 50px; padding: 0; border: 0; border-radius: 50%;
+  background: transparent; cursor: pointer; display: grid; place-items: center; touch-action: none;
+}
+.w-orb-btn .m-orb { width: 44px; height: 44px; transition: transform 160ms var(--ease-ink); }
+.w-orb-btn:hover .m-orb { transform: scale(1.06); }
+.w-orb-btn:active .m-orb { transform: scale(.94); }
+html.w-root .w-orb-btn:focus-visible { outline: 3px solid var(--spot); outline-offset: 0; }
+.w-badge {
+  position: absolute; z-index: 2; top: 2px; right: 2px; min-width: 18px; height: 18px; padding: 0 4px;
+  display: grid; place-items: center; background: var(--spot); color: var(--pen);
+  border: 2px solid var(--pen); font: 900 11px var(--text); pointer-events: none;
+}
+
+/* -- shared frame ------------------------------------------------------------------------ */
+.w-frame {
+  position: absolute; inset: 6px; display: flex; flex-direction: column;
+  background: rgba(245, 245, 242, .94); border: 3px solid var(--pen); overflow: hidden;
+}
+.w-head {
+  display: flex; align-items: center; gap: 6px; padding: 4px 4px 4px 9px; min-height: 30px;
+  border-bottom: 2px solid var(--pen); user-select: none; flex: none;
+}
+.w-handle { cursor: grab; touch-action: none; }
+.w-handle:active { cursor: grabbing; }
+.w-handle:focus-visible { outline: 3px solid var(--spot); outline-offset: -3px; }
+.w-title {
+  font: 400 15px/1 var(--sfx); letter-spacing: .02em;
+  min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+}
+.w-state { flex: none; font: 700 11.5px var(--text); color: var(--pen-2); text-transform: lowercase; }
+.w-tools { margin-left: auto; display: flex; align-items: center; gap: 4px; flex: none; }
+.w-x {
+  width: 24px; height: 24px; display: grid; place-items: center; padding: 0;
+  border: 2px solid var(--pen); background: var(--paper); font: 900 15px/1 var(--text); color: var(--pen); cursor: pointer;
+}
+.w-x:hover { background: var(--pen); color: var(--paper); }
+.w-toggle {
+  height: 24px; padding: 0 6px; border: 2px solid var(--pen); background: var(--paper); color: var(--pen);
+  font: 700 11.5px var(--text); cursor: pointer;
+}
+.w-toggle.on { background: var(--pen); color: var(--paper); }
+.w-link {
+  border: 0; background: none; padding: 2px 3px; font: 700 11.5px var(--text); color: var(--pen);
+  text-decoration: underline; text-decoration-color: var(--spot); text-decoration-thickness: 2px; cursor: pointer;
+}
+.w-idle { margin: 8px 0; color: var(--pen-2); font-size: 13px; }
+.w-job { display: flex; gap: 9px; align-items: flex-start; min-width: 0; }
+.w-job > div { min-width: 0; }
+.w-job strong { display: block; font-size: 13.5px; line-height: 1.3; }
+.w-job small { display: block; color: var(--pen-2); font-size: 12px; margin-top: 2px; }
+.m-mark { margin-top: 4px; }
+
+/* Resize: the edges live in the transparent margin around the frame, the grip in its corner. */
+.w-edge { position: fixed; z-index: 10; }
+.w-edge.n, .w-edge.s { left: 14px; right: 14px; height: 7px; cursor: ns-resize; }
+.w-edge.n { top: 0; } .w-edge.s { bottom: 0; }
+.w-edge.e, .w-edge.w { top: 14px; bottom: 14px; width: 7px; cursor: ew-resize; }
+.w-edge.e { right: 0; } .w-edge.w { left: 0; }
+.w-edge.ne, .w-edge.nw, .w-edge.se, .w-edge.sw { width: 14px; height: 14px; }
+.w-edge.nw { top: 0; left: 0; cursor: nwse-resize; } .w-edge.se { bottom: 0; right: 0; cursor: nwse-resize; }
+.w-edge.ne { top: 0; right: 0; cursor: nesw-resize; } .w-edge.sw { bottom: 0; left: 0; cursor: nesw-resize; }
+.w-grip {
+  position: absolute; right: 1px; bottom: 1px; z-index: 3; width: 14px; height: 14px;
+  display: grid; place-items: center; color: var(--pen-2); cursor: nwse-resize; background: var(--paper);
+}
+.w-grip:hover { color: var(--pen); }
+
+/* -- the monitor ------------------------------------------------------------------------- */
+.w-monitor .w-body { flex: 1; min-height: 0; overflow-y: auto; padding-bottom: 6px; }
+.w-monitor .w-now { padding: 8px 10px 2px; }
+.w-monitor .w-idle { padding: 0 10px; }
+.w-monitor.folded .w-head { border-bottom: 0; }
+.w-cmd {
+  margin: 6px 0 0 20px; padding: 4px 7px; background: #fff; border: 2px solid var(--pen);
+  font: 400 12px/1.35 var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.w-more { margin: 5px 0 0 20px; font-size: 11.5px; color: var(--pen-2); }
+.w-chips { list-style: none; display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 10px 0; padding: 0; }
+.w-chip { border: 2px solid var(--pen); padding: 0 6px; font: 700 11px var(--text); background: var(--paper); }
+.w-chip.brain { background: var(--pen); color: var(--paper); }
+.w-chip.failed { border-style: dashed; color: var(--pen-2); }
+.w-recent { list-style: none; margin: 6px 10px 4px; padding: 0; display: grid; gap: 3px; }
+.w-recent li { display: flex; gap: 7px; align-items: flex-start; font-size: 12px; line-height: 1.3; min-width: 0; }
+.w-recent li span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.w-recent .m-mark { width: 9px; height: 9px; border-width: 2px; margin-top: 3px; flex: none; }
+
+/* -- the panel --------------------------------------------------------------------------- */
+.w-ask { display: flex; gap: 6px; padding: 8px 10px; border-bottom: 2px solid var(--pen); flex: none; }
+.w-ask input {
+  flex: 1; min-width: 0; border: 2px solid var(--pen); background: #fff; padding: 6px 8px;
+  font: 400 13.5px var(--text); color: var(--pen);
+}
+.w-ask input:focus { outline: 3px solid var(--spot); outline-offset: -1px; }
+.w-ask .m-btn { padding: 0 10px; }
+/* Nothing typed yet: a quiet outline, still readable (the spot fill was pink on pink). */
+.w-ask .m-btn:disabled { background: var(--paper); color: var(--pen-2); border: 2px dashed var(--pen-2); opacity: 1; }
+.w-scroll { overflow-y: auto; padding: 2px 10px 16px; flex: 1; min-height: 0; }
+.w-section { margin-top: 10px; }
+.w-section h3 {
+  margin: 0 0 6px; font: 400 13px/1 var(--sfx); letter-spacing: .03em;
+  border-bottom: 1px solid var(--guide); padding-bottom: 4px;
+}
+.w-steps { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; }
+.w-steps li { display: flex; gap: 8px; font-size: 12.5px; line-height: 1.35; }
+.w-steps li.done span { color: var(--pen-2); text-decoration: line-through; text-decoration-color: var(--guide); }
+.w-steps .m-mark { width: 9px; height: 9px; border-width: 2px; flex: none; }
+.w-request { border: 2px solid var(--pen); background: var(--paper); margin-top: 6px; }
+.w-asked {
+  width: 100%; display: flex; justify-content: space-between; gap: 8px; align-items: baseline; text-align: left;
+  border: 0; background: none; padding: 6px 8px; cursor: pointer; font: 700 13px/1.35 var(--text); color: var(--pen);
+}
+.w-asked small { flex: none; font-weight: 400; color: var(--pen-2); font-size: 11px; }
+.w-request.open .w-asked { border-bottom: 2px solid var(--pen); }
+.w-answer {
+  margin: 8px; padding: 8px 12px 9px; font: 400 13px/1.45 var(--text);
+  max-height: 200px; overflow-y: auto; white-space: pre-wrap; border-width: 2px; border-radius: 16px;
+}
+.w-needs { margin-top: 10px; width: 100%; justify-content: center; }
+.w-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.w-card { border: 2px solid var(--pen); background: var(--paper); padding: 6px 8px; min-width: 0; }
+.w-card:first-child:nth-last-child(odd), .w-card:only-child { grid-column: 1 / -1; }
+.w-card h4 { margin: 0 0 4px; font: 900 11px var(--text); text-transform: uppercase; letter-spacing: .06em; }
+.w-card h4 small { font-weight: 700; color: var(--pen-2); margin-left: 4px; }
+.w-card p { margin: 0; font-size: 12px; line-height: 1.4; }
+.w-card small { display: block; margin-top: 3px; color: var(--pen-2); font-size: 11px; }
+.w-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 8px; margin: 0 0 4px; }
+.w-stats div { display: flex; justify-content: space-between; font-size: 11.5px; }
+.w-stats dt { color: var(--pen-2); } .w-stats dd { margin: 0; font-weight: 900; }
+.w-said { color: var(--pen-2); }
+.w-came { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; font-size: 11.5px; }
+.w-came li { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* At the default 300 px: one column of facts, and the status word gives way to the buttons. */
+@media (max-width: 340px) {
+  .w-facts { grid-template-columns: 1fr; }
+  .w-card:first-child:nth-last-child(odd) { grid-column: auto; }
+  .w-panel .w-state { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .w-orb-btn .m-orb { transition: none; }
+}
+
+/* -- a question a job is waiting on (QuestionCard) ------------------------------------------
+   The one place the panel interrupts itself: above everything, the spot colour on the
+   recommended answer (the next action), numbered keys like the canvas's spoken choices. */
+.w-question { flex: none; padding: 8px 10px 6px; border-bottom: 3px solid var(--pen); background: var(--paper); }
+.w-q-text { margin: 0 0 8px; font-weight: 700; font-size: 13px; line-height: 1.35; }
+.w-q-options { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.w-q-option {
+  width: 100%; display: flex; gap: 8px; align-items: flex-start; text-align: left; cursor: pointer;
+  padding: 5px 7px; border: 2px solid var(--pen); background: var(--paper); color: var(--pen); font: inherit;
+}
+.w-q-option:hover { background: color-mix(in srgb, var(--rule, #a9c8e8) 35%, var(--paper)); }
+.w-q-option.recommended { border-width: 3px; border-color: var(--spot); }
+.w-q-option.picked { background: var(--pen); color: var(--paper); }
+.w-q-option kbd {
+  flex: none; width: 18px; height: 18px; display: grid; place-items: center;
+  border: 2px solid currentColor; font: 900 11px var(--text);
+}
+.w-q-option strong { display: block; font-size: 12.5px; }
+.w-q-option strong em { font: 700 10px var(--text); font-style: normal; color: var(--spot); text-transform: uppercase; letter-spacing: .05em; margin-left: 4px; }
+.w-q-option small { display: block; font-size: 11px; color: var(--pen-2); margin-top: 1px; }
+.w-q-option.picked small, .w-q-option.picked strong em { color: var(--paper); }
+.w-q-done { margin-top: 6px; width: 100%; }
+.w-q-other { display: flex; gap: 6px; margin-top: 6px; }
+.w-q-other input { flex: 1; min-width: 0; border: 2px solid var(--pen); padding: 3px 6px; font: inherit; font-size: 12px; background: var(--paper); color: var(--pen); }
+.w-q-other input:focus { outline: 3px solid var(--spot); outline-offset: -1px; }
+.w-q-other .m-btn { padding: 0 8px; }
+.w-q-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 6px; font-size: 11px; color: var(--pen-2); }
+.w-q-foot .w-link { margin-left: auto; }
+.w-q-foot .w-link + .w-link { margin-left: 0; }
+.w-q-risky { color: var(--pen); font-weight: 700; }
+.w-q-said { margin: 4px 0 0; font-size: 11.5px; font-weight: 700; }

@@ -14,7 +14,8 @@ Privacy is AfterThought's: a denied app or title (password managers, banking, pr
 windows, WhatsApp, Instagram) yields the app name and nothing read from it, and every
 piece of text kept goes through the same secret stripping.
 
-Windows only. Every probe is bounded and wrapped: a slow or hostile app costs at most a
+Windows: UI Automation and user32. Linux: AT-SPI plus Nova's GNOME Shell extension
+(assistant/linux/screens.py). Every probe is bounded and wrapped: a slow or hostile app costs at most a
 second and never the overlay.
 """
 
@@ -25,10 +26,10 @@ import sys
 import threading
 import time
 from contextlib import contextmanager
-from ctypes import wintypes
 from pathlib import Path
 from typing import Any
 
+IS_WINDOWS = sys.platform == "win32"
 SELECTION_LIMIT = 4000
 EXCERPT_LIMIT = 2500
 _UIA_TEXT_PATTERN = 10014
@@ -39,6 +40,12 @@ def _bounded(fn, timeout: float = 1.2) -> Any:
     result: dict[str, Any] = {}
 
     def probe() -> None:
+        if not IS_WINDOWS:
+            try:
+                result["value"] = fn()
+            except Exception:
+                result["value"] = None
+            return
         try:
             import comtypes
 
@@ -69,6 +76,10 @@ def _rects_from(array: Any) -> list[list[int]]:
 
 
 def _selection() -> dict[str, Any] | None:
+    if not IS_WINDOWS:
+        from .linux.screens import selection
+
+        return selection(SELECTION_LIMIT)
     import comtypes.client  # noqa: F401  (loads the generated UIA module)
     from pywinauto.uia_defines import IUIA
 
@@ -109,7 +120,7 @@ def _selection() -> dict[str, Any] | None:
     return found or None
 
 
-if sys.platform == "win32":
+if IS_WINDOWS:
     _user32 = ctypes.WinDLL("user32", use_last_error=True)
     _user32.SetThreadDpiAwarenessContext.argtypes = [ctypes.c_void_p]
     _user32.SetThreadDpiAwarenessContext.restype = ctypes.c_void_p
@@ -129,6 +140,8 @@ if sys.platform == "win32":
         finally:
             if old:
                 _user32.SetThreadDpiAwarenessContext(old)
+
+    from ctypes import wintypes
 
     class _MonitorInfo(ctypes.Structure):
         _fields_ = [("cbSize", wintypes.DWORD), ("rcMonitor", wintypes.RECT),
@@ -150,7 +163,16 @@ if sys.platform == "win32":
             r = info.rcMonitor
             screen = [r.left, r.top, r.right - r.left, r.bottom - r.top]
         return window, screen
-else:  # pragma: no cover - the overlay only exists on Windows
+elif sys.platform.startswith("linux"):
+    @contextmanager
+    def physical_pixels():   # GNOME speaks logical pixels everywhere: nothing to switch
+        yield
+
+    def _foreground_rects() -> tuple[list[int] | None, list[int] | None]:
+        from .linux.screens import foreground_rects
+
+        return foreground_rects()
+else:  # pragma: no cover
     @contextmanager
     def physical_pixels():
         yield
@@ -170,6 +192,11 @@ def _grab(frame_path: Path, monitor: list[int], out: dict[str, str]) -> None:
 
 
 def _grab_into(frame_path: Path, monitor: list[int], out: dict[str, str]) -> None:
+    if not IS_WINDOWS:
+        from .linux.screens import grab
+
+        grab(frame_path, monitor, out)   # Wayland: only the compositor may read the screen
+        return
     try:
         from PIL import ImageGrab
 
@@ -198,14 +225,20 @@ def capture(frame_path: Path | None = None, deny_apps: set[str] | None = None,
     # two don't touch each other and the overlay waits for both.
     grabbed: dict[str, str] = {}
     grabber = None
-    if frame_path is not None and monitor:
+    from . import permissions
+
+    if frame_path is not None and monitor and permissions.allowed("screenshots"):
         grabber = threading.Thread(target=_grab, args=(frame_path, monitor, grabbed), name="screen-grab", daemon=True)
         grabber.start()
     context: dict[str, Any] = {"process": process, "title": title, "window": window, "monitor": monitor,
                                "selection": "", "rects": [], "focus_rect": None, "excerpt": "",
                                "private": False, "frame": "", "at": time.time()}
+    from . import permissions
+
     if privacy.denied(process, title, deny_apps or set(), deny_titles or []):
         context["private"] = True   # the name only: nothing is read from a private window
+    elif not permissions.allowed("screen_text"):
+        pass   # the owner switched reading off: the overlay still opens, knowing only the app
     else:
         found = _bounded(_selection) or {}
         context.update({k: v for k, v in found.items() if v})

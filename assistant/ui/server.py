@@ -51,6 +51,7 @@ import hashlib
 import json
 import re
 import socket
+import sys
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -127,10 +128,17 @@ class DashboardServer:
         self.schedule: Any = None   # assistant.schedule.ScheduleService, set by the app
         self.overlay: Any = None    # the app: open_overlay / overlay_ask / close_overlay
         self.connections: Any = None   # assistant.connections.ConnectionsService, set by the app
+        self.clarify: Any = None       # assistant.clarify.ClarifyService, set by the app
         self.state = state
         self.port = port
         self.on_text = on_text
         self.on_show = on_show
+        # Filled in by the native shell: what a global shortcut does. On Linux the shortcuts
+        # are GNOME's own (assistant/linux/hotkeys.py) and arrive here as POSTs.
+        self.hotkeys: dict[str, Callable[[], None]] = {}
+        # Widgets mode: the facts the panel shows, and what the orb and monitor ask the shell.
+        self.widgets: Callable[[], dict] | None = None
+        self.windows: Callable[[str, str], bool] | None = None
         self.graph_tracker = graph_tracker  # serves full, untruncated run detail
         self.dist = resource_path("assistant", "ui", "canvas_dist")
         self.build = _build_id(self.dist)  # changes when the canvas is rebuilt
@@ -296,6 +304,50 @@ class DashboardServer:
             # Posting talks to LinkedIn and can take seconds: never on the event loop.
             ok, said = await asyncio.get_running_loop().run_in_executor(None, self.inbox.act, item, action)
             return JSONResponse({"ok": ok, "said": said})
+
+        # -- questions a job is waiting on (assistant/clarify) ---------------------------
+        @app.post("/api/clarify/answer")
+        async def api_clarify_answer(body: dict[str, Any]) -> JSONResponse:
+            """The panel's answer: {"id", "choice": [1-based numbers]} or {"id", "other": text}."""
+            if self.clarify is None:
+                return JSONResponse({"ok": False, "said": "Questions aren't running."}, status_code=503)
+            choice = [int(n) for n in body.get("choice") or [] if str(n).isdigit()]
+            ok, said = self.clarify.answer(str(body.get("id", "")), choice, str(body.get("other") or ""),
+                                           how=str(body.get("how") or "click"))
+            return JSONResponse({"ok": ok, "said": said})
+
+        @app.post("/api/clarify/cancel")
+        async def api_clarify_cancel(body: dict[str, Any]) -> JSONResponse:
+            if self.clarify is None:
+                return JSONResponse({"ok": False}, status_code=503)
+            ok, said = self.clarify.cancel(str(body.get("id", "")))
+            return JSONResponse({"ok": ok, "said": said})
+
+        @app.post("/api/clarify/repeat")
+        async def api_clarify_repeat() -> JSONResponse:
+            return JSONResponse({"ok": bool(self.clarify and self.clarify.repeat())})
+
+        @app.post("/api/clarify/ask")
+        async def api_clarify_ask(body: dict[str, Any]) -> JSONResponse:
+            """`nova ask`: a headless job's question. Blocks until it is answered or times
+            out, off the event loop, and returns what the job should be told."""
+            if self.clarify is None:
+                return JSONResponse({"ok": False, "said": "Questions aren't running."}, status_code=503)
+
+            def ask():
+                return self.clarify.ask(
+                    str(body.get("text") or ""), list(body.get("options") or []), task=body.get("task"),
+                    allow_other=bool(body.get("allow_other", True)), multi=bool(body.get("multi", False)),
+                    risky=bool(body.get("risky", False)), timeout=body.get("timeout"),
+                    source=str(body.get("source") or "cli"))
+
+            try:
+                question, answer = await asyncio.get_running_loop().run_in_executor(None, ask)
+            except ValueError as error:
+                return JSONResponse({"ok": False, "said": str(error)}, status_code=400)
+            return JSONResponse({"ok": True, "choices": answer.choices, "other": answer.other, "how": answer.how,
+                                 "by_default": answer.by_default, "stopped": answer.stopped,
+                                 "for_model": answer.for_model(question)})
 
         # -- connections: sign-ins and keys (assistant/connections.py) ------------------
         @app.get("/api/connections")
@@ -563,6 +615,42 @@ class DashboardServer:
                 _in_background(self.on_show)
             return JSONResponse({"ok": self.on_show is not None})
 
+        @app.get("/api/widgets")
+        async def api_widgets() -> JSONResponse:
+            """Laptop health, what's playing, what came in, today: one fetch for the panel."""
+            if self.widgets is None:
+                return JSONResponse({})
+            data = await asyncio.get_running_loop().run_in_executor(None, self.widgets)
+            return JSONResponse(data)
+
+        @app.post("/api/window/{name}")
+        async def api_window(name: str, request: Request) -> JSONResponse:
+            """The orb opening the panel, the monitor hiding itself: {"action": toggle|show|hide}."""
+            try:
+                body = await request.json()
+            except Exception:
+                body = {}
+            action = str((body or {}).get("action") or "toggle")
+            if self.windows is None or name not in ("panel", "monitor", "orb", "canvas") \
+                    or action not in ("toggle", "show", "hide"):
+                return JSONResponse({"ok": False}, status_code=400)
+            _in_background(self.windows, name, action)
+            return JSONResponse({"ok": True})
+
+        @app.post("/api/toggle")
+        async def api_toggle() -> JSONResponse:
+            action = self.hotkeys.get("toggle") or self.on_show
+            if action:
+                _in_background(action)
+            return JSONResponse({"ok": action is not None})
+
+        @app.post("/api/summon")
+        async def api_summon() -> JSONResponse:
+            action = self.hotkeys.get("summon")
+            if action:
+                _in_background(action)
+            return JSONResponse({"ok": action is not None})
+
         @app.websocket("/ws")
         async def ws(websocket: WebSocket) -> None:
             # A browser cannot put a header on a WebSocket, so the cookie left by pairing
@@ -674,6 +762,13 @@ def _build_id(dist: Path) -> str:
 
 def port_free(port: int, host: str = "127.0.0.1") -> bool:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        if sys.platform != "win32":
+            # Linux keeps a just-closed connection's port in TIME_WAIT for a minute, and a
+            # bare bind() fails on it: Nova restarted within a minute of the last one (its
+            # widgets' sockets just closed) came up with no canvas and no widgets. uvicorn
+            # binds with SO_REUSEADDR, so ask the same question it will. Only a real
+            # listener still makes this False. (On Windows the flag means "share the port".)
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         try:
             sock.bind((host, port))
             return True
