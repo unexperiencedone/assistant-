@@ -2,7 +2,8 @@
 
 An automation can type a prompt into the Antigravity IDE or the Claude app in a few
 seconds; the work itself takes minutes. Asking every second wastes the machine, asking
-every minute makes you wait, and either way Nova would be guessing. So Windows tells us:
+every minute makes you wait, and either way Nova would be guessing. So Windows tells us
+(on Linux: a light AT-SPI poll stands in for WinEvents, and inotify for the folder):
 
 - **WinEvents.** Every app with an accessibility tree (Electron apps included) pushes an
   event when a control appears, vanishes or is renamed. A hook on the app's process marks
@@ -30,6 +31,7 @@ import ctypes
 import itertools
 import logging
 import re
+import sys
 import threading
 import time
 from dataclasses import dataclass, field
@@ -94,6 +96,8 @@ def _first(patterns: list[str], names: list[str]) -> str:
 # -- Windows: events for one process, changes under one folder ------------------------------
 def hook_events(pid: int, on_event: Callable[[], None]) -> Callable[[], None]:
     """Call `on_event` whenever the process's accessibility tree changes. Returns stop()."""
+    if sys.platform.startswith("linux"):
+        return _poll_events(pid, on_event)
     import ctypes.wintypes as wt
 
     user32, kernel32 = ctypes.windll.user32, ctypes.windll.kernel32
@@ -125,8 +129,45 @@ def hook_events(pid: int, on_event: Callable[[], None]) -> Callable[[], None]:
     return stop
 
 
+def _poll_events(pid: int, on_event: Callable[[], None], every: float = 1.5) -> Callable[[], None]:
+    """Linux: AT-SPI's change events need a GLib main loop of their own, and libatspi
+    is not thread-safe, so the "something changed" signal comes from comparing the
+    process's visible control names every `every` seconds instead. That is the event
+    stream's job here; the service still only looks properly once things settle."""
+    from ..linux import a11y
+
+    stopping = threading.Event()
+
+    def signature() -> int:
+        names: list[str] = []
+        for _app, frame in a11y.frames():
+            if a11y.pid_of(frame) != pid:
+                continue
+            names.append(a11y.name(frame))
+            names += [a11y.name(node) for node in a11y.walk(frame, limit=600, showing_only=True)]
+        return hash(tuple(names))
+
+    def loop() -> None:
+        last = signature()
+        while not stopping.wait(every):
+            try:
+                now = signature()
+            except Exception:
+                continue
+            if now != last:
+                last = now
+                on_event()
+
+    threading.Thread(target=loop, name=f"a11y-poll-{pid}", daemon=True).start()
+    return stopping.set
+
+
 def watch_folder(path: str, on_change: Callable[[str], None]) -> Callable[[], None]:
     """Call `on_change(relative path)` for each file changed under `path`. Returns stop()."""
+    if sys.platform.startswith("linux"):
+        from ..linux.inotify import watch_tree
+
+        return watch_tree(path, on_change, IGNORED_PARTS)
     import ctypes.wintypes as wt
 
     kernel32 = ctypes.windll.kernel32

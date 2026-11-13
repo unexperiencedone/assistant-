@@ -44,6 +44,7 @@ STEP_LABELS = {
     "wait_value": "Wait for '{name}' to show '{contains}'",
     "title": "Note what {window} is showing",
     "wait_title": "Check {window} changed",
+    "minimize": "Minimize {window}",
     "type": "Type '{text}'",
     "keys": "Press {keys}",
     "read": "Read {name}{auto_id} from {window}",
@@ -325,7 +326,9 @@ class MacroRunner:
                 raise MacroError(f"couldn't find a {s.get('kind', 'folder')} called {s['query']}")
             name = s.get("save_as", "found")
             values[name] = path
-            values[f"{name}_name"] = Path(path).name
+            from ..paths import any_path
+
+            values[f"{name}_name"] = any_path(path).name
             return path
         if kind == "open" and s.get("program"):
             # A program with arguments ("antigravity-ide -n <folder>"); never a shell, so a
@@ -370,6 +373,12 @@ class MacroRunner:
             return win.window_text()
         if kind == "focus":
             return desktop.focus(s["window"]).window_text()
+        if kind == "minimize":
+            # The compositor's own minimize on Linux (Wayland has no keystroke trick for it);
+            # pywinauto's on Windows.
+            if not desktop.minimize(s["window"]):
+                raise MacroError(f"couldn't minimize {s['window']}")
+            return f"minimized {s['window']}"
         if kind == "click":
             label = desktop.click(s["window"], s.get("name", ""), s.get("auto_id", ""), s.get("control_type", ""),
                                   int(s.get("index", 0)), timeout, bool(s.get("exact", False)))

@@ -24,7 +24,7 @@ save_as = "path"
 [[steps]]
 do = "open"
 label = "Open {path_name} in Antigravity"
-program = "%LOCALAPPDATA%\\Programs\\Antigravity IDE\\bin\\antigravity-ide.cmd"
+program = "antigravity"   # the Linux launcher, once installed (Windows: %LOCALAPPDATA%\\Programs\\Antigravity IDE\\bin\\antigravity-ide.cmd)
 args = ["-n", "{path}"]
 
 [[steps]]

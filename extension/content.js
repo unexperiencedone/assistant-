@@ -10,7 +10,9 @@
 // it does exactly as they would to a person.
 
 (() => {
-  if (window.__novaAgent) return;
+  // Re-injected on every call; a tab that still holds an older agent gets the new one.
+  const AGENT_VERSION = 2;
+  if (window.__novaAgent && window.__novaAgent.version === AGENT_VERSION) return;
 
   const INTERACTIVE = [
     'a[href]', 'button', 'input:not([type=hidden])', 'select', 'textarea', 'summary',
@@ -484,7 +486,32 @@
     });
   }
 
+  // Where things are, for Nova to point at them on the real screen: every control on
+  // screen with its box in CSS pixels, plus the window's inner and outer size so Nova can
+  // turn page pixels into screen pixels (the toolbar's height is outer minus inner).
+  function locate({ limit = 250, ref = null } = {}) {
+    const view = { innerWidth, innerHeight, outerWidth, outerHeight, dpr: devicePixelRatio };
+    const box = (el) => { const r = el.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round); };
+    if (ref != null) {
+      const el = fromRef(ref);
+      if (!inView(el)) el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+      return { view, items: [{ ref: refFor(el), name: nameOf(el), role: roleOf(el), rect: box(el), risky: RISKY.test(nameOf(el)) }] };
+    }
+    const items = [];
+    for (const it of collect()) {
+      if (it.heading) continue;
+      const name = nameOf(it.el) || it.el.getAttribute('title') || '';
+      if (!name) continue;
+      items.push({ ref: refOf.get(it.el), name, role: roleOf(it.el), rect: box(it.el), view: it.view,
+                   tip: clean(it.el.getAttribute('title') || it.el.getAttribute('data-tooltip') || '', 80),
+                   risky: RISKY.test(name) });
+      if (items.length >= limit) break;
+    }
+    return { view, items };
+  }
+
   const commands = {
+    locate: (a) => locate(a),
     snapshot: (a) => ({ page: snapshot(a) }),
     changes: async () => { await settle(); return changes(); },
     click: (a) => click(a.target || {}, a),
@@ -499,6 +526,7 @@
   };
 
   window.__novaAgent = {
+    version: AGENT_VERSION,
     async run(name, args) {
       const fn = commands[name];
       if (!fn) return { error: `unknown page command ${name}` };

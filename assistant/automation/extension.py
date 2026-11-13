@@ -363,10 +363,40 @@ def finish_click(result: dict[str, Any], changes: Callable[[], dict[str, Any]]) 
     return result
 
 
+def _start_owner_chrome(wait: float = 15.0) -> bool:
+    """Linux, inside Nova: Chrome isn't open, so the extension can't be connected. Start
+    the owner's own Chrome and wait for the extension to check in.
+
+    Without this a browser step with Chrome closed fell to the Playwright launcher,
+    which looked only for Windows' chrome.exe ("Neither Chrome nor Edge could be
+    found"), so YouTube, YT Music and Wikipedia all failed whenever Chrome was closed.
+    Only in the process that serves the extension (on_call is set there by app.py): a
+    `nova macro run` shell has no WebSocket for it to reach.
+    """
+    import sys
+
+    if not sys.platform.startswith("linux") or BRIDGE.driver == "playwright" or BRIDGE.on_call is None:
+        return False
+    if not BRIDGE.connected:
+        from ..linux.apps import CHROME_PROFILE, _detached
+        import shutil
+
+        chrome = shutil.which("google-chrome") or shutil.which("google-chrome-stable")
+        if not chrome:
+            return False
+        _detached([chrome, f"--profile-directory={CHROME_PROFILE['name']}"])
+        deadline = time.monotonic() + wait
+        while not BRIDGE.connected and time.monotonic() < deadline:
+            time.sleep(0.25)
+    return BRIDGE.usable()
+
+
 def active_browser():
     """The extension when it's connected (and allowed), otherwise the Playwright browser
     for this thread. Callers that need refs check `getattr(browser, "maps_pages", False)`."""
     if BRIDGE.usable():
+        return ExtensionBrowser(BRIDGE)
+    if _start_owner_chrome():
         return ExtensionBrowser(BRIDGE)
     if BRIDGE.driver == "extension":
         raise ExtensionError("The Nova extension isn't connected, and [browser] driver says to use only it.")

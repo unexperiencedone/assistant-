@@ -1,6 +1,6 @@
 """Builds and incrementally refreshes the index of apps, files and folders.
 
-Incremental passes compare each directory's mtime with the stored one. NTFS
+Incremental passes compare each directory's mtime with the stored one. NTFS (and ext4)
 updates a directory's mtime when entries are added, removed or renamed inside
 it, so unchanged directories are not re-listed; only their known subfolders are
 visited. A full pass (every `full_rescan_hours`) also catches in-place file
@@ -10,6 +10,7 @@ edits and prunes anything that disappeared.
 from __future__ import annotations
 
 import os
+import sys
 import time
 from collections import deque
 from dataclasses import dataclass, field
@@ -26,13 +27,24 @@ DEFAULT_EXCLUDES = {
     "node_modules", ".git", ".hg", ".svn", "__pycache__", ".venv", "venv", ".tox", ".mypy_cache",
     ".pytest_cache", ".ruff_cache", ".next", ".nuxt", ".gradle", ".idea", ".vs", ".cache",
     "$recycle.bin", "system volume information", "appdata", "site-packages", "windowsapps",
+    # Linux: ~/snap holds each snap's private data, and system Python's packages are noise to
+    # "find my resume". Hidden folders (.local, .config, .cache) are skipped already.
+    "snap", "dist-packages", "miniconda3", "anaconda3",
 }
 
 
 def default_roots() -> list[Path]:
     home = Path.home()
     names = ["Desktop", "Documents", "Downloads", "Pictures", "Music", "Videos", "OneDrive", "source", "repos", "projects", "code"]
+    # On Linux the user folders can be renamed or localised (xdg-user-dirs), and this
+    # machine keeps its work on a separate tree: ~/DATA holds Projects and the rest.
+    names += ["DATA", "Projects", "src", "dev"]
     roots = [home / n for n in names if (home / n).is_dir()]
+    if sys.platform.startswith("linux"):
+        from ..linux.session import folder
+
+        roots += [folder(kind) for kind in ("DESKTOP", "DOCUMENTS", "DOWNLOAD", "PICTURES", "MUSIC", "VIDEOS")]
+        roots = [r for r in roots if r.is_dir() and r != home]
     # OneDrive redirection: skip OneDrive children already covered by the OneDrive root.
     return _dedupe_nested(roots)
 

@@ -26,7 +26,7 @@ done = "the reply shows a change, or a new tab, window or app opened"
 stop = "say which element you tried and ask which one they mean"
 [[click.rungs]]
 name = "web click"
-cli = "{main} web click <n>  (escalates by itself: real mouse, app link, Windows accessibility)"
+cli = "{main} web click <n>  (escalates by itself: real mouse, app link, the desktop's accessibility tree)"
 tool = "browse_click ref=<n>"
 signs = ["web click", "browse_click"]
 [[click.rungs]]
@@ -60,15 +60,15 @@ cli = "{main} web open <url>  (a site, or a web app like WhatsApp Web)"
 tool = "browse_open"
 signs = ["web open", "browse_open"]
 [[open.rungs]]
-name = "start menu"
-cli = "Get-StartApps | Where-Object Name -like '*<word>*' | Select -First 5, then explorer.exe \"shell:AppsFolder\\<AppID>\""
+name = "app grid"
+cli = "ls /usr/share/applications ~/.local/share/applications /var/lib/snapd/desktop/applications | grep -i <word>, then gtk-launch <id without .desktop>"
 tool = "find_items kind=app, then open_item"
-signs = ["Get-StartApps", "shell:AppsFolder", "find_items"]
+signs = ["gtk-launch", "share/applications", "Get-StartApps", "shell:AppsFolder", "find_items"]
 [[open.rungs]]
 name = "path"
-cli = "Start-Process \"<full path or URL or app link>\""
+cli = "xdg-open \"<full path or app link>\"  (a web page: google-chrome --profile-directory=Default \"<url>\")"
 tool = "delegate_to_claude"
-signs = ["Start-Process", "Invoke-Item", "os\\.startfile"]
+signs = ["xdg-open", "gio open", "google-chrome", "Start-Process", "Invoke-Item", "os\\.startfile"]
 
 [close]
 when = ["close", "quit", "exit", "shut", "kill", "minimi[sz]e", "get rid of"]
@@ -86,9 +86,9 @@ tool = "click_control name=Close"
 signs = ["ui click .*Close", "click_control"]
 [[close.rungs]]
 name = "stop the process"
-cli = "Stop-Process -Name <exe>  (ask first unless Nova started it: unsaved work is lost)"
+cli = "pkill -x <program>  (ask first unless Nova started it: unsaved work is lost)"
 tool = "delegate_to_claude"
-signs = ["Stop-Process", "taskkill"]
+signs = ["pkill", "kill \\d", "Stop-Process", "taskkill"]
 
 [find_file]
 when = ["find", "where is", "where's", "locate", "look for", "search my", "which folder", "file", "folder", "document", "pdf", "photo"]
@@ -101,14 +101,14 @@ tool = "find_items"
 signs = ["sysindex(\\.py)? find", "find_items"]
 [[find_file.rungs]]
 name = "named folder"
-cli = "Get-ChildItem \"<folder>\" -Recurse -File -Filter '*<word>*' -EA SilentlyContinue | Select -First 20 -Expand FullName"
+cli = "find \"<folder>\" -iname '*<word>*' -not -path '*/node_modules/*' 2>/dev/null | head -20  (big trees: rg --files <folder> | rg -i <word>)"
 tool = "delegate_to_claude"
-signs = ["Get-ChildItem", "dir /s", "find /c/"]
+signs = ["find [~/\"]", "rg --files", "Get-ChildItem", "dir /s"]
 [[find_file.rungs]]
 name = "widen one level"
-cli = "the same in Downloads, then OneDrive, then the other user folders; never the whole drive"
+cli = "the same in Downloads, then ~/DATA, then the rest of home; never /"
 tool = "delegate_to_claude"
-signs = ["OneDrive", "Downloads"]
+signs = ["~/DATA", "Downloads", "OneDrive"]
 
 [fill_form]
 when = ["form", "fill", "sign up", "signup", "register", "apply", "application", "book", "checkout", "enter my", "log ?in", "sign in"]
@@ -151,7 +151,7 @@ tool = "browse_open with that link"
 signs = ["mail\\.google\\.com.*view=cm"]
 [[send_mail.rungs]]
 name = "mail app"
-cli = "Start-Process \"mailto:<to>?subject=<...>&body=<...>\""
+cli = "xdg-open \"mailto:<to>?subject=<...>&body=<...>\""
 tool = "delegate_to_claude"
 signs = ["mailto:"]
 
@@ -166,7 +166,7 @@ tool = "[[PHONE: sms_send ...]] marker"
 signs = ["sms_send"]
 [[message.rungs]]
 name = "whatsapp app link"
-cli = "Start-Process \"whatsapp://send?phone=<digits with country code>&text=<url-encoded>\""
+cli = "xdg-open \"whatsapp://send?phone=<digits with country code>&text=<url-encoded>\"  (only if a WhatsApp app handles the link: xdg-mime query default x-scheme-handler/whatsapp)"
 tool = "delegate_to_claude"
 signs = ["whatsapp://"]
 [[message.rungs]]
@@ -236,7 +236,7 @@ tool = "draft_post"
 signs = ["draft_post"]
 
 [app_control]
-when = ["spotify", "calculator", "notepad", "settings", "volume", "play", "pause", "skip", "shuffle", "repeat", "teams", "zoom", "explorer"]
+when = ["spotify", "calculator", "notepad", "settings", "volume", "play", "pause", "skip", "shuffle", "repeat", "teams", "zoom", "explorer", "files", "nautilus", "claude app"]
 done = "the app shows the new state (ui read, or a fresh controls list)"
 stop = "list the controls you found and ask which one"
 [[app_control.rungs]]

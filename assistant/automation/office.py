@@ -1,4 +1,5 @@
-"""Create Word documents through Word's own automation (COM) API.
+"""Create Word documents: through Word's own automation (COM) API on Windows, with
+python-docx on Linux (opened in LibreOffice Writer).
 
 Much more reliable than clicking through Word's window: the text, headings and
 bullets go straight into the document, and it works the same whatever state the
@@ -25,6 +26,12 @@ class OfficeError(RuntimeError):
 
 
 def default_documents_dir() -> Path:
+    import sys
+
+    if sys.platform != "win32":
+        from ..linux.session import folder
+
+        return folder("DOCUMENTS")
     import ctypes
     from ctypes import wintypes
 
@@ -69,7 +76,66 @@ def parse_markdown(text: str) -> list[tuple[str, str]]:
     return [(style, re.sub(r"\*\*(.+?)\*\*|__(.+?)__", lambda m: m.group(1) or m.group(2), body)) for style, body in blocks]
 
 
+def _prepare(content: str, title: str, out: Path | None) -> tuple[list[tuple[str, str]], Path]:
+    blocks = parse_markdown(content)
+    if title and not (blocks and blocks[0][0] in ("h1", "title") and blocks[0][1].strip() == title.strip()):
+        blocks.insert(0, ("title", title))
+    elif blocks and blocks[0][0] == "h1":
+        blocks[0] = ("title", blocks[0][1])  # first heading becomes the document title
+    if not blocks:
+        raise OfficeError("nothing to write")
+    name = re.sub(r'[<>:"/\\|?*]+', "", (title or blocks[0][1]))[:80].strip() or "Document"
+    out = out or default_documents_dir() / f"{name}.docx"
+    out = Path(out).expanduser().resolve()
+    if out.exists():
+        out = out.with_name(f"{out.stem} {time.strftime('%Y-%m-%d %H%M%S')}{out.suffix}")  # never overwrite
+    out.parent.mkdir(parents=True, exist_ok=True)
+    return blocks, out
+
+
+def write_docx(content: str, title: str = "", out: Path | None = None, visible: bool = True) -> Path:
+    """Linux (no Word, no COM): the same document built with python-docx, real Word styles
+    included, then opened in the default .docx app (LibreOffice Writer here)."""
+    try:
+        from docx import Document
+        from docx.enum.text import WD_ALIGN_PARAGRAPH
+        from docx.shared import Inches
+    except ImportError as exc:
+        raise OfficeError("python-docx is required to write .docx files (pip install python-docx)") from exc
+
+    blocks, out = _prepare(content, title, out)
+    doc = Document()
+    styles = {"title": "Title", "h1": "Heading 1", "h2": "Heading 2", "h3": "Heading 3",
+              "bullet": "List Bullet", "number": "List Number", "normal": "Normal"}
+    for style, text in blocks:
+        if style == "image":
+            caption, img_path = text.split("|", 1) if "|" in text else ("", text)
+            picture = Path(img_path.strip()).expanduser().resolve()
+            if picture.is_file():
+                doc.add_picture(str(picture), width=Inches(6))
+                doc.paragraphs[-1].alignment = WD_ALIGN_PARAGRAPH.CENTER
+                if caption.strip():
+                    para = doc.add_paragraph()
+                    para.alignment = WD_ALIGN_PARAGRAPH.CENTER
+                    para.add_run(caption.strip()).italic = True
+            continue
+        if style == "quote":
+            doc.add_paragraph().add_run(f"“{text}”").italic = True
+            continue
+        doc.add_paragraph(text, style=styles.get(style, "Normal"))
+    doc.save(str(out))
+    if visible:
+        from ..linux.apps import launch
+
+        launch(str(out))
+    return out
+
+
 def write_document(content: str, title: str = "", out: Path | None = None, visible: bool = True) -> Path:
+    import sys
+
+    if sys.platform != "win32":
+        return write_docx(content, title, out, visible)
     try:
         import pythoncom
         import win32com.client

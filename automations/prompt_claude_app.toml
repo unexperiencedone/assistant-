@@ -16,7 +16,7 @@ phrases = [
 [[steps]]
 do = "open"
 label = "Open the Claude app"
-target = "shell:AppsFolder\\Claude_pzs8sxrjxfjjc!Claude"
+target = "app:com.anthropic.Claude.desktop"   # Windows: shell:AppsFolder\\Claude_pzs8sxrjxfjjc!Claude
 
 [[steps]]
 do = "wait_window"

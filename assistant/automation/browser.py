@@ -45,8 +45,12 @@ BROWSER_CANDIDATES = [
     Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "Google/Chrome/Application/chrome.exe",
     Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")) / "Microsoft/Edge/Application/msedge.exe",
     Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Microsoft/Edge/Application/msedge.exe",
+    # Linux. A separate profile (below), so it never fights the owner's running Chrome.
+    Path("/usr/bin/google-chrome"), Path("/usr/bin/google-chrome-stable"),
+    Path("/usr/bin/chromium"), Path("/snap/bin/chromium"),
 ]
-PROFILE_DIR = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "Nova" / "browser-profile"
+PROFILE_DIR = (Path(os.environ.get("LOCALAPPDATA", Path.home())) / "Nova" / "browser-profile" if os.name == "nt"
+               else Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share")) / "nova" / "browser-profile")
 
 
 class BrowserError(RuntimeError):
@@ -71,6 +75,7 @@ def _launch_browser() -> None:
         [str(exe), f"--remote-debugging-port={CDP_PORT}", f"--user-data-dir={PROFILE_DIR}",
          "--no-first-run", "--no-default-browser-check", "about:blank"],
         creationflags=flags, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        start_new_session=os.name != "nt",   # outlives a `nova macro run` shell
     )
     deadline = time.time() + 20
     while not _cdp_ready():

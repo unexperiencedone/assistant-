@@ -288,6 +288,14 @@ const METHODS = {
     return page((await currentTab(params)).id, 'snapshot', params);
   },
 
+  // Boxes of the controls on screen, for Nova to draw a ring round one (assistant/pointing.py).
+  async locate(params) {
+    const tab = await currentTab(params);
+    const win = await chrome.windows.get(tab.windowId);
+    const r = await page(tab.id, 'locate', params);
+    return { ...r, tab: { title: tab.title, url: tab.url, active: tab.active, focused: win.focused, state: win.state } };
+  },
+
   // The click ladder, run here so no model spends a turn on it:
   //   1. a scripted click inside the page (fast, invisible, enough for most buttons)
   //   2. a real mouse click through the debugger, when (1) changed nothing. Chrome only

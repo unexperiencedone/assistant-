@@ -12,7 +12,8 @@ phrases = [
 ]
 # "play perfect music" searches "perfect"; "play the music" is left with nothing and goes
 # to the play/pause script instead of searching Spotify for "the".
-ignore_words = ["music", "song", "songs", "track", "the", "some", "a"]
+# "Nova" too: a wake word said last ("play a song, Nova") was captured as the search.
+ignore_words = ["music", "song", "songs", "track", "the", "some", "a", "nova"]
 # When Spotify can't play it (not installed, nothing found, never starts), the same request
 # goes to YT Music in Chrome.
 fallback = "play_on_yt_music"
