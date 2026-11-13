@@ -21,6 +21,84 @@ Entry format:
 
 ---
 
+## 2026-11-13 — The voice threshold stays at 0.40; noise gets its own fix
+
+**Status:** no setting changed. The fix is specified as package H2 in
+`docs/jarvis_roadmap.md`.
+
+**Was it broken?** Partly. The owner expects his score to fall in a noisy room and wants
+to be recognised anyway. The log cannot yet show that fall, because it records no noise
+level. What it does show: a voiceprint enrolled on Windows on 2026-10-08 (its samples
+agreed at 0.85) against live speech that now averages 0.59, and 0.51 on sentences under
+two seconds.
+
+**Decision.** Keep `[voice_id] threshold = 0.40`. A two-group fit to the 1008 utterances
+logged since the Linux move puts the owner at a mean of 0.59 and other voices at 0.18;
+at 0.40 the owner is wrongly ignored about 4.5% of the time and another voice is let in
+about 5.7%, which is where the two errors meet. At 0.35 the owner gains three points and
+other voices double to 11%. So noise is not answered by a lower number: H2 records the
+noise level, enrols voiceprints in more than one condition, scores only the speech, and
+lowers the bar in noise only when the wake word or a recent strong match also vouches
+for the speaker.
+
+**Evidence.** `data/voice_scores.jsonl`, lines from 2026-11-05 on; Table 7 in the
+roadmap. The percentages are estimates from the shape of the scores, not from labelled
+speakers.
+
+**Undo.** Nothing to undo.
+
+**Open.** Everything in H2. The first step (logging the noise level) is what turns the
+owner's expectation into a measurement.
+
+## 2026-11-13 — The creator is named to anyone and confirmed only by voice
+
+**Status:** shipped, live. Creator voiceprint recorded on this machine the same day.
+
+**Was it broken?** Yes, in two ways. Nova never named the person who created it: "who
+created you" answered with the company alone. And nothing stopped it agreeing with a
+false claim: "I created you" matched no intent, so it went to a model, and a model
+agrees with whoever is talking to it.
+
+**Decision.**
+
+- `[assistant] creator = "Aakshant Kumar"`. "Who created you?" now answers "Aakshant
+  Kumar created me, at Kaiketsu Tech", from fixed text, to anyone.
+- A new strict intent, `creator_claim`, takes "I created you", "am I your creator",
+  "who am I" and their variants away from the models. The answer is one of five fixed
+  sentences (`assistant/persona/creator.py`), chosen by the speaker's voice against a
+  separate creator voiceprint (`CreatorVoice` in `audio/voiceid.py`,
+  `data/creator_voice.json`).
+- That file is made only from a shell (`nova creator enrol`) and lives under `data/`,
+  which is never committed or shipped. A copy of Nova without it says it cannot confirm
+  a creator for anyone. That is how "only my instance says yes" is enforced.
+- Every brain's character prompt gets one line: who created Nova, and that a claim is
+  checked by voice, not settled by the model.
+
+**Evidence.** 15 tests in `tests/test_creator.py`; suite at 1069 passing. From the last
+300 lines of `data/voice_scores.jsonl`: the creator's accepted utterances have a median
+score of 0.53; 63% are at 0.50 or better, and 25% of those under two seconds.
+
+**Alternatives rejected.**
+
+- *Use the owner's voiceprint as the creator's.* Then every installation's owner would be
+  told "yes, you created me".
+- *Two answers, yes or no, at 0.50.* By the numbers above, the creator himself would be
+  told "that isn't his voice" about a third of the time. A middle answer asks for a full
+  sentence instead of guessing.
+- *Let the model handle it with a prompt rule alone.* A prompt argues with a model; it
+  does not bind it. The rule is there only for wordings the intent misses.
+- *Put the name in the profile instead of `config.toml`.* The profile holds personal
+  details and is per user; who created the product is a fact about the product, like
+  `maker`, and belongs beside it.
+
+**Undo.** Remove `creator` from `[assistant]` to drop the name; move
+`data/creator_voice.json` to the Trash and Nova confirms no one.
+
+**Open.** The voiceprint dates from Windows (2026-10-08) and scores low on short
+sentences; enrolling again on this machine should fix that. No liveness check: a
+recording of the creator would pass. The file is a guard on what Nova says, not proof of
+authorship; see H1 in `docs/jarvis_roadmap.md`.
+
 ## 2026-11-13 — Barge-in: Nova can be interrupted by voice
 
 **Status:** shipped (commit `4388f97`), on by default, live in the running service.

@@ -9,7 +9,7 @@
 
 > **Summary.** Nova today is a good reactive voice tool: 40,000 lines, 1054 passing
 > tests, a sound cost ladder. It is not yet Jarvis, for six reasons that this guide turns
-> into 27 work packages: it misreads or drops what was said, its automations start jobs
+> into 29 work packages: it misreads or drops what was said, its automations start jobs
 > without finishing them, it converses slowly, it does not know the situation it is in,
 > it never speaks first for a good reason, and it cannot be handed real work to do alone.
 > Parts A and B (understanding commands, finishing automations) come first because they
@@ -35,7 +35,7 @@ The owner says "like Iron Man's Jarvis". This is what that means for Nova, writt
 that every work package can be checked against it.
 
 **Jarvis is not a voice remote control.** A voice remote runs a command when it hears
-the right words. Jarvis is someone you work with. The difference shows in eight ways:
+the right words. Jarvis is someone you work with. The difference shows in nine ways:
 
 1. **It understands what you mean, however you say it.** "Play something by Arijit",
    "put Arijit on", "Arijit Singh laga do" and "play that again" are one request said
@@ -57,6 +57,10 @@ the right words. Jarvis is someone you work with. The difference shows in eight 
    what you approve and reject.
 8. **It can be trusted with your accounts.** It asks before anything that sends, spends,
    posts or deletes, and it never claims to have done something it did not do.
+9. **It knows who made it, and cannot be talked out of it.** Nova was created by Aakshant
+   Kumar and says so to anyone who asks. If someone says "I created you", Nova does not
+   take their word for it: it checks the voice. Only the creator's own voice, on the
+   creator's own copy of Nova, is ever told "yes, you did".
 
 **"An extension of me in the digital world"** means the end of that line: Nova acts as
 you would, in your accounts, to your standards, within limits you set, while you are
@@ -210,9 +214,11 @@ Table 1 is the whole plan. Do them in this order unless a dependency says otherw
 | F4 | Workflow agents for mail and posting | F1, F3 | L | todo |
 | G1 | One pending-question mechanism in the controller | — | M | todo |
 | G2 | CI and documentation drift | — | S | todo |
+| H1 | The creator: named to anyone, confirmed only by voice | — | S | **done** 2026-11-13; follow-ups open |
+| H2 | Knowing the owner's voice in a noisy room | — | M | todo |
 
 *Table 1: Work packages in order — A and B fix what fails daily, C makes conversation
-feel right, D and E make Nova proactive, F lets it work alone, G is upkeep.*
+feel right, D and E make Nova proactive, F lets it work alone, G is upkeep, H is who Nova says made it.*
 
 Sizes: S is under half a day for a capable agent, M about a day, L several sessions
 (split it and commit each part).
@@ -1264,6 +1270,214 @@ quietly. No behaviour change; the existing tests are the proof.
 
 ---
 
+## Part H — Who made Nova
+
+### H1. The creator: named to anyone, confirmed only by voice
+
+**Status: shipped 2026-11-13.** This section records the rule so that no later package
+weakens it, and lists what is still open.
+
+**The rule, in the owner's words:** "Add me, Aakshant Kumar, as the creator. Anybody else
+who says he created Nova, Nova itself will be able to tell if the person saying it is me
+or not. Only my instance should say yes, you are the creator."
+
+**Two questions, kept apart.**
+
+| Asked | Answered by | Answer |
+|---|---|---|
+| "Who created you?" | `persona.about` (fixed text) | "Aakshant Kumar created me, at Kaiketsu Tech." Said to anyone |
+| "I created you" / "Am I your creator?" / "Who am I?" | intent `creator_claim` → `Controller._intent_creator_claim` | One of five fixed sentences, chosen by the speaker's voice |
+
+*Table 6: The creator's name is public; the claim to be the creator is checked — a name
+can be repeated by anyone, a voice cannot.*
+
+**How the claim is checked.** Figure 7 shows the decision. No model takes part.
+
+```mermaid
+flowchart TD
+    C["'I created you'"] --> F{Creator voiceprint<br/>on this machine?}
+    F -->|no: every other installation| NW["'Aakshant Kumar created me. This copy<br/>can't confirm that for anyone here.'"]
+    F -->|yes| V{Spoken at this machine?}
+    V -->|typed, or from the phone| UH["'I can't tell who is typing.<br/>Say it out loud.'"]
+    V -->|spoken| S{Voice score against<br/>the creator's voiceprint}
+    S -->|0.50 or better| YES["'Yes. You're Aakshant Kumar,<br/>and you created me.'"]
+    S -->|between the everyday bar and 0.50| US["'Not sure enough from so few words.<br/>Say a full sentence.'"]
+    S -->|below the everyday bar| NO["'No. Aakshant Kumar created me,<br/>and that isn't his voice.'"]
+```
+
+*Figure 7: Answering a claim to be the creator — only one of the five paths says yes,
+and it needs the creator's voiceprint file, a spoken sentence and a strong match.*
+
+**Where it lives.**
+
+- `[assistant] creator = "Aakshant Kumar"` in `config.toml`: the name.
+- `assistant/persona/creator.py`: what counts as a claim, and the five sentences.
+- `assistant/audio/voiceid.py`, class `CreatorVoice`: the creator's voiceprint, in
+  `data/creator_voice.json`. `data/` is never committed or shipped, so the file exists
+  only on the creator's machine. That is what "only my instance" means in code: a copy
+  without the file can never say yes.
+- `nova creator enrol` (shell only) records the voice already enrolled on the machine as
+  the creator's; `nova creator status` reports it. Nothing spoken to Nova and no tool can
+  do this.
+- `persona.CREATOR_RULE`: one line in every brain's character prompt. It tells the model
+  who created Nova and forbids it to confirm or deny a claim itself, for wordings the
+  intent misses.
+- `tests/test_creator.py`: 15 tests.
+
+**Rules for later packages.**
+
+- Never route a creator claim to a model, and never let a frame (A3), a memory (E1) or
+  the profile answer it. The intent stays strict and stays ahead of `identity`.
+- The owner of an installation is not its creator. Voice ID decides whom Nova obeys;
+  `CreatorVoice` decides whom Nova calls its creator. Do not merge the two files.
+- A build made for other people must not include `nova creator enrol`, and must never
+  ship `data/creator_voice.json`. Add both checks to the packaging step
+  (`packaging/nova.spec`) when distribution starts.
+
+**Open.**
+
+0. *Noise and the stale enrolment are handled in H2*, which also re-derives the creator
+   bar from data.
+1. *The voiceprint is weak for short sentences.* It was enrolled on 2026-10-08, on
+   Windows. In the last 300 logged utterances, the creator's own accepted speech scored
+   0.50 or better 63% of the time, and only 25% of the time under two seconds. So "I
+   created you" will often get the "say a full sentence" answer. **Owner does:** say
+   "Nova, learn my voice" again on this machine, then run `nova creator enrol`. Then set
+   `creator_threshold` from a week of `data/voice_scores.jsonl`: as high as the creator
+   still clears nine times in ten.
+2. *This is a guard, not a lock.* Someone with the source and a shell can write the file
+   on their own machine. It stops Nova being talked into agreeing; it does not prove
+   authorship to a third party. If that ever matters, sign the file with a private key
+   the creator keeps and verify it with a public key in the code. **Owner decides.**
+3. *A recording of the creator's voice would pass.* Voice ID has no liveness check. Out
+   of scope until Nova guards something that matters more than a sentence.
+
+### H2. Knowing the owner's voice in a noisy room
+
+**The problem, in the owner's words:** "Even in a noisy environment it should detect me,
+because it's obvious that at that time my voice confidence score will drop compared to
+a silent environment."
+
+**What the data says.** Every utterance Nova scores is logged in
+`data/voice_scores.jsonl` (`ts, score, bar, seconds, matched, text`). The 1008 lines
+since the move to Linux form two clear groups: other voices and sounds around 0.18, and
+the owner around 0.59. Fitting two bell curves to them gives Table 7. These are
+estimates from the shape of the scores; the log does not record who was really speaking.
+
+| Bar | Owner wrongly ignored | Another voice let in | Owner ignored, under 2 s | Owner ignored, 2 s or longer |
+|---|---|---|---|---|
+| 0.30 | 0.5% | 19.5% | 0.0% | 0.0% |
+| 0.35 | 1.6% | 11.2% | 0.5% | 0.1% |
+| **0.40** | **4.5%** | **5.7%** | 3.9% | 0.7% |
+| 0.45 | 10.8% | 2.7% | 17.7% | 2.8% |
+| 0.50 | 21.8% | 1.1% | 46.4% | 8.7% |
+| 0.55 | 37.4% | 0.4% | 77.3% | 21.2% |
+
+*Table 7: Error at each voice threshold, from 1008 logged utterances — 0.40 is where the
+two kinds of mistake are equal, so it is the right single number today; every step lower
+buys a little for the owner and costs a lot in strangers.*
+
+**So the ideal single number is 0.40, which is what `[voice_id] threshold` already is.**
+Do not lower it to cope with noise: at 0.35 the owner gains three points and twice as
+many other voices get through. A noisy room is not solved by one lower number. It is
+solved by making the score itself hold up in noise, and by lowering the bar only when
+something else vouches for the speaker.
+
+Two more facts from the same log shape the fix:
+
+- *Length matters as much as noise.* Under two seconds the owner averages 0.51; at two
+  seconds or more, 0.62.
+- *The voiceprint is stale.* It was enrolled on 2026-10-08 on Windows, in a quiet room,
+  with a different audio path. Its own samples agreed at 0.85; live speech now averages
+  0.59. Some of that gap is the room, and some is simply the old enrolment.
+
+**What cannot be measured yet.** The log has no noise level, so how far the owner's score
+falls in noise is unknown. Step 1 below fixes that, and every later step is tuned from it.
+
+**Read first.** `audio/voiceid.py` (all of it: `hear`, `threshold`, `speech_only`,
+`_take_sample`, `SHORT_LENIENCY`), `audio/microphone.py` (`_voice_verdict`,
+`_calibrate`), `controller._voice_trusted`, `docs/voice_id.md`, `tests/test_voiceid.py`.
+
+**Do, in this order. Each step is separately switchable in `[voice_id]`.**
+
+1. **Record the noise.** In `MicrophoneListener._voice_verdict`, work out for each
+   utterance: `noise_rms` (the calibrated room level, `_calibrated_threshold` is derived
+   from it; keep the raw measurement too), `speech_rms` (the level of the frames Whisper
+   marked as speech, `heard.spans`), and `snr_db = 20·log10(speech_rms / noise_rms)`. Pass
+   them to `VoiceID.hear` and write them into `voice_scores.jsonl`. No behaviour change.
+   Also log whether the utterance contained the wake word. After a week, this file
+   answers "how much does my score drop in noise" with a number.
+
+2. **`nova voice tune`.** A subcommand that reads the log and prints Table 7 again,
+   split by `snr_db` band (above 20, 10 to 20, under 10) and by length, and names the
+   equal-error bar for each. The threshold is then re-derived from data whenever the
+   microphone, room or voiceprint changes, instead of being set by hand.
+
+3. **Enrol again, in more than one condition.** Today the profile holds one averaged
+   voiceprint. Change `profile` to hold up to four named voiceprints (`quiet`, `noisy`,
+   `far`, `headset`) and score an utterance as the **best** match among them.
+   - "Nova, learn my voice" re-enrols `quiet` on this machine (four sentences, as now).
+   - "Nova, learn my voice in noise" enrols `noisy`: Nova asks the owner to turn on a
+     fan, music or a video first, and refuses if the measured `snr_db` is above 20
+     ("that's still quiet").
+   - Keep the old single-embedding file readable: a profile with only `embedding` is
+     treated as `quiet`.
+   - After the owner re-enrols, run `nova creator enrol` again (H1) so the creator
+     voiceprint is the fresh one.
+
+4. **Score only the speech.** `speech_only(pcm, spans)` already crops to Whisper's speech
+   spans, but it is used only when the audio is mostly not speech. Use the cropped audio
+   whenever `snr_db` is under 15: noise between words is what drags the score down.
+
+5. **A noise-aware bar, with a second proof.** When `snr_db` is under 15, lower the bar
+   by `noise_leniency` (start at 0.05, never more than 0.08) — **but only if the
+   utterance also carries a second sign that it is the owner**:
+   - it contains the wake word, or
+   - it comes within 30 s of a strong match (0.55 or better), with no other voice
+     accepted in between ("the same person is still talking"), or
+   - Nova had just asked a question and is waiting for the answer.
+
+   Without one of those, the bar stays at 0.40 however noisy the room is. This is the
+   step that keeps Table 7's right-hand cost from being paid: a stranger in a noisy room
+   gains nothing from the noise.
+
+6. **Let the voiceprint follow the owner.** After an utterance that scores 0.65 or better
+   **and** contains the wake word, fold it into the matching voiceprint as a slow moving
+   average (weight 0.02, renormalised), at most 20 updates a day, never while
+   `snr_db` is under 10. Keep the enrolled original beside the adapted one and refuse an
+   update that would move the adapted print more than 0.15 from it. This tracks a new
+   microphone, a cold, or a moved desk without a re-enrolment, and cannot be walked
+   toward another voice, because a stranger never scores 0.65.
+
+7. **The creator bar (H1) stays stricter.** `creator_threshold` is 0.50, where another
+   voice passes about 1% of the time. In noise, do not lower it: the "say a full
+   sentence" answer exists for exactly this. Once step 3 is done, re-derive it with
+   `nova voice tune` as the highest bar the owner clears nine times in ten on sentences
+   of two seconds or more.
+
+**Tests** (`tests/test_voiceid.py`, new cases): the best of several voiceprints is used;
+an old single-embedding profile still loads; a noisy utterance without the wake word is
+held to 0.40; the same utterance with the wake word passes at 0.36; the lenient bar never
+drops below `0.40 − 0.08`; adaptation moves the print by the expected amount, stops at
+the drift limit, and never runs on a low score; "learn my voice in noise" refuses a quiet
+room.
+
+**Done when.** A week of the new log shows, for utterances with `snr_db` under 15: the
+owner ignored less than 5% of the time, and no rise in accepted utterances without the
+wake word compared with the week before.
+
+**Pitfalls.**
+
+- Never lower the bar on noise alone. That is the same as lowering it for everyone.
+- Never adapt the voiceprint from a low or middling score. That is how a voiceprint
+  drifts to whoever talks most near the laptop.
+- The echo-cancelled stream (barge-in) changes how a voice sounds; do not mix its audio
+  into enrolment or adaptation until package C4 step 4 has compared the two streams.
+- `enforce = false` scores and logs without dropping anything. Use it for a day after
+  each step to see what would have been rejected before turning the step on.
+
+---
+
 ## 5. The finished product
 
 When every package is done, these scenes work. They are the acceptance test for the
@@ -1292,7 +1506,10 @@ vision in section 1, and each names the packages it depends on.
 9. **Overnight.** You queue three jobs before bed. In the morning one card lists three
    reports, one question that needs you, and nothing sent, posted or deleted without
    your yes. (F1, F3, F4)
-10. **Cheaper every week.** `data/routes.json` shows the share of requests that never
+10. **It knows its creator.** Anyone asks "who created you?" and hears "Aakshant Kumar".
+    A visitor says "I created you" and hears no. Aakshant says it and hears yes. The same
+    sentence typed, or said to a copy of Nova on another laptop, is never a yes. (H1)
+11. **Cheaper every week.** `data/routes.json` shows the share of requests that never
     reach a model rising week over week, and `nova turns` shows the median spoken turn
     under 1.5 s. (A3, A6, C1)
 
