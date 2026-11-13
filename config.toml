@@ -6,6 +6,7 @@ name = "Nova"
 # Spoken requests must start with this word: "Nova, plan a login page",
 # "hey Nova ...", "okay Nova ...". Anything else the microphone hears is ignored.
 # Leave empty to treat everything you say as a command. Typed input never needs it.
+creator = "Aakshant Kumar"   # the answer to "who created you"; the claim "I created you" is checked by voice
 wake_word = "nova"
 wake_word_optional = true   # your voice is enough (voice ID): commands and clear requests work without "Nova"
 pointing = true             # "how do I present my screen?" rings the button on screen; "do it" presses it
@@ -230,6 +231,12 @@ threshold = 0.40    # set by hand; 0 = use the bar measured at enrolment (0.62)
 model = "data/models/wespeaker_en_voxceleb_resnet34.onnx"   # WeSpeaker ResNet34, downloaded once (26 MB)
 profile = "data/voiceprint.json"
 log = "data/voice_scores.jsonl"
+# Who created Nova is a name anyone may hear ([assistant] creator). Whether the person
+# saying "I created you" IS that person is decided by voice, against a voiceprint kept in
+# creator_profile. That file exists only on the creator's machine, so only that copy of
+# Nova ever says yes. `nova creator enrol` (from a shell) makes it; `nova creator status`.
+creator_profile = "data/creator_voice.json"
+creator_threshold = 0.5
 
 [ladders]
 # Fallback ladders: for each kind of request (click, open, find a file, fill a form,

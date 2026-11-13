@@ -162,6 +162,32 @@ def main(argv: list[str] | None = None) -> int:
         from assistant.stats import main as stats_main
 
         return stats_main(argv[1:])
+    if argv and argv[0] == "creator":
+        # Shell only, on purpose: nothing said to Nova and no tool can make a voice the
+        # creator's (assistant/audio/voiceid.py: CreatorVoice).
+        from pathlib import Path
+
+        from assistant.audio.voiceid import CreatorVoice, VoiceID
+        from assistant.config import load_settings
+
+        settings = load_settings()
+
+        def from_data(value: str) -> Path:
+            path = Path(value).expanduser()
+            return path if path.is_absolute() else settings.base_dir / path
+
+        vid = settings.voice_id
+        creator = CreatorVoice(from_data(vid.creator_profile), vid.creator_threshold)
+        action = argv[1] if len(argv) > 1 else "status"
+        if action == "enrol":
+            voice = VoiceID(from_data(vid.model), from_data(vid.profile), from_data(vid.log))
+            print(creator.enrol_from(voice, settings.assistant.creator))
+        elif action == "status":
+            print(creator.status())
+        else:
+            print("usage: nova creator [status|enrol]   (to remove: move the creator_profile file to the Trash)")
+            return 2
+        return 0
     if argv and argv[0] in ("voice-check", "voicecheck"):
         from assistant.persona.__main__ import main as drift_main
 

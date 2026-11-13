@@ -63,7 +63,8 @@ class VoiceAssistant:
         # constructor, so the character must already know its name and its maker by then.
         from . import persona
 
-        persona.configure(settings.assistant.name, getattr(settings.assistant, "maker", ""))
+        persona.configure(settings.assistant.name, getattr(settings.assistant, "maker", ""),
+                          getattr(settings.assistant, "creator", ""))
 
         self.bus = EventBus()
         logbridge.install(self.bus)  # module warnings (UI automation, browser) reach the activity feed
@@ -409,6 +410,7 @@ class VoiceAssistant:
         # Whose voice: only yours, once it has learned it (assistant/audio/voiceid.py).
         # Building this loads nothing; the model is only opened for a voiceprint.
         self.voice_id = None
+        self.creator_voice = None
         if settings.voice_id.enabled:
             from .audio.voiceid import VoiceID
 
@@ -419,6 +421,12 @@ class VoiceAssistant:
             self.voice_id = VoiceID(from_data(settings.voice_id.model), from_data(settings.voice_id.profile),
                                     from_data(settings.voice_id.log), threshold=settings.voice_id.threshold,
                                     enforce=settings.voice_id.enforce)
+            from .audio.voiceid import CreatorVoice
+
+            # Whose voice created Nova. The file is only on the creator's machine, so on
+            # any other this object exists and knows nothing (persona/creator.py).
+            self.creator_voice = CreatorVoice(from_data(settings.voice_id.creator_profile),
+                                              settings.voice_id.creator_threshold)
 
         self.controller = Controller(
             settings, self.bus, self.speaker, self.registry, self.plan, self.runner,
@@ -436,6 +444,7 @@ class VoiceAssistant:
             publisher=self.publisher,
             capture_settings=settings.capture,
         )
+        self.controller.creator_voice = self.creator_voice   # "I created you" is checked by voice
         self.controller.notifications = self.notifications   # "what did I miss", answered locally
         # The owner's standing rule: a project posted on LinkedIn also gets its portfolio
         # articles. The showcase calls this right after it stages a project post.

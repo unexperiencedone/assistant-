@@ -135,6 +135,8 @@ class VoiceID:
         self.fixed_threshold = threshold      # 0: use the one measured at enrolment
         self.enforce = enforce                # False: score and log, never drop
         self._session = None
+        self.last_vec: np.ndarray | None = None   # the voiceprint of the last utterance judged
+        self.last_at = 0.0
         self._lock = threading.Lock()
         self.profile = self._load_profile()
         self._enrolling: list[np.ndarray] | None = None
@@ -255,6 +257,9 @@ class VoiceID:
         except Exception as exc:          # never lose a request to a model problem
             log.warning("voice check failed, letting it through: %s", exc)
             return Verdict("accept", None, "check failed")
+        # Kept for a moment so a claim about who is speaking ("I created you") can be
+        # checked against another voiceprint without embedding the audio again.
+        self.last_vec, self.last_at = vec, time.time()
         score = float(vec @ np.asarray(self.profile["embedding"], dtype=np.float32))
         bar = self.threshold - (SHORT_LENIENCY if seconds < SHORT_SECONDS else 0.0)
         accepted = score >= bar or not self.enforce
@@ -302,3 +307,81 @@ class VoiceID:
             lines.append(f"Dropped scores: highest {scores[-1]:.2f}. Recent drops:")
             lines += [f"  {r['score']:.2f}  {r['seconds']:.1f}s  {r['text']}" for r in dropped[-5:]]
         return "\n".join(lines)
+
+
+class CreatorVoice:
+    """The creator's voiceprint, and whether an utterance matches it.
+
+    Separate from the owner's voiceprint on purpose. Every installation has an owner,
+    and Nova obeys that voice; only one person created Nova. On the creator's machine
+    the two are the same voice, but the file that says so (`[voice_id] creator_profile`,
+    under data/, never committed or shipped) exists nowhere else. A copy without it has
+    nothing to compare a claim against, and persona/creator.py makes it say so.
+
+    This is a guard on what Nova will say, not a lock: someone with the source and a
+    shell on their own machine can write this file. It stops Nova being talked into
+    agreeing, which is the failure that matters. A build given to other people should
+    leave `nova creator enrol` out.
+    """
+
+    FRESH_SECONDS = 20.0     # how recent the utterance must be to count as "the one just said"
+
+    def __init__(self, path: Path, threshold: float = 0.5) -> None:
+        self.path = path
+        self.threshold = threshold
+
+    def _embedding(self) -> np.ndarray | None:
+        try:
+            data = json.loads(self.path.read_text(encoding="utf-8"))
+            vec = np.asarray(data.get("embedding") or [], dtype=np.float32)
+        except (OSError, ValueError):
+            return None
+        return vec if vec.size else None
+
+    @property
+    def known(self) -> bool:
+        return self._embedding() is not None
+
+    def score(self, vec: np.ndarray | None) -> float | None:
+        mine = self._embedding()
+        if mine is None or vec is None or len(vec) != len(mine):
+            return None
+        return float(np.asarray(vec, dtype=np.float32) @ mine)
+
+    def matches(self, voice: "VoiceID | None", now: float | None = None) -> bool | None:
+        """True or False for the utterance `voice` judged last; None when there is no
+        creator voiceprint here, or no recent utterance to judge."""
+        if voice is None or not self.known:
+            return None
+        now = time.time() if now is None else now
+        if voice.last_vec is None or now - voice.last_at > self.FRESH_SECONDS:
+            return None
+        score = self.score(voice.last_vec)
+        return None if score is None else score >= self.threshold
+
+    def recent_score(self, voice: "VoiceID | None", now: float | None = None) -> float | None:
+        """How closely the utterance `voice` judged last matches the creator; None when
+        there is nothing recent to judge or no creator voiceprint here."""
+        if voice is None or not self.known:
+            return None
+        now = time.time() if now is None else now
+        if voice.last_vec is None or now - voice.last_at > self.FRESH_SECONDS:
+            return None
+        return self.score(voice.last_vec)
+
+    def enrol_from(self, voice: "VoiceID", name: str) -> str:
+        """Make the voice already enrolled on this machine the creator's."""
+        if not voice.enrolled:
+            return "No voice is enrolled here yet. Say \"learn my voice\" to Nova first."
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.path.write_text(json.dumps({"name": name, "embedding": list(map(float, voice.profile["embedding"])),
+                                         "made": time.strftime("%Y-%m-%d %H:%M")}), encoding="utf-8")
+        return f"The voice enrolled on this machine is now recorded as the creator's ({name or 'unnamed'})."
+
+    def status(self) -> str:
+        try:
+            data = json.loads(self.path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return "No creator voiceprint on this machine: this copy of Nova will never confirm a creator."
+        return (f"Creator voiceprint present ({data.get('name') or 'unnamed'}, made {data.get('made', '?')}); "
+                f"a claim needs a match of {self.threshold:.2f} or better.")

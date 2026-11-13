@@ -19,6 +19,9 @@ class AssistantSettings:
     # Who the assistant says made it. Whatever runs underneath is an implementation
     # detail; this is the answer to "who are you" (assistant/persona/).
     maker: str = "Kaiketsu Tech"
+    # The person who created the assistant: the fixed answer to "who created you". A claim
+    # to be that person is settled by voice, never by this name (persona/creator.py).
+    creator: str = ""
     # Catch a known script said a different way (assistant/matching.py), and when the
     # rules cannot decide, let a free Groq model choose between a script and the agent.
     loose_matching: bool = True
@@ -268,6 +271,11 @@ class VoiceIdSettings:
     model: str = "data/models/wespeaker_en_voxceleb_resnet34.onnx"
     profile: str = "data/voiceprint.json"
     log: str = "data/voice_scores.jsonl"
+    # The creator's voiceprint. Present only on the creator's own machine (data/ is never
+    # committed or shipped), which is why only that copy of Nova can answer "yes, you
+    # created me". Made from a shell with `nova creator enrol`, never by voice or a tool.
+    creator_profile: str = "data/creator_voice.json"
+    creator_threshold: float = 0.5   # stricter than the everyday bar: a wrong yes here is the whole failure
 
 
 @dataclass

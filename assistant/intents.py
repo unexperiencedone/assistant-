@@ -50,6 +50,14 @@ _RULES: list[tuple[str, re.Pattern[str]]] = [
         # By name, resolved against your contacts before anything is dialled or sent.
         ("phone_sms_name", r"^(?:text|message|sms)\s+(?P<name>(?!it\b|its\b|the\b|a\b|an\b|this\b|that\b|them\b|him\b|her\b|his\b|us\b|me\b|my\b|you\b|your\b|back\b|off\b|out\b|in\b|up\b|on\b|for\b|about\b|later\b|now\b|again\b|someone\b|somebody\b|everyone\b)[a-z][a-z.'-]{1,20}(?:\s+[a-z][a-z.'-]{1,20}){0,2})\s+"
                            r"(?:saying|that|with)\s+(?P<body>.+)$"),
+        # A claim about the speaker, settled by voice and never by a model (persona/creator.py).
+        ("creator_claim", r"^(?:(?:hey|so|well|listen|look|you\s+know|but|and|no|yes|actually)[\s,]+)*"
+                          r"(?:i(?:\s+am|'m|\s+have|'ve)?\s+(?:the\s+one\s+(?:who|that)\s+)?"
+                          r"(?:created?|made|make|built|build|wrote|designed?|developed?|coded?|programmed|invented)\s+(?:you|u|nova)\b"
+                          r"|i(?:\s+am|'m)\s+(?:your|ur|nova'?s|the)\s+(?:creator|maker|developer|inventor|author|father|dad|founder)\b"
+                          r"|am\s+i\s+(?:your|ur|nova'?s|the)\s+(?:creator|maker|developer|inventor|author|father|dad|founder)\b"
+                          r"|did\s+i\s+(?:create|make|build|write|design|develop|code|program|invent)\s+(?:you|u|nova)\b"
+                          r"|(?:do\s+you\s+know\s+)?who\s+(?:am\s+i|i\s+am)\b)"),
         ("identity", r"^(?:so\s+)?(?:who|what)\s+(?:are|r)\s+(?:you|u)\b"
                      r"|^what(?:.?s| is)\s+your\s+name\b"
                      r"|^(?:introduce|describe|explain)\s+yourself\b"

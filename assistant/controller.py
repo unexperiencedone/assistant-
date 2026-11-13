@@ -118,6 +118,8 @@ class Controller(CaptureCommands, PointingCommands):
         self.recipes = recipes
         self.ladders = ladders  # assistant.ladders.LadderService
         self.voice_id = voice_id  # assistant.audio.voiceid.VoiceID
+        self.creator_voice = None  # assistant.audio.voiceid.CreatorVoice, set by the app
+        self._source = "keyboard"  # how the request being handled arrived (voice, keyboard, canvas...)
         self.orchestrator = orchestrator
         self.watcher = watcher
         self.capture = capture
@@ -233,6 +235,7 @@ class Controller(CaptureCommands, PointingCommands):
     def try_urgent(self, text: str, source: str = "keyboard", origin: str = "desktop") -> bool:
         """Called straight from the input thread so 'stop' works even mid-task."""
         self.reply_to = origin
+        self._source = source
         addressed, text = self._addressed(text, source)
         intent = match_intent(text) if addressed else None
         if intent and intent.name in URGENT_INTENTS:
@@ -243,6 +246,7 @@ class Controller(CaptureCommands, PointingCommands):
 
     def handle(self, text: str, source: str, origin: str = "desktop", brain: str = "") -> None:
         self.reply_to = origin  # everything this request says goes back to where it came from
+        self._source = source
         addressed, text = self._addressed(text, source)  # typed "hey Nova, ..." works too
         self._prejudged = None
         if source == "voice":
@@ -1319,6 +1323,37 @@ class Controller(CaptureCommands, PointingCommands):
         argues with that. A fixed question with a fixed answer belongs in an intent.
         """
         self.say(persona.about(_text, self._persona_name(), self._maker(), self._register()))
+
+    def _intent_creator_claim(self, _text: str) -> None:
+        """"I created you" / "am I your creator?": answered from the speaker's voice.
+
+        Only speech at this machine can be a yes. Typed text and the phone carry no voice,
+        and a copy of Nova without the creator's voiceprint has nothing to compare with
+        (audio/voiceid.py: CreatorVoice). Fixed sentences, no model: persona/creator.py.
+        """
+        from .persona import creator
+
+        name = getattr(self.settings.assistant, "creator", "")
+        known = self.creator_voice is not None and self.creator_voice.known
+        if not known:
+            verdict = creator.NOWHERE
+        elif self._source != "voice" or self.reply_to != "desktop":
+            verdict = creator.UNHEARD
+        else:
+            # Three bands, because a short sentence is a weak sample: on 2026-11-13 the
+            # creator's own accepted speech scored 0.50 or better 63% of the time, and
+            # only 25% of the time under two seconds. At or above the creator's bar is a
+            # yes; under the everyday bar is someone else; in between is "say more".
+            score = self.creator_voice.recent_score(self.voice_id)
+            everyday = float(getattr(self.voice_id, "threshold", 0.4) or 0.4)
+            verdict = (creator.UNHEARD if score is None else
+                       creator.YES if score >= self.creator_voice.threshold else
+                       creator.NO if score < everyday else creator.UNSURE)
+            self.bus.log(f"creator claim: {verdict} (voice {score if score is None else round(score, 2)})")
+            self.say(creator.answer(verdict, name))
+            return
+        self.bus.log(f"creator claim: {verdict}")
+        self.say(creator.answer(verdict, name))
 
     def _persona_name(self) -> str:
         return getattr(self.settings.assistant, "name", "Nova")
