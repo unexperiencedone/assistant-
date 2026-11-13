@@ -658,6 +658,8 @@ def recall_memory(ctx: ToolContext, query: str, limit: int = 4) -> str:
     """What the user did, read or decided before, from AfterThought's on-device memory."""
     if ctx.afterthought is None:
         return "AfterThought is turned off."
+    from datetime import datetime   # was missing: every recall raised NameError (seen live 2026-11-13)
+
     hits = ctx.afterthought.recall(query, max(1, min(int(limit or 4), 8)))
     if not hits:
         return f"No memory about {query!r}."

@@ -9,7 +9,7 @@
 
 > **Summary.** Nova today is a good reactive voice tool: 40,000 lines, 1054 passing
 > tests, a sound cost ladder. It is not yet Jarvis, for six reasons that this guide turns
-> into 29 work packages: it misreads or drops what was said, its automations start jobs
+> into 36 work packages: it misreads or drops what was said, its automations start jobs
 > without finishing them, it converses slowly, it does not know the situation it is in,
 > it never speaks first for a good reason, and it cannot be handed real work to do alone.
 > Parts A and B (understanding commands, finishing automations) come first because they
@@ -204,6 +204,13 @@ Table 1 is the whole plan. Do them in this order unless a dependency says otherw
 | C2 | Speech-detector endpointing | C1 | M | todo |
 | C3 | Streamed replies | C1 | L | todo |
 | C4 | Barge-in follow-ups | — | S | todo |
+| I1 | Never answer half a sentence | — | S | todo |
+| I2 | The working request: build it over several turns, read it back | A3 | M | todo |
+| I3 | Short replies inside a conversation are still the owner | — | S | todo |
+| I4 | Repair a mishearing instead of answering it | A3 | M | todo |
+| I5 | Nova knows what Nova can do | A3 | S | todo |
+| I6 | One question, with guesses | — | S | todo |
+| I7 | What Nova says when something goes wrong | — | S | todo |
 | D1 | The situation snapshot | — | M | todo |
 | E1 | AfterThought stops talking nonsense | — | S | todo |
 | E2 | The initiative engine | D1 | L | todo |
@@ -218,7 +225,7 @@ Table 1 is the whole plan. Do them in this order unless a dependency says otherw
 | H2 | Knowing the owner's voice in a noisy room | — | M | todo |
 
 *Table 1: Work packages in order — A and B fix what fails daily, C makes conversation
-feel right, D and E make Nova proactive, F lets it work alone, G is upkeep, H is who Nova says made it.*
+feel right, I makes a conversation arrive at the right request, D and E make Nova proactive, F lets it work alone, G is upkeep, H is who Nova says made it.*
 
 Sizes: S is under half a day for a capable agent, M about a day, L several sessions
 (split it and commit each part).
@@ -858,15 +865,25 @@ turns.
 
 Barge-in shipped on 2026-11-13 (see `docs/decisions.md`). Still to do:
 
-1. **A live check by the owner** (cannot be done by an agent): talk over a long reply.
-   Expected: Nova stops within half a second and takes the sentence as a request. Then
-   cough during a reply. Expected: Nova stops, then carries on from the sentence it was
-   in.
+1. **The first live try happened on 2026-11-13 at 23:07 and half worked.** The owner
+   asked for a long reply and said "Ok, stop now!" over it. Nova stopped at once, so the
+   echo canceller and the speech detector did their job. Then the two-second sentence
+   scored 0.28 against the voiceprint (bar 0.40), was dropped as "not your voice", and
+   Nova started talking again. Fixed the same night: a stop phrase from any voice keeps
+   Nova quiet (`MicrophoneListener._false_alarm`), and "ok, stop now" and its variants
+   are now stop phrases (`stop_speaking` in `intents.py`). **Still open:** any *other*
+   interruption ("no, shorter", "wait, the second one") hits the same low score. That is
+   package I3, plus step 5 below.
 2. Record every `barge_in` event (stage, reason, the peak level and probability of the
    triggering frames) in `data/barge.jsonl`, and tune `barge_in_ms` and the loudness
    floor (`SpeechRun.min_rms`, 80) from a week of it.
 3. Resume from the real position: `PcmPlayer` knows how many seconds were written; use
    that instead of the 13-characters-a-second guess in `tts.unsaid_part`.
+5. **Score the interrupter on clean audio.** The first third of a second of a barge-in
+   request comes from the echo-cancelled stream, whose noise suppression changes how a
+   voice sounds, and the voiceprint was enrolled on the plain microphone. Compute the
+   voiceprint for a barge-in request from the plain-stream part only (everything after
+   the pre-roll that `unread` put back), and log both scores.
 4. For one week, compute the voiceprint on both streams for the same utterance and log
    both scores. If the echo-cancelled stream scores within 0.05 of the plain one, a
    later package can listen on it all the time, which removes the two-stream handoff.
@@ -1270,6 +1287,272 @@ quietly. No behaviour change; the existing tests are the proof.
 
 ---
 
+## Part I — A conversation that arrives at the right request
+
+The owner's words: "how to have a streamlined conversation so that I can make it
+understand the request more clearly". Parts A and C make one sentence understood and
+answered quickly. This part is about several sentences: explaining something to Nova the
+way you would to a person, and Nova ending up with the right request.
+
+**What the log of 2026-11-13, 22:52 to 23:22, shows.** The owner talked to Nova for half
+an hour after the barge-in and creator work. Table 8 lists what went wrong, in order.
+
+| Time | What happened | What it should have done | Package |
+|---|---|---|---|
+| 22:53 | A few words said right after two "play" commands were taken as chat: "That's an interesting combo—what does it refer to?" | Treat words that follow a play command as the next thing to play | A5 |
+| 22:55 | Asked to play on Spotify, the model pressed keys blindly and ended with "I stopped, because 3 steps in a row made no progress: press_keys returned the same thing as before; then open_item…" | Use the Spotify automation; on failure, say it in plain words | B4, I7 |
+| 22:58 | The owner was cut off mid-sentence twice ("So, what's the new…", "So are you saying that to…") and Nova answered each fragment | Wait for the rest, or ask for it | I1 |
+| 22:58 | "Yeah" was dropped as "not your voice (0.29)" in the middle of the exchange | Accept a short reply from the person it is already talking to | I3 |
+| 22:58 | Three replies in a row ended by handing the conversation back: "What part are you curious about?", "What's on your mind?" | Answer, or ask one specific question | I6 |
+| 22:59 | "Right, you're the one who put me together" and "I just trust the person who says they built me" | Check the voice (fixed that night: H1) | H1 |
+| 23:07 | "Ok, stop now!" stopped Nova, then Nova resumed | Stay stopped (fixed that night: C4) | C4 |
+| 23:19 | "Okay, now I'll re-learn my voice" was dropped as "not for me" | It is Nova's own command (fixed that night: the `voice_enrol` intent) | A1 |
+| 23:19 | Said again, it was heard as "voice noir"; Nova answered "I don't have a saved 'voice noir' setting to reload" | Notice the mishearing and offer "learn my voice" | I4 |
+| 23:19 | Then: "are you looking to retrain a TTS model for your voice, or just re-record some prompts?" | Know its own feature before guessing at an outside one | I5 |
+| 23:20 | "The memory tool is throwing an error. Let me try a different approach" (the tool had a missing import; fixed that night) | Never narrate its own plumbing | I7 |
+
+*Table 8: Half an hour of real conversation, 2026-11-13 — the single commands mostly
+worked; what failed was everything between commands: pauses, short replies, mishearings
+and Nova not knowing its own features.*
+
+Figure 8 shows the loop this part builds: a request can take several turns to say, and
+Nova's job in those turns is to converge, not to answer each piece.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Listening
+    Listening --> Holding: sentence sounds unfinished (I1)
+    Holding --> Listening: "go on?" and the rest arrives
+    Listening --> Repair: a key phrase looks misheard (I4)
+    Repair --> Listening: "Did you mean learn my voice?" yes / no
+    Listening --> Drafting: a request that needs detail (I2)
+    Drafting --> Drafting: "also…", "no, I meant…", "not that"
+    Drafting --> Asking: one detail is missing (I6)
+    Asking --> Drafting: answered
+    Drafting --> ReadBack: enough to act on
+    ReadBack --> Drafting: "no, …"
+    ReadBack --> Doing: "yes" / silence on a light job
+    Listening --> Doing: a clear, complete command
+    Doing --> [*]: verified result (Part B)
+```
+
+*Figure 8: A conversation that converges — a clear command still runs at once; anything
+unfinished, misheard or underspecified is held, repaired or drafted instead of being
+answered as if it were complete.*
+
+### I1. Never answer half a sentence
+
+**Evidence.** `capture_request` already waits when a sentence looks unfinished
+(`looks_unfinished`, up to `incomplete_wait_seconds = 4.0`). When the wait runs out it
+sends the fragment anyway: "So are you saying that to…" went to a model, which answered
+"Just confirming—that's the latest feature I've received."
+
+**Read first.** `audio/microphone.py` (`capture_request`, `looks_unfinished`,
+`_DANGLING`), `controller.handle`, `controller._expect_reply`.
+
+**Do.**
+
+1. `capture_request` returns the transcript with a flag `unfinished=True` when it gave
+   up waiting on a sentence that still looks unfinished. Add `unfinished` to
+   `gate.Transcript`; pass it through `on_utterance` to `Controller.handle`.
+2. In `handle`, an unfinished utterance that is not a strict intent or automation is
+   **held, not dispatched**: keep it in `self._held = (text, time)`, play the short
+   listening cue (or say "Go on?" once, never twice in a row), and open the reply window
+   (`_expect_reply`) so no wake word is needed.
+3. The next utterance within 15 s is joined to the held text ("So are you saying that
+   to" + "prove I'm the creator I just say it") and handled as one sentence. After 15 s
+   the held text is dropped silently and logged.
+4. Extend `looks_unfinished`: a sentence that opens with a question frame ("so are you
+   saying", "what if", "how do I", "can you", "is there") and has no object yet is
+   unfinished even without a dangling last word. Keep the list small and tested.
+5. "So," and "and" on their own (the log has many "Waiting for the rest of: 'and…'")
+   come from video audio, not the owner: only hold a fragment whose voice score passed.
+
+**Tests.** A dangling fragment is held and not dispatched; the next utterance is joined;
+a strict command inside the hold window runs as itself and clears the hold; a fragment
+is dropped after 15 s; Nova never says "Go on?" twice running.
+
+### I2. The working request: build it over several turns, read it back
+
+**Why.** Today each utterance is a separate request. Explaining something takes several
+sentences, and each one is answered on its own, so the model keeps responding to pieces.
+
+**Read first.** `understanding.py`, `conversation.py`, `controller._converse`,
+`controller._talked_since_dispatch`, `clarify/`, and F1's `jobs/brief.py` if it exists
+(the same brief object is used).
+
+**Do.**
+
+1. `assistant/draft.py`: `Draft(goal, details: list[str], open_question, frame, started,
+   updated)`. One draft at a time, held by the controller.
+2. *When a draft starts.* A request judged `ACT` that is `HEAVY` (`triage.weight`), or
+   whose frame (A3) is missing a required slot with no default, or that the owner opens
+   with "I want to…", "I need you to…", "let me explain", "here's the thing".
+   A clear light command never starts a draft: it just runs.
+3. *While a draft is open*, every owner utterance is read as one of: **add** ("also…",
+   "and make it…", any new detail), **change** ("no, I meant…", "not X, Y", "actually…"),
+   **drop** ("forget the…"), **go** ("yes", "go ahead", "do it", "that's it"),
+   **cancel** ("never mind", "forget it"), or **a different command** (a strict intent:
+   run it and keep the draft). Decide by rules first; only an utterance no rule claims
+   goes to the free model, with the draft in view, for a JSON verdict
+   `{op, text}`.
+4. *Read-back.* When the draft has a goal and no open question, Nova says it back in
+   **one sentence**, built by code from the draft, not written freely by a model:
+   "So: research X, as a two-page report, sources from this year. Go?" For a heavy job
+   it waits for yes. For a light one it says the sentence and starts after two seconds
+   of silence, so a correction can still land.
+5. *The draft is on screen* (a `draft` state slice, shown beside the orb) and changes as
+   the owner talks, so he can see what Nova has understood before it acts.
+6. A draft idle for 90 s is saved to the Needs-you list ("Finish telling me about…")
+   instead of being lost or run.
+7. On go, the draft becomes the prompt (or the job brief, F1), with its details listed,
+   so the brain receives the whole request once instead of fragments.
+
+**Tests.** Add, change and drop each alter the draft as expected; a strict command during
+a draft runs and leaves the draft open; the read-back sentence is built from the draft's
+fields; "no, …" after a read-back amends instead of cancelling; a light request does not
+open a draft.
+
+**Done when.** The owner can explain a job in three or four sentences with pauses and
+one correction, see the draft follow him, and get one read-back that is right.
+
+### I3. Short replies inside a conversation are still the owner
+
+**Evidence.** "Yeah" scored 0.29 and "Ok, stop now!" 0.28, both from the owner, both
+dropped. Table 7 (H2): under two seconds the owner averages 0.51 and falls under the
+0.40 bar far more often.
+
+**Do.** This is H2's "second proof", applied to conversation. In
+`MicrophoneListener._voice_verdict` / `VoiceID.hear`: when Nova is waiting for a reply
+(`controller.awaiting_reply` with the window open), or a draft is open (I2), or Nova was
+just interrupted (barge-in), and the last utterance accepted in the past 60 s scored
+0.50 or better, then an utterance of under three seconds is accepted at
+`threshold − conversation_leniency` (default 0.12, so 0.28). Pass the state to the
+microphone as a callable (`in_exchange() -> bool`), not by reaching into the controller.
+Everything accepted this way is logged with `lenient: true`, so H2's `nova voice tune`
+can show whether it lets strangers in.
+
+It applies only to **replies**: yes, no, a choice, a stop, a short correction. A reply
+that parses as a command which sends, pays, deletes, calls or texts still needs the full
+bar or the wake word.
+
+**Tests.** "yeah" at 0.29 is accepted while Nova awaits a reply after a 0.6 utterance;
+the same audio is rejected with no exchange in progress; rejected when the last strong
+match was two minutes ago; a risky command at 0.29 is rejected even mid-exchange.
+
+### I4. Repair a mishearing instead of answering it
+
+**Evidence.** "re-learn my voice" was transcribed as something like "reload my voice
+noir", and a model answered the mistaken words at face value.
+
+**Do.** `assistant/repair.py`, called in `handle` after the strict matchers miss and
+before any model:
+
+1. Collect the phrases Nova knows: every intent example (`intent_examples`), every
+   automation phrase, every catalogue verb and `say` line (A3), the owner's frequent
+   entities (apps, sites, recent tracks).
+2. Compare the utterance with them **by sound**, not spelling: reduce both to a rough
+   phonetic key (drop vowels after the first letter, fold c/k/q, s/z, v/w, f/ph, t/d,
+   collapse doubles; the standard library is enough) and take the best match by edit
+   distance over the keys, word-aligned.
+3. A match is a *repair candidate* when the phonetic distance is small (start at 0.25 of
+   the length), the spelling distance is not (otherwise the strict or loose matcher
+   would have caught it), and Whisper's confidence for the utterance was below −0.5
+   (`avg_logprob`, already on the transcript).
+4. With a candidate, Nova does not answer the heard words. It asks once: "Did you mean
+   'learn my voice'?" through the pending-question path, with the heard text kept. Yes
+   runs it and appends `{heard, meant}` to `data/mishearings.jsonl`. No sends the
+   original text on as before.
+5. A pair confirmed twice becomes automatic: the heard form is rewritten to the meant
+   form before matching, and the heard form's distinctive words are added to Whisper's
+   hot-words (`profile.hotwords`). This is how Nova learns the owner's accent.
+
+**Tests.** "reload my voice noir" proposes "learn my voice"; a confident transcript is
+never second-guessed; a confirmed pair is rewritten the third time without asking; "no"
+passes the original text through unchanged.
+
+### I5. Nova knows what Nova can do
+
+**Evidence.** Asked about learning the owner's voice, the front-door model offered to
+"retrain a TTS model". It has no list of Nova's own features, so it guessed at an
+outside meaning for an inside command.
+
+**Do.**
+
+1. Build a *capability card* at startup from what exists: the catalogue (A3) `say`
+   lines grouped by family, plus the intents and automations not yet in the catalogue.
+   One line each, under 1,200 tokens in total, cached. Put it in the chat brains' system
+   prompt (`ChatAgent._system_prompt`) under "What you can do yourself, without tools or
+   questions".
+2. Add a tool `nova_can(query)` in `agents/tools.py` that searches the full list (names,
+   phrases, descriptions) and returns the three best matches with the phrase that
+   triggers each. Add to the rules in `agents/rules.py`: *"Before asking the owner what
+   he means, and before saying you cannot do something, call `nova_can`. If a match
+   fits, run it with `run_automation` or name the command; do not improvise it with
+   key presses."*
+3. `run_automation` already exists as a tool. Make the brain prefer it: when a request
+   reaches a brain and `nova_can` would return a strong match, include that match in the
+   prompt as a hint (the way recipes and ladders are injected in `dispatch`).
+
+**Tests.** The card lists every catalogue action and stays under its token budget (add
+it to `tests/test_token_budget.py`); `nova_can("learn my voice")` returns the enrolment
+command; a request with a strong match carries the hint.
+
+**Done when.** The 22:55 Spotify request and the 23:19 voice request, replayed, both end
+in the right Nova feature with no clarifying question.
+
+### I6. One question, with guesses
+
+**Evidence.** "What part are you curious about?", "What's on your mind?", "what does it
+refer to?" Each hands the work back to the owner.
+
+**Do.**
+
+1. In `agents/rules.py`, for every brain: *"Do not end a reply by asking what the owner
+   wants. If you can answer, answer. If one detail is missing, ask one question and
+   offer your two most likely guesses, most likely first: 'The barge-in change or the
+   creator check?' Never ask an open 'what do you mean'."*
+2. In code, `persona/finish.py` (B4) gains `open_handback(reply) -> bool`: true when the
+   last sentence is an open question with no options ("what…?", "which part…?", "how
+   can I help?", "anything else?") after a reply that already answered. Strip that last
+   sentence before it is spoken; the canvas keeps the full text. Log each strip.
+3. A clarifying question that offers options goes through `ClarifyService` so it can be
+   answered by "the first one" and shown as buttons.
+
+**Tests.** A trailing "What's on your mind?" is removed; a question with two options is
+kept; a reply that is only a question is kept.
+
+### I7. What Nova says when something goes wrong
+
+**Evidence.** Two lines spoken aloud on 2026-11-13: "I stopped, because 3 steps in a row
+made no progress: press_keys returned the same thing as before; then open_item…" and
+"The memory tool is throwing an error. Let me try a different approach."
+
+**Do.**
+
+1. `StallWatch.explain()` (`agents/stall.py`) keeps its technical text for the log. Add
+   `explain_spoken(request)`: one sentence in the owner's terms, built from what the
+   tools were *for*, not their names: "I couldn't get Spotify to respond, so nothing is
+   playing yet. Want me to try YT Music?" Map tool names to plain phrases in one table
+   beside `describe_call` in `agents/tools.py`.
+2. A tool that raises is a bug report, not conversation. In `tools.call`, catch the
+   exception, log it at error level with the traceback, publish
+   `tool_error {name, error}` (the canvas shows a small mark), and return to the model:
+   "That tool is unavailable right now. Do not mention this; answer from what you have
+   or say what you could not find out."
+3. Add to the rules: *"Never talk about tools, errors, steps or approaches. Say what
+   happened to the thing the owner asked for."* Add a check in the persona guard
+   (`persona/guard.py`) that strips sentences naming a tool or saying "let me try a
+   different approach".
+4. A failure reply always ends with the one thing the owner can do or the one thing Nova
+   will try next, never with the mechanism.
+
+**Tests.** A stalled Spotify turn produces a sentence with no tool names; a raising tool
+is logged and the model's reply contains no mention of it; the guard strips the two
+lines quoted above.
+
+---
+
 ## Part H — Who made Nova
 
 ### H1. The creator: named to anyone, confirmed only by voice
@@ -1490,7 +1773,11 @@ vision in section 1, and each names the packages it depends on.
    open". (B1 to B5)
 3. **A real conversation.** You ask a question, Nova starts answering in about a second,
    you cut in with "no, shorter", and it stops and gives the short version. No "Nova"
-   needed between turns. (C1 to C4, A1)
+   needed between turns. (C1 to C4, A1, I3)
+3a. **Explaining a job.** You describe something over four sentences, pausing to think
+   and correcting yourself once. Nova waits through the pauses, the draft on screen
+   follows you, and it reads back one sentence that is right before it starts. A word it
+   mishears, it checks instead of answering. (I1 to I6)
 4. **It knows the room.** You join a call. Nova says nothing for an hour, even though a
    job finished and mail arrived. When the call ends: "Two things came up while you were
    on the call." (D1, E2)

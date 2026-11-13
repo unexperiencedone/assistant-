@@ -188,3 +188,45 @@ class TestWatchingWhileNovaTalks(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestBeingToldToStop(unittest.TestCase):
+    """The first live try: "Ok, stop now!" scored 0.28 and Nova started talking again."""
+
+    def test_the_ways_people_say_stop(self):
+        from assistant.intents import match_intent
+
+        for said in ("stop", "Ok, stop now!", "okay stop", "Nova, stop", "stop talking", "that's enough", "bas", "hold on"):
+            intent = match_intent(said)
+            self.assertIsNotNone(intent, said)
+            self.assertEqual(intent.name, "stop_speaking", said)
+        for said in ("stop the music", "stop the task", "stop recording"):
+            intent = match_intent(said)
+            self.assertFalse(intent is not None and intent.name == "stop_speaking", said)
+
+    def test_stop_from_an_unrecognised_voice_still_silences_nova(self):
+        mic, _state = _listener([])
+        mic.speaker.stop = mock.Mock()
+        mic._false_alarm("not your voice (0.28 < 0.40)", "Ok, stop now!")
+        mic.speaker.stop.assert_called_once()
+        mic.speaker.resume.assert_not_called()
+        self.assertFalse(mic._barge_off)
+
+    def test_anything_else_from_an_unrecognised_voice_does_not(self):
+        mic, _state = _listener([])
+        mic.speaker.stop = mock.Mock()
+        mic.speaker.resume.reset_mock()
+        mic._false_alarm("not your voice (0.28 < 0.40)", "open the bank website")
+        mic.speaker.stop.assert_not_called()
+        mic.speaker.resume.assert_called_once()
+
+
+class TestLearningTheVoiceAgain(unittest.TestCase):
+    def test_said_as_a_statement_it_is_still_the_command(self):
+        from assistant.intents import match_intent
+
+        for said in ("learn my voice", "Okay, now I'll re-learn my voice", "relearn my voice",
+                     "update my voice"):
+            intent = match_intent(said)
+            self.assertIsNotNone(intent, said)
+            self.assertEqual(intent.name, "voice_enrol", said)

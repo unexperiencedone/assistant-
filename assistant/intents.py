@@ -36,7 +36,12 @@ _RULES: list[tuple[str, re.Pattern[str]]] = [
         ("quit", r"^(?:goodbye|good ?bye|exit|quit|shut ?down)(?: assistant)?[.!]?$"),
         # -- whose voice (assistant/audio/voiceid.py) -----------------------------------
         ("voice_forget", r"^(?:forget|delete|reset|clear|remove)\s+my\s+voice(?:\s*print)?\b"),
-        ("voice_enrol", r"^(?:learn|remember|recogni[sz]e|enrol+|register|memori[sz]e|train on)\s+my\s+voice\b"
+        # "Okay, now I'll re-learn my voice" was dropped as not-for-me and then answered by a
+        # model as a question about voice cloning (2026-11-13): said as a statement, and
+        # "re-learn" was not a verb here.
+        ("voice_enrol", r"^(?:(?:ok(?:ay)?|so|now|and|alright)[\s,]+)*"
+                        r"(?:(?:i(?:'ll| will| want to| wanna| need to| am going to|'m going to)|let me|let'?s|please|can you|could you)\s+)?"
+                        r"(?:re-?\s?)?(?:learn|remember|recogni[sz]e|enrol+|register|memori[sz]e|train(?: on)?|update|redo)\s+my\s+voice\b"
                         r"|^(?:set ?up|start)\s+voice\s*(?:id|print|recognition)\b"),
         ("voice_report", r"^(?:how(?:'s| is)|check)\s+(?:the\s+)?voice\s*(?:id|print|check|recognition)\b"
                          r"|^do you (?:know|recogni[sz]e) my voice\b"),
@@ -91,7 +96,11 @@ _RULES: list[tuple[str, re.Pattern[str]]] = [
         ("phone_notify", r"^(?:notify|ping)\s+my\s+phone\s+(?:saying|with|that)?\s*(?P<body>.+)$"),
         ("phone_status", r"^(?:is\s+)?my\s+phone\s+(?:there|on(?:line)?|connected|reachable)\b"),
         ("cancel_agent", r"^(?:cancel|abort|kill|stop)(?:\s+(?:the|all|both|every))*\s*(?:task|tasks|job|jobs|agent|work|run|execution|everything|it all)\b"),
-        ("stop_speaking", r"^(?:stop|quiet|shush|shut up|be quiet|enough|that's enough|never ?mind)[.!]?$"),
+        # "Ok, stop now!" said over a long reply matched nothing (2026-11-13). The tail is a
+        # closed list so "stop the music" and "stop the task" stay what they are.
+        ("stop_speaking", r"^(?:(?:ok(?:ay)?|hey|please|nova|alright)[\s,]+)*"
+                          r"(?:stop|quiet|shush|shut up|be quiet|enough|that's enough|never ?mind|hold on|bas|ruko|chup)"
+                          r"(?:[\s,]+(?:now|it|please|talking|speaking|nova|there|karo|ho ja))*[.!]?$"),
         ("switch_backend", r"^(?:use|switch to|change to|swap to|go with)\s+(?:the\s+)?(?P<backend>claude(?: code)?|cloud|clod|anti[- ]?gravity|gravity|agy|gemini|open ?router|router|free models?|groq|gro[ck]k?|rock|llama|lama|fast model)\b"),
         ("delegate", r"^(?:tell|ask|have|get)\s+(?P<backend>claude(?: code)?|cloud|anti[- ]?gravity|gravity|agy|groq|gro[ck]k?|llama)\s+(?:to\s+)?(?P<task>.+)$"),
         # -- talk modes (assistant/conversation.py) -----------------------------------

@@ -244,9 +244,25 @@ class MicrophoneListener:
             return None
         return b"".join(heard)
 
-    def _false_alarm(self, why: str) -> None:
+    def _false_alarm(self, why: str, text: str = "") -> None:
         """What cut Nova off was not a request. Say the rest, and don't be cut off again
-        by the same thing: this reply now runs to its end."""
+        by the same thing: this reply now runs to its end.
+
+        Unless the words were "stop". The first live try (2026-11-13) was the owner saying
+        "Ok, stop now!" over a long reply: Nova stopped, the two-second sentence scored
+        0.28 against the voiceprint, it was dropped as "not your voice", and Nova started
+        talking again. Being told to be quiet needs no proof of who said it: the worst a
+        stranger can do with it is make Nova stop talking.
+        """
+        if text and "not your voice" in why:
+            from ..intents import match_intent
+
+            intent = match_intent(text)
+            if intent is not None and intent.name == "stop_speaking":
+                self.speaker.stop()         # drops what interrupt() kept, so nothing resumes
+                self.bus.publish("barge_in", stage="stopped", reason=why)
+                self.bus.log("Barge-in: told to stop; staying quiet.")
+                return
         self._barge_off = True
         resumed = self.speaker.resume()
         self.bus.publish("barge_in", stage="false_alarm", reason=why, resumed=resumed)
@@ -331,7 +347,7 @@ class MicrophoneListener:
                 self.bus.publish("heard", text=heard.text, accepted=False, reason=reason)
                 self.bus.log(f"(ignored: {reason}) {heard.text[:80]}")
                 if barged:
-                    self._false_alarm(reason)
+                    self._false_alarm(reason, heard.text)
                 continue
             if barged:
                 self.bus.publish("barge_in", stage="accepted", text=heard.text)

@@ -21,6 +21,38 @@ Entry format:
 
 ---
 
+## 2026-11-13 — Three fixes from the first live conversation after barge-in
+
+**Status:** shipped. The larger conversation work is specified as Part I of
+`docs/jarvis_roadmap.md`.
+
+**Was it broken?** Yes, all three, seen in the service log between 22:52 and 23:22.
+
+1. *"Ok, stop now!" stopped Nova and then Nova started again.* Barge-in itself worked.
+   The sentence then scored 0.28 against the voiceprint, was dropped as "not your
+   voice", and the false-alarm path resumed the reply. Fix: a stop phrase from any voice
+   keeps Nova quiet (`MicrophoneListener._false_alarm`). Being told to be quiet needs no
+   proof of identity; the worst a stranger can do with it is silence Nova. Also,
+   "ok, stop now" matched no intent: `stop_speaking` now takes a leading "ok / please /
+   Nova" and a closed list of tails ("now", "talking", "please"), so "stop the music"
+   is still a media command.
+2. *"Okay, now I'll re-learn my voice" was ignored, then answered as a question about
+   voice cloning.* `voice_enrol` only matched the bare imperative "learn my voice". It
+   now accepts "re-learn", "relearn", "retrain", "update", and the statement forms
+   ("I'll…", "let me…").
+3. *`recall_memory` raised `NameError: datetime` on every call*, and the model told the
+   owner "the memory tool is throwing an error". A missing import in
+   `agents/tools.py`.
+
+**Evidence.** Seven new tests in `tests/test_barge_in.py`; suite at 1073 passing.
+
+**Not fixed here, on purpose.** Any interruption other than "stop" still meets the same
+low score on short sentences. Lowering the voice bar for all barge-in speech would let
+anyone in the room give commands by talking over Nova. The proper fix is the
+"second proof" rule in packages H2 and I3.
+
+**Undo.** Revert the commit; no setting is involved.
+
 ## 2026-11-13 — The voice threshold stays at 0.40; noise gets its own fix
 
 **Status:** no setting changed. The fix is specified as package H2 in
