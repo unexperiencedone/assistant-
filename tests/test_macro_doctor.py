@@ -160,3 +160,34 @@ class ReadingAndFinding(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class KeepingAFix(unittest.TestCase):
+    """A fix to a live automation is judged on what it changes, not on phrases already in service."""
+
+    def test_a_phrase_the_live_file_already_has_does_not_block_keeping(self):
+        from assistant.automation import staging
+
+        live = 'name = "M"\nphrases = ["minimize {app}"]\n[[steps]]\ndo = "minimize"\nwindow = "{app}"\n'
+        fix = live + '[[steps]]\ndo = "expect_window"\nwindow = "{app}"\nstate = "minimized"\n'
+        with tempfile.TemporaryDirectory() as folder:
+            Path(folder, "pending").mkdir()
+            Path(folder, "minimize_window.toml").write_text(live)
+            Path(folder, "pending", "minimize_window.toml").write_text("# PROPOSAL, not live (x). Adds a check.\n" + fix)
+            proposal = staging.waiting(Path(folder))[0]
+            self.assertTrue(proposal.clean, proposal.problems)
+            self.assertTrue(proposal.inherited)
+            self.assertTrue(proposal.replaces)
+            self.assertEqual(proposal.summary, "Adds a check.")
+            ok, said = staging.approve(Path(folder), "minimize_window")
+            self.assertTrue(ok, said)
+
+    def test_a_new_file_with_the_same_phrase_is_still_refused(self):
+        from assistant.automation import staging
+
+        with tempfile.TemporaryDirectory() as folder:
+            Path(folder, "pending").mkdir()
+            Path(folder, "pending", "hide_it.toml").write_text(
+                'name = "H"\nphrases = ["hide {app}"]\n[[steps]]\ndo = "minimize"\nwindow = "{app}"\n'
+                '[[steps]]\ndo = "expect_window"\nwindow = "{app}"\nstate = "minimized"\n')
+            self.assertFalse(staging.waiting(Path(folder))[0].clean)

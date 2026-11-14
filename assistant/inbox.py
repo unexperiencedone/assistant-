@@ -144,8 +144,10 @@ class InboxService:
         for proposal in staging.waiting(self.automations, self.matches_intent):
             out.append({
                 "id": f"automation:{proposal.name}", "kind": "automation", "tag": "Automation",
-                "title": f"Save “{proposal.name.replace('_', ' ')}” as an instant command",
-                "detail": "Reviewed · runs without a model" if proposal.clean else f"Problem: {proposal.problems[0]}",
+                "title": (f"Update “{proposal.name.replace('_', ' ')}”" if proposal.replaces
+                          else f"Save “{proposal.name.replace('_', ' ')}” as an instant command"),
+                "detail": (f"Problem: {proposal.problems[0]}" if not proposal.clean
+                           else proposal.summary or "Reviewed · runs without a model"),
                 "when": proposal.path.stat().st_mtime if proposal.path.exists() else 0,
                 "actions": [_action("keep", "Keep it", primary=True, enabled=proposal.clean),
                             _action("discard", "Discard")],

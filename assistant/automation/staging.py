@@ -20,7 +20,7 @@ until someone notices.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
@@ -35,7 +35,13 @@ class Proposal:
     name: str                  # the file name without .toml
     path: Path
     text: str
-    problems: list[str]
+    problems: list[str]        # what this proposal would introduce: blocks keeping it
+    inherited: list[str] = field(default_factory=list)   # already true of the live file it replaces
+    summary: str = ""          # its header's first lines: what it changes, what was verified
+
+    @property
+    def replaces(self) -> bool:
+        return (self.path.parent.parent / f"{self.name}.toml").exists()
 
     @property
     def clean(self) -> bool:
@@ -64,8 +70,29 @@ def waiting(automations: Path, matches_intent: Callable[[str], Any] | None = Non
             text = path.read_text(encoding="utf-8")
         except OSError:
             continue
-        found.append(Proposal(path.stem, path, text, review.problems(text, matches_intent)))
+        problems = review.problems(text, matches_intent)
+        # A fix to a live automation is judged on what it changes. Its phrases are the
+        # ones already in service; refusing "minimize {app}" in a proposal that only adds a
+        # check made every fix to an old file impossible to keep (owner, 2026-11-14).
+        live = Path(automations) / f"{path.stem}.toml"
+        inherited: list[str] = []
+        if live.exists():
+            try:
+                already = set(review.problems(live.read_text(encoding="utf-8"), matches_intent))
+            except OSError:
+                already = set()
+            inherited = [p for p in problems if p in already]
+            problems = [p for p in problems if p not in already]
+        found.append(Proposal(path.stem, path, text, problems, inherited, _summary(text)))
     return found
+
+
+def _summary(text: str) -> str:
+    """The header comment after its "PROPOSAL, not live (...)" opening: what it changes."""
+    header = " ".join(line[1:].strip() for line in text.splitlines() if line.startswith("#"))
+    header = re.sub(r"^PROPOSAL, not live \(.*?\)\.?\s*", "", header)
+    header = re.sub(r"^.*?keep that automation\"?\)\.?\s*", "", header)
+    return header[:220]
 
 
 def approve(automations: Path, name: str = "",

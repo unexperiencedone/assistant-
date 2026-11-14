@@ -21,6 +21,28 @@ Entry format:
 
 ---
 
+## 2026-11-14 — A fix to a live automation is judged on what it changes
+
+**Status:** shipped.
+
+**Was it broken?** Yes, seen by the owner in the Needs-you panel: "Keep it" was disabled
+on the `minimize_window` and `play_song` fixes, with "Problem: the phrase 'minimize {app}'
+is nearly all placeholders". Those phrases are the ones already in service; the proposals
+only add a check (minimize) or replace the Spotify steps. The review was written for new
+automations and refused anything containing them, so no fix to those files could ever be
+kept. The owner kept the other seven B2 proposals the same afternoon; they are live.
+
+**Decision.** `staging.waiting` subtracts the problems the live file of the same name
+already has. Those are kept as `inherited` and no longer block. A new file with the same
+phrase is still refused. The card says "Update X" for a fix and shows the first line of
+the proposal's header (what it changes, what was verified) instead of "Save X as an
+instant command".
+
+**Evidence.** Two tests in `tests/test_macro_doctor.py` (a fix with an inherited phrase
+can be kept; a new file with it cannot). Suite at 1165.
+
+**Undo.** Revert the commit.
+
 ## 2026-11-14 — B2: the Linux audit of the automations, `nova macro doctor`, and two rules for music
 
 **Status:** shipped (code); nine proposals in `automations/pending/` wait for the owner's
