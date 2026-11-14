@@ -1,5 +1,7 @@
 .env
 data/
+# The golden utterance set is test data, not personal data (tests/test_golden_utterances.py).
+!tests/data/
 __pycache__/
 *.pyc
 canvas/node_modules/

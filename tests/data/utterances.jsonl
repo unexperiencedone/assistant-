@@ -1,0 +1,327 @@
+{"said": "Switch to Grok", "expect": {"action": "nova.switch_brain", "slots": {"backend": "groq"}}, "layer": "strict", "note": "history"}
+{"said": "Switch to Anti-Gravity", "expect": {"action": "nova.switch_brain", "slots": {"backend": "antigravity"}}, "layer": "strict", "note": "history"}
+{"said": "use groq", "expect": {"action": "nova.switch_brain", "slots": {"backend": "groq"}}, "layer": "strict", "note": "history"}
+{"said": "Use antigravity", "expect": {"action": "nova.switch_brain", "slots": {"backend": "antigravity"}}, "layer": "strict", "note": "history"}
+{"said": "use claude code", "expect": {"action": "nova.switch_brain", "slots": {"backend": "claude"}}, "layer": "strict", "note": "history"}
+{"said": "use claude", "expect": {"action": "nova.switch_brain", "slots": {"backend": "claude"}}, "layer": "strict", "note": "history"}
+{"said": "use it to play the music", "expect": {"automation": "media_keys"}, "layer": "strict", "note": "history"}
+{"said": "stop the song", "expect": {"automation": "media_keys"}, "layer": "strict", "note": "history"}
+{"said": "pause music", "expect": {"automation": "media_keys"}, "layer": "strict", "note": "history"}
+{"said": "resume music", "expect": {"automation": "media_keys"}, "layer": "strict", "note": "history"}
+{"said": "play some music", "expect": {"automation": "media_keys"}, "layer": "strict", "note": "history"}
+{"said": "play some music for me", "expect": {"automation": "media_keys"}, "layer": "strict", "note": "history"}
+{"said": "Play a song for me", "expect": {"automation": "media_keys"}, "layer": "strict", "note": "history"}
+{"said": "Resume song", "expect": {"action": "media.resume"}, "layer": "rules", "note": "history"}
+{"said": "Resume the song", "expect": {"automation": "media_keys"}, "layer": "strict", "note": "history"}
+{"said": "Resume the song on Spotify", "expect": {"action": "media.resume"}, "layer": "rules", "note": "history"}
+{"said": "Start the song on Spotify", "expect": {"action": "media.resume"}, "layer": "rules", "note": "history"}
+{"said": "Pause the song.", "expect": {"automation": "media_keys"}, "layer": "strict", "note": "history"}
+{"said": "Start the music!", "expect": {"automation": "media_keys"}, "layer": "strict", "note": "history"}
+{"said": "Okay, just play a song for me.", "expect": {"automation": "media_keys"}, "layer": "strict", "note": "history"}
+{"said": "Play a song, Nova", "expect": {"automation": "media_keys"}, "layer": "strict", "note": "history"}
+{"said": "play the song", "expect": {"action": "media.resume"}, "layer": "rules", "note": "history"}
+{"said": "Continue the song Nova.", "expect": {"action": "media.resume"}, "layer": "rules", "note": "history"}
+{"said": "can you play me a song?", "expect": {"automation": "media_keys"}, "layer": "strict", "note": "history"}
+{"said": "Play me a song.", "expect": {"automation": "media_keys"}, "layer": "strict", "note": "history"}
+{"said": "Play music", "expect": {"automation": "media_keys"}, "layer": "strict", "note": "history"}
+{"said": "Play wakhra swag on Spotify", "expect": {"action": "media.play", "slots": {"query": "wakhra swag"}}, "layer": "strict", "note": "history"}
+{"said": "play wakhra swag", "expect": {"action": "media.play", "slots": {"query": "wakhra swag"}}, "layer": "strict", "note": "history"}
+{"said": "Play the song of karan aujla", "expect": {"action": "media.play", "slots": {"query": "karan aujla"}}, "layer": "strict", "note": "history"}
+{"said": "Play Tera Didarva", "expect": {"action": "media.play", "slots": {"query": "tera didarva"}}, "layer": "strict", "note": "history"}
+{"said": "play Tera Didarva on spotify", "expect": {"action": "media.play", "slots": {"query": "tera didarva"}}, "layer": "strict", "note": "history"}
+{"said": "play gulzar ali songs", "expect": {"action": "media.play", "slots": {"query": "gulzar ali"}}, "layer": "strict", "note": "history"}
+{"said": "play 90s soothing songs on youtube music", "expect": {"action": "media.play", "slots": {"query": "90s soothing", "service": "yt music"}}, "layer": "strict", "note": "history"}
+{"said": "play soothing 90s songs on spotify", "expect": {"action": "media.play", "slots": {"query": "soothing 90s"}}, "layer": "strict", "note": "history"}
+{"said": "I want to listen to how your love sounds, love and smile.", "expect": {"action": "media.play", "slots": {"query": "how your love sounds"}}, "layer": "rules", "note": "history"}
+{"said": "Stop the song on my computer", "expect": {"action": "media.pause"}, "layer": "model", "note": "history"}
+{"said": "change the song somethng more jazzy", "expect": {"action": "media.play"}, "layer": "model", "note": "history"}
+{"said": "No resume the song", "expect": {"action": "media.resume"}, "layer": "model", "note": "history"}
+{"said": "Yeah, play a song!", "expect": {"action": "media.resume"}, "layer": "model", "note": "history"}
+{"said": "what's playing", "expect": {"action": "media.now_playing"}, "layer": "strict", "note": "history"}
+{"said": "minimize spotify", "expect": {"action": "apps.minimise", "slots": {"app": "spotify"}}, "layer": "strict", "note": "history"}
+{"said": "Minimize this Spotify window", "expect": {"action": "apps.minimise", "slots": {"app": "spotify"}}, "layer": "strict", "note": "history"}
+{"said": "okay close chrome", "expect": {"action": "apps.close", "slots": {"app": "chrome"}}, "layer": "rules", "note": "history"}
+{"said": "open the documents for me", "expect": {"action": "apps.open", "slots": {"target": "documents"}}, "layer": "strict", "note": "history"}
+{"said": "open claude app", "expect": {"action": "apps.open", "slots": {"target": "claude"}}, "layer": "strict", "note": "history"}
+{"said": "open kaiketutech.online", "expect": {"action": "web.open", "slots": {"site": "kaiketutech.online"}}, "layer": "rules", "note": "history"}
+{"said": "open the Google Finance Nova, open the Google Finance", "expect": {"action": "web.open", "slots": {"site": "google finance"}}, "layer": "rules", "note": "history"}
+{"said": "can you pull up the finance tab on the chrome?", "expect": {"action": "web.open", "slots": {"site": "finance"}}, "layer": "model", "note": "history"}
+{"said": "okay open latest news pages", "expect": {"action": "web.open", "slots": {"site": "news"}}, "layer": "model", "note": "history"}
+{"said": "actually do one thing, find my AirGated-3.", "expect": {"action": "files.find", "slots": {"target": "airgated-3"}}, "layer": "strict", "note": "history"}
+{"said": "shut down", "expect": {"action": "nova.quit"}, "layer": "strict", "note": "history"}
+{"said": "shutdown", "expect": {"action": "nova.quit"}, "layer": "strict", "note": "history"}
+{"said": "goodbye", "expect": {"action": "nova.quit"}, "layer": "strict", "note": "history"}
+{"said": "stop", "expect": {"action": "nova.stop"}, "layer": "strict", "note": "history"}
+{"said": "status", "expect": {"action": "nova.status"}, "layer": "strict", "note": "history"}
+{"said": "so how much part of the research is done", "expect": {"action": "nova.status"}, "layer": "strict", "note": "history"}
+{"said": "are you done with the task that I have kept?", "expect": {"action": "nova.status"}, "layer": "strict", "note": "history"}
+{"said": "What's the status, Nova? What's the status?", "expect": {"action": "nova.status"}, "layer": "strict", "note": "history"}
+{"said": "stop the request", "expect": {"action": "nova.cancel"}, "layer": "model", "note": "history"}
+{"said": "Show yourself", "expect": {"action": "nova.show_self"}, "layer": "rules", "note": "history"}
+{"said": "Show yourself Nova.", "expect": {"action": "nova.show_self"}, "layer": "rules", "note": "history"}
+{"said": "Display yourself, Nova,", "expect": {"action": "nova.show_self"}, "layer": "rules", "note": "history"}
+{"said": "Come on the screen first.", "expect": {"action": "nova.show_self"}, "layer": "rules", "note": "history"}
+{"said": "Hide yourself", "expect": {"action": "nova.hide_self"}, "layer": "rules", "note": "history"}
+{"said": "I said, Hide yourself", "expect": {"action": "nova.hide_self"}, "layer": "rules", "note": "history"}
+{"said": "is my phone there", "expect": {"intent": "phone_status"}, "layer": "strict", "note": "history"}
+{"said": "turn the torch on", "expect": {"action": "phone.torch", "slots": {"state": "on"}}, "layer": "strict", "note": "history"}
+{"said": "torch off", "expect": {"action": "phone.torch", "slots": {"state": "off"}}, "layer": "strict", "note": "history"}
+{"said": "torch on", "expect": {"action": "phone.torch", "slots": {"state": "on"}}, "layer": "strict", "note": "history"}
+{"said": "find my phone", "expect": {"action": "phone.find"}, "layer": "strict", "note": "history"}
+{"said": "can you please find my phone", "expect": {"action": "phone.find"}, "layer": "strict", "note": "history"}
+{"said": "i misplaced my device again", "expect": {"action": "phone.find"}, "layer": "model", "note": "history"}
+{"said": "i misplaced my cell", "expect": {"action": "phone.find"}, "layer": "model", "note": "history"}
+{"said": "call 5550100", "expect": {"intent": "phone_call"}, "layer": "strict", "note": "history"}
+{"said": "call through my phone on 5550100", "expect": {"intent": "phone_call"}, "layer": "strict", "note": "history"}
+{"said": "send the same message to 5550100", "expect": {"intent": "phone_sms"}, "layer": "strict", "note": "history"}
+{"said": "time", "expect": {"action": "time.now"}, "layer": "strict", "note": "history"}
+{"said": "what time is it", "expect": {"action": "time.now"}, "layer": "strict", "note": "history"}
+{"said": "remind me at 10 to start my ML study.", "expect": {"action": "time.remind"}, "layer": "rules", "note": "history"}
+{"said": "pull up some news", "expect": {"action": "info.news"}, "layer": "strict", "note": "history"}
+{"said": "pull up some news  for me", "expect": {"action": "info.news"}, "layer": "strict", "note": "history"}
+{"said": "pull up today's news briefing for me", "expect": {"action": "info.news"}, "layer": "strict", "note": "history"}
+{"said": "brief me on recent news", "expect": {"action": "info.news"}, "layer": "strict", "note": "history"}
+{"said": "can you pull up some finance news?", "expect": {"automation": "news_briefing"}, "layer": "strict", "note": "history"}
+{"said": "Pull up todays new briefing for me", "expect": {"action": "info.news"}, "layer": "model", "note": "history"}
+{"said": "full up some news for noon", "expect": {"action": "info.news"}, "layer": "model", "note": "history"}
+{"said": "Beief me on today's news", "expect": {"action": "info.news"}, "layer": "model", "note": "history"}
+{"said": "pull off the news brief for today", "expect": {"action": "info.news"}, "layer": "model", "note": "history"}
+{"said": "why is my laptop slow", "expect": {"action": "system.health"}, "layer": "strict", "note": "history"}
+{"said": "what did i miss", "expect": {"action": "system.notifications"}, "layer": "strict", "note": "history"}
+{"said": "Drop all the plans", "expect": {"intent": "clear_plan"}, "layer": "strict", "note": "history"}
+{"said": "clear the plan", "expect": {"intent": "clear_plan"}, "layer": "strict", "note": "history"}
+{"said": "okay do one thing clear all the plans that were made", "expect": {"intent": "clear_plan"}, "layer": "strict", "note": "history"}
+{"said": "list the plans", "expect": {"intent": "read_plan"}, "layer": "strict", "note": "history"}
+{"said": "clear the queue", "expect": {"intent": "clear_queue"}, "layer": "strict", "note": "history"}
+{"said": "keep the automation", "expect": {"intent": "approve_automation"}, "layer": "strict", "note": "history"}
+{"said": "keep that automation", "expect": {"intent": "approve_automation"}, "layer": "strict", "note": "history"}
+{"said": "keep it", "expect": {"intent": "approve_automation"}, "layer": "strict", "note": "history"}
+{"said": "learn my voice", "expect": {"intent": "voice_enrol"}, "layer": "strict", "note": "history"}
+{"said": "so what exactly am I talking to here?", "expect": {"intent": "identity"}, "layer": "strict", "note": "history"}
+{"said": "who built you", "expect": {"intent": "identity"}, "layer": "strict", "note": "history"}
+{"said": "are you built on gpt", "expect": {"intent": "identity"}, "layer": "strict", "note": "history"}
+{"said": "what are your standing goals", "expect": {"intent": "goals_list"}, "layer": "strict", "note": "history"}
+{"said": "let's have a talk!", "expect": {"intent": "talk_mode_on"}, "layer": "strict", "note": "history"}
+{"said": "lets chat", "expect": {"intent": "talk_mode_on"}, "layer": "strict", "note": "history"}
+{"said": "brainstorm on the idea of augmented human memory", "expect": {"intent": "brainstorm_on"}, "layer": "strict", "note": "history"}
+{"said": "how do I close this thing?", "expect": {"intent": "point_at"}, "layer": "strict", "note": "history"}
+{"said": "Research on the subject of creating an art.", "expect": {"action": "work.research"}, "layer": "rules", "note": "history"}
+{"said": "Plan a Simple, Total List Application, Web Application", "expect": {"action": "work.plan"}, "layer": "rules", "note": "history"}
+{"said": "plan a simple bird game with obstacles in 2d", "expect": {"action": "work.plan"}, "layer": "rules", "note": "history"}
+{"said": "resume music and lower the volume", "expect": {"actions": ["media.resume", "media.volume"]}, "layer": "rules", "note": "history"}
+{"said": "Open YouTube and play something random Nova, Open YouTube and play something random", "expect": {"actions": ["web.open", "media.play"]}, "layer": "rules", "note": "history"}
+{"said": "Capital of India", "expect": "agent", "layer": "agent", "note": "history"}
+{"said": "capital of maharshatra", "expect": "agent", "layer": "agent", "note": "history"}
+{"said": "what is the capital of japan", "expect": "agent", "layer": "agent", "note": "history"}
+{"said": "Close All the Tabs related to News", "expect": "agent", "layer": "agent", "note": "history"}
+{"said": "can you control my phone", "expect": "agent", "layer": "agent", "note": "history"}
+{"said": "summarize what i did yesterday", "expect": "agent", "layer": "agent", "note": "history"}
+{"said": "can you elaborate on what logistic regression is?", "expect": "agent", "layer": "agent", "note": "history"}
+{"said": "Go to GeeksforGeeks and open the Data Base Management System System.", "expect": "agent", "layer": "agent", "note": "history"}
+{"said": "open antigravity and open a photostudio folder in it", "expect": "agent", "layer": "agent", "note": "history"}
+{"said": "how can we set my main branch as upstream", "expect": "agent", "layer": "agent", "note": "history"}
+{"said": "Ok, close this tab of weather", "expect": "agent", "layer": "agent", "note": "history"}
+{"said": "Close the YouTube tab that you have opened", "expect": "agent", "layer": "agent", "note": "history"}
+{"said": "explain the architecture that you are built upon.", "expect": "agent", "layer": "agent", "note": "history"}
+{"said": "no i want you to understand that you havent tell me proper news", "expect": "agent", "layer": "agent", "note": "history"}
+{"said": "hi how are you this is Nova", "expect": "talk", "layer": "agent", "note": "history"}
+{"said": "Well, tell me something funny, a joke maybe?", "expect": "talk", "layer": "agent", "note": "history"}
+{"said": "let's call it today.", "expect": "talk", "layer": "agent", "note": "history"}
+{"said": "how about some sarcasm?", "expect": "talk", "layer": "agent", "note": "history"}
+{"said": "How's your day?", "expect": "talk", "layer": "agent", "note": "history"}
+{"said": "Sing a song for me.", "expect": "talk", "layer": "agent", "note": "history"}
+{"said": "honestly i'm a bit tired, long day of building", "expect": "talk", "layer": "agent", "note": "history"}
+{"said": "thank you", "expect": "talk", "layer": "agent", "note": "history"}
+{"said": "can you listen to me?", "expect": "talk", "layer": "agent", "note": "history"}
+{"said": "No, it's not a problem", "expect": "talk", "layer": "agent", "note": "history"}
+{"said": "Well, you caught the gist of it.", "expect": "talk", "layer": "agent", "note": "history"}
+{"said": "don't you think it's funny?", "expect": "talk", "layer": "agent", "note": "history"}
+{"said": "How do you feel?", "expect": "talk", "layer": "agent", "note": "history"}
+{"said": "pull up google finance", "expect": {"automation": "open_website"}, "layer": "strict", "note": "automation phrase"}
+{"said": "next song", "expect": {"action": "media.next"}, "layer": "strict", "note": "automation phrase"}
+{"said": "skip song", "expect": {"action": "media.next"}, "layer": "strict", "note": "automation phrase"}
+{"said": "previous track", "expect": {"action": "media.previous"}, "layer": "strict", "note": "automation phrase"}
+{"said": "go back a song", "expect": {"action": "media.previous"}, "layer": "strict", "note": "automation phrase"}
+{"said": "repeat the playlist", "expect": {"action": "media.repeat", "slots": {"mode": "all"}}, "layer": "strict", "note": "automation phrase"}
+{"said": "repeat one", "expect": {"action": "media.repeat", "slots": {"mode": "one"}}, "layer": "strict", "note": "automation phrase"}
+{"said": "turn off repeat", "expect": {"action": "media.repeat", "slots": {"mode": "off"}}, "layer": "strict", "note": "automation phrase"}
+{"said": "shuffle on", "expect": {"action": "media.shuffle", "slots": {"state": "on"}}, "layer": "strict", "note": "automation phrase"}
+{"said": "play in order", "expect": {"action": "media.shuffle", "slots": {"state": "off"}}, "layer": "strict", "note": "automation phrase"}
+{"said": "smart shuffle", "expect": {"action": "media.shuffle", "slots": {"state": "smart"}}, "layer": "strict", "note": "automation phrase"}
+{"said": "search wikipedia for black holes", "expect": {"action": "web.search", "slots": {"query": "black holes", "engine": "wikipedia"}}, "layer": "strict", "note": "automation phrase"}
+{"said": "play believer on youtube", "expect": {"action": "media.play", "slots": {"query": "believer", "service": "youtube"}}, "layer": "strict", "note": "automation phrase"}
+{"said": "play kesariya on yt music", "expect": {"action": "media.play", "slots": {"query": "kesariya", "service": "yt music"}}, "layer": "strict", "note": "automation phrase"}
+{"said": "goodnight", "expect": {"automation": "phone_goodnight"}, "layer": "strict", "note": "automation phrase"}
+{"said": "calculator demo", "expect": {"automation": "calculator_demo"}, "layer": "strict", "note": "automation phrase"}
+{"said": "gaana chalao", "expect": {"action": "media.resume"}, "layer": "rules", "note": "Hinglish"}
+{"said": "arijit ke gaane bajao", "expect": {"action": "media.play", "slots": {"query": "arijit ke gaane"}}, "layer": "rules", "note": "Hinglish"}
+{"said": "kesariya laga do", "expect": {"action": "media.play", "slots": {"query": "kesariya"}}, "layer": "rules", "note": "Hinglish"}
+{"said": "tum hi ho sunao", "expect": {"action": "media.play", "slots": {"query": "tum hi ho"}}, "layer": "rules", "note": "Hinglish"}
+{"said": "gaana band karo", "expect": {"action": "media.pause"}, "layer": "rules", "note": "Hinglish"}
+{"said": "music band kar do", "expect": {"action": "media.pause"}, "layer": "rules", "note": "Hinglish"}
+{"said": "awaaz kam karo", "expect": {"action": "media.volume", "slots": {"direction": "down"}}, "layer": "rules", "note": "Hinglish"}
+{"said": "awaaz badhao", "expect": {"action": "media.volume", "slots": {"direction": "up"}}, "layer": "rules", "note": "Hinglish"}
+{"said": "agla gaana", "expect": {"action": "media.next"}, "layer": "rules", "note": "Hinglish"}
+{"said": "pichla gaana", "expect": {"action": "media.previous"}, "layer": "rules", "note": "Hinglish"}
+{"said": "ye kaunsa gaana hai", "expect": {"action": "media.now_playing"}, "layer": "rules", "note": "Hinglish"}
+{"said": "spotify kholo", "expect": {"action": "apps.open", "slots": {"target": "spotify"}}, "layer": "rules", "note": "Hinglish"}
+{"said": "chrome band karo", "expect": {"action": "apps.close", "slots": {"app": "chrome"}}, "layer": "rules", "note": "Hinglish"}
+{"said": "kitne baje hai", "expect": {"action": "time.now"}, "layer": "rules", "note": "Hinglish"}
+{"said": "aaj kya date hai", "expect": {"action": "time.date"}, "layer": "rules", "note": "Hinglish"}
+{"said": "kal ka schedule", "expect": {"action": "time.schedule", "slots": {"day": "tomorrow"}}, "layer": "rules", "note": "Hinglish"}
+{"said": "mausam kaisa hai", "expect": {"action": "info.weather"}, "layer": "rules", "note": "Hinglish"}
+{"said": "aaj ki news", "expect": {"action": "info.news"}, "layer": "rules", "note": "Hinglish"}
+{"said": "khabar sunao", "expect": {"action": "info.news"}, "layer": "rules", "note": "Hinglish"}
+{"said": "mera phone kahan hai", "expect": {"action": "phone.find"}, "layer": "rules", "note": "Hinglish"}
+{"said": "rahul ko call karo", "expect": {"action": "phone.call", "slots": {"name": "rahul"}}, "layer": "rules", "note": "Hinglish"}
+{"said": "resume kahan hai", "expect": {"action": "files.find", "slots": {"target": "resume"}}, "layer": "rules", "note": "Hinglish"}
+{"said": "yaad rakhna", "expect": {"action": "memory.remember"}, "layer": "rules", "note": "Hinglish"}
+{"said": "kitna hua", "expect": {"action": "nova.status"}, "layer": "rules", "note": "Hinglish"}
+{"said": "bas", "expect": {"action": "nova.stop"}, "layer": "rules", "note": "Hinglish"}
+{"said": "mail check karo", "expect": {"action": "mail.check"}, "layer": "rules", "note": "Hinglish"}
+{"said": "put arijit on spotify", "expect": {"action": "media.play", "slots": {"query": "arijit", "service": "spotify"}}, "layer": "rules", "note": "rewording: media"}
+{"said": "spotify play arijit singh", "expect": {"action": "media.play", "slots": {"query": "arijit singh"}}, "layer": "rules", "note": "rewording: media"}
+{"said": "arijit singh laga do", "expect": {"action": "media.play", "slots": {"query": "arijit singh"}}, "layer": "rules", "note": "rewording: media"}
+{"said": "i want to listen to coldplay", "expect": {"action": "media.play", "slots": {"query": "coldplay"}}, "layer": "rules", "note": "rewording: media"}
+{"said": "play kesariya on yt music", "expect": {"action": "media.play", "slots": {"service": "yt music"}}, "layer": "rules", "note": "rewording: media"}
+{"said": "play", "expect": {"action": "media.resume"}, "layer": "rules", "note": "rewording: media"}
+{"said": "gaana band karo", "expect": {"action": "media.pause"}, "layer": "rules", "note": "rewording: media"}
+{"said": "make it louder", "expect": {"action": "media.volume", "slots": {"direction": "up"}}, "layer": "rules", "note": "rewording: media"}
+{"said": "turn shuffle off", "expect": {"action": "media.shuffle", "slots": {"state": "off"}}, "layer": "rules", "note": "rewording: media"}
+{"said": "put this song on repeat", "expect": {"action": "media.repeat", "slots": {"mode": "one"}}, "layer": "rules", "note": "rewording: media"}
+{"said": "fire up spotify", "expect": {"action": "apps.open", "slots": {"target": "spotify"}}, "layer": "rules", "note": "rewording: apps"}
+{"said": "launch the calculator", "expect": {"action": "apps.open"}, "layer": "rules", "note": "rewording: apps"}
+{"said": "spotify kholo", "expect": {"action": "apps.open", "slots": {"target": "spotify"}}, "layer": "rules", "note": "rewording: apps"}
+{"said": "start up vs code", "expect": {"action": "apps.open"}, "layer": "rules", "note": "rewording: apps"}
+{"said": "run the terminal", "expect": {"action": "apps.open"}, "layer": "rules", "note": "rewording: apps"}
+{"said": "minimise chrome", "expect": {"action": "apps.minimise", "slots": {"app": "chrome"}}, "layer": "rules", "note": "rewording: apps"}
+{"said": "minimize spotify", "expect": {"action": "apps.minimise"}, "layer": "rules", "note": "rewording: apps"}
+{"said": "hide firefox", "expect": {"action": "apps.minimise"}, "layer": "rules", "note": "rewording: apps"}
+{"said": "bring up the task panel", "expect": {"action": "nova.show_window", "slots": {"which": "task panel"}}, "layer": "rules", "note": "rewording: apps"}
+{"said": "put away the orb", "expect": {"action": "nova.hide_window", "slots": {"which": "orb"}}, "layer": "rules", "note": "rewording: apps"}
+{"said": "go to github.com", "expect": {"action": "web.open", "slots": {"site": "github.com"}}, "layer": "rules", "note": "rewording: web"}
+{"said": "open the news", "expect": {"action": "web.open", "slots": {"site": "news"}}, "layer": "rules", "note": "rewording: web"}
+{"said": "pull up finance", "expect": {"action": "web.open", "slots": {"site": "finance"}}, "layer": "rules", "note": "rewording: web"}
+{"said": "visit the bbc website", "expect": {"action": "web.open", "slots": {"site": "bbc"}}, "layer": "rules", "note": "rewording: web"}
+{"said": "take me to wikipedia.org", "expect": {"action": "web.open"}, "layer": "rules", "note": "rewording: web"}
+{"said": "google best biryani in delhi", "expect": {"action": "web.search", "slots": {"engine": "web"}}, "layer": "rules", "note": "rewording: web"}
+{"said": "search wikipedia for black holes", "expect": {"action": "web.search", "slots": {"engine": "wikipedia"}}, "layer": "rules", "note": "rewording: web"}
+{"said": "look up rust lifetimes on youtube", "expect": {"action": "web.search", "slots": {"engine": "youtube"}}, "layer": "rules", "note": "rewording: web"}
+{"said": "wikipedia alan turing", "expect": {"action": "web.search", "slots": {"engine": "wikipedia"}}, "layer": "rules", "note": "rewording: web"}
+{"said": "summarise this page", "expect": {"action": "web.read_page"}, "layer": "rules", "note": "rewording: web"}
+{"said": "locate my resume", "expect": {"action": "files.find"}, "layer": "rules", "note": "rewording: files"}
+{"said": "look for the invoice pdf", "expect": {"action": "files.find"}, "layer": "rules", "note": "rewording: files"}
+{"said": "resume kahan hai", "expect": {"action": "files.find", "slots": {"target": "resume"}}, "layer": "rules", "note": "rewording: files"}
+{"said": "where's the tax folder", "expect": {"action": "files.find"}, "layer": "rules", "note": "rewording: files"}
+{"said": "find the lease agreement", "expect": {"action": "files.find"}, "layer": "rules", "note": "rewording: files"}
+{"said": "check downloads for duplicates", "expect": {"action": "files.duplicates", "slots": {"where": "downloads"}}, "layer": "rules", "note": "rewording: files"}
+{"said": "find duplicate files in documents", "expect": {"action": "files.duplicates"}, "layer": "rules", "note": "rewording: files"}
+{"said": "find duplicates", "expect": {"action": "files.duplicates"}, "layer": "rules", "note": "rewording: files"}
+{"said": "show it in files", "expect": {"action": "files.reveal"}, "layer": "rules", "note": "rewording: files"}
+{"said": "open its folder", "expect": {"action": "files.reveal"}, "layer": "rules", "note": "rewording: files"}
+{"said": "check my laptop", "expect": {"action": "system.health"}, "layer": "rules", "note": "rewording: system"}
+{"said": "battery level", "expect": {"action": "system.health"}, "layer": "rules", "note": "rewording: system"}
+{"said": "why is everything slow", "expect": {"action": "system.health"}, "layer": "rules", "note": "rewording: system"}
+{"said": "is my laptop overheating", "expect": {"action": "system.health"}, "layer": "rules", "note": "rewording: system"}
+{"said": "any notifications", "expect": {"action": "system.notifications"}, "layer": "rules", "note": "rewording: system"}
+{"said": "anything new", "expect": {"action": "system.notifications"}, "layer": "rules", "note": "rewording: system"}
+{"said": "open bluetooth settings", "expect": {"action": "system.settings", "slots": {"page": "bluetooth"}}, "layer": "rules", "note": "rewording: system"}
+{"said": "wifi settings", "expect": {"action": "system.settings", "slots": {"page": "wifi"}}, "layer": "rules", "note": "rewording: system"}
+{"said": "go to display settings", "expect": {"action": "system.settings", "slots": {"page": "display"}}, "layer": "rules", "note": "rewording: system"}
+{"said": "open the wallpaper settings", "expect": {"action": "system.settings", "slots": {"page": "background"}}, "layer": "rules", "note": "rewording: system"}
+{"said": "torch on", "expect": {"action": "phone.torch", "slots": {"state": "on"}}, "layer": "rules", "note": "rewording: phone"}
+{"said": "switch off the torch", "expect": {"action": "phone.torch", "slots": {"state": "off"}}, "layer": "rules", "note": "rewording: phone"}
+{"said": "i can't find my phone", "expect": {"action": "phone.find"}, "layer": "rules", "note": "rewording: phone"}
+{"said": "mera phone kahan hai", "expect": {"action": "phone.find"}, "layer": "rules", "note": "rewording: phone"}
+{"said": "is my phone charged", "expect": {"action": "phone.battery"}, "layer": "rules", "note": "rewording: phone"}
+{"said": "give a call to mom", "expect": {"action": "phone.call", "slots": {"name": "mom"}}, "layer": "rules", "note": "rewording: phone"}
+{"said": "rahul ko call karo", "expect": {"action": "phone.call", "slots": {"name": "rahul"}}, "layer": "rules", "note": "rewording: phone"}
+{"said": "send a text to mom saying running late", "expect": {"action": "phone.text", "slots": {"name": "mom", "body": "running late"}}, "layer": "rules", "note": "rewording: phone"}
+{"said": "tell rahul that i'm on my way", "expect": {"action": "phone.text", "slots": {"name": "rahul"}}, "layer": "rules", "note": "rewording: phone"}
+{"said": "push buy milk to my phone", "expect": {"action": "phone.notify", "slots": {"body": "buy milk"}}, "layer": "rules", "note": "rewording: phone"}
+{"said": "kitne baje hai", "expect": {"action": "time.now"}, "layer": "rules", "note": "rewording: time"}
+{"said": "tell me the time", "expect": {"action": "time.now"}, "layer": "rules", "note": "rewording: time"}
+{"said": "aaj kya date hai", "expect": {"action": "time.date"}, "layer": "rules", "note": "rewording: time"}
+{"said": "what day is it", "expect": {"action": "time.date"}, "layer": "rules", "note": "rewording: time"}
+{"said": "am i free tomorrow", "expect": {"action": "time.schedule", "slots": {"day": "tomorrow"}}, "layer": "rules", "note": "rewording: time"}
+{"said": "kal ka schedule", "expect": {"action": "time.schedule", "slots": {"day": "tomorrow"}}, "layer": "rules", "note": "rewording: time"}
+{"said": "any meetings today", "expect": {"action": "time.schedule", "slots": {"day": "today"}}, "layer": "rules", "note": "rewording: time"}
+{"said": "what's my day like", "expect": {"action": "time.schedule", "slots": {"day": "today"}}, "layer": "rules", "note": "rewording: time"}
+{"said": "remind me to call the bank at 5", "expect": {"action": "time.remind"}, "layer": "rules", "note": "rewording: time"}
+{"said": "set a reminder for the standup tomorrow at 10", "expect": {"action": "time.remind"}, "layer": "rules", "note": "rewording: time"}
+{"said": "keep this in mind", "expect": {"action": "memory.remember"}, "layer": "rules", "note": "rewording: memory"}
+{"said": "note this down", "expect": {"action": "memory.remember"}, "layer": "rules", "note": "rewording: memory"}
+{"said": "yaad rakhna", "expect": {"action": "memory.remember"}, "layer": "rules", "note": "rewording: memory"}
+{"said": "remember this as the venue shortlist", "expect": {"action": "memory.remember"}, "layer": "rules", "note": "rewording: memory"}
+{"said": "do you remember the venue", "expect": {"action": "memory.recall", "slots": {"query": "the venue"}}, "layer": "rules", "note": "rewording: memory"}
+{"said": "what did we decide about the logo", "expect": {"action": "memory.recall"}, "layer": "rules", "note": "rewording: memory"}
+{"said": "recall the wifi password hint", "expect": {"action": "memory.recall"}, "layer": "rules", "note": "rewording: memory"}
+{"said": "stop suggesting things", "expect": {"action": "memory.pause"}, "layer": "rules", "note": "rewording: memory"}
+{"said": "no more suggestions", "expect": {"action": "memory.pause"}, "layer": "rules", "note": "rewording: memory"}
+{"said": "mute suggestions", "expect": {"action": "memory.pause"}, "layer": "rules", "note": "rewording: memory"}
+{"said": "any important emails", "expect": {"action": "mail.check"}, "layer": "rules", "note": "rewording: mail"}
+{"said": "scan my inbox", "expect": {"action": "mail.check"}, "layer": "rules", "note": "rewording: mail"}
+{"said": "sort my mail", "expect": {"action": "mail.check"}, "layer": "rules", "note": "rewording: mail"}
+{"said": "check gmail", "expect": {"action": "mail.check"}, "layer": "rules", "note": "rewording: mail"}
+{"said": "do i have new emails", "expect": {"action": "mail.check"}, "layer": "rules", "note": "rewording: mail"}
+{"said": "mail check karo", "expect": {"action": "mail.check"}, "layer": "rules", "note": "rewording: mail"}
+{"said": "triage my inbox", "expect": {"action": "mail.check"}, "layer": "rules", "note": "rewording: mail"}
+{"said": "any mail from rahul", "expect": {"action": "mail.read_from", "slots": {"person": "rahul"}}, "layer": "rules", "note": "rewording: mail"}
+{"said": "did priya reply", "expect": {"action": "mail.read_from", "slots": {"person": "priya"}}, "layer": "rules", "note": "rewording: mail"}
+{"said": "read the latest mail from hdfc", "expect": {"action": "mail.read_from", "slots": {"person": "hdfc"}}, "layer": "rules", "note": "rewording: mail"}
+{"said": "will it rain tomorrow", "expect": {"action": "info.weather", "slots": {"when": "tomorrow"}}, "layer": "rules", "note": "rewording: info"}
+{"said": "mausam kaisa hai", "expect": {"action": "info.weather"}, "layer": "rules", "note": "rewording: info"}
+{"said": "weather in pune", "expect": {"action": "info.weather", "slots": {"place": "pune"}}, "layer": "rules", "note": "rewording: info"}
+{"said": "what's in the news", "expect": {"action": "info.news"}, "layer": "rules", "note": "rewording: info"}
+{"said": "aaj ki news", "expect": {"action": "info.news"}, "layer": "rules", "note": "rewording: info"}
+{"said": "finance news", "expect": {"action": "info.news", "slots": {"topic": "finance"}}, "layer": "rules", "note": "rewording: info"}
+{"said": "any news on the election", "expect": {"action": "info.news", "slots": {"topic": "election"}}, "layer": "rules", "note": "rewording: info"}
+{"said": "khabar sunao", "expect": {"action": "info.news"}, "layer": "rules", "note": "rewording: info"}
+{"said": "how's the sensex", "expect": {"action": "info.markets"}, "layer": "rules", "note": "rewording: info"}
+{"said": "market update", "expect": {"action": "info.markets"}, "layer": "rules", "note": "rewording: info"}
+{"said": "be quiet", "expect": {"action": "nova.stop"}, "layer": "rules", "note": "rewording: nova"}
+{"said": "bas", "expect": {"action": "nova.stop"}, "layer": "rules", "note": "rewording: nova"}
+{"said": "stop working on it", "expect": {"action": "nova.cancel"}, "layer": "rules", "note": "rewording: nova"}
+{"said": "drop the task", "expect": {"action": "nova.cancel"}, "layer": "rules", "note": "rewording: nova"}
+{"said": "kitna hua", "expect": {"action": "nova.status"}, "layer": "rules", "note": "rewording: nova"}
+{"said": "is it done", "expect": {"action": "nova.status"}, "layer": "rules", "note": "rewording: nova"}
+{"said": "switch to groq", "expect": {"action": "nova.switch_brain", "slots": {"backend": "groq"}}, "layer": "rules", "note": "rewording: nova"}
+{"said": "use claude code", "expect": {"action": "nova.switch_brain", "slots": {"backend": "claude"}}, "layer": "rules", "note": "rewording: nova"}
+{"said": "start over", "expect": {"action": "nova.new_session"}, "layer": "rules", "note": "rewording: nova"}
+{"said": "goodbye", "expect": {"action": "nova.quit"}, "layer": "rules", "note": "rewording: nova"}
+{"said": "research the best budget laptops", "expect": {"action": "work.research"}, "layer": "rules", "note": "rewording: work"}
+{"said": "dig into vector databases", "expect": {"action": "work.research"}, "layer": "rules", "note": "rewording: work"}
+{"said": "write a report on solar panels", "expect": {"action": "work.research"}, "layer": "rules", "note": "rewording: work"}
+{"said": "draft a cover letter for the internship", "expect": {"action": "work.write"}, "layer": "rules", "note": "rewording: work"}
+{"said": "write me a poem about rain", "expect": {"action": "work.write"}, "layer": "rules", "note": "rewording: work"}
+{"said": "debug the login page", "expect": {"action": "work.code"}, "layer": "rules", "note": "rewording: work"}
+{"said": "refactor the mail module", "expect": {"action": "work.code"}, "layer": "rules", "note": "rewording: work"}
+{"said": "plan my trip to goa", "expect": {"action": "work.plan"}, "layer": "rules", "note": "rewording: work"}
+{"said": "share nova on linkedin", "expect": {"action": "work.post", "slots": {"project": "nova"}}, "layer": "rules", "note": "rewording: work"}
+{"said": "write a linkedin post about drishtikon", "expect": {"action": "work.post", "slots": {"project": "drishtikon"}}, "layer": "rules", "note": "rewording: work"}
+{"said": "could you get some coldplay going", "expect": {"action": "media.play", "slots": {"query": "coldplay"}}, "layer": "model", "note": "for the live model"}
+{"said": "i'm in the mood for some old bollywood songs", "expect": {"action": "media.play", "slots": {"query": "old bollywood"}}, "layer": "model", "note": "for the live model"}
+{"said": "that's way too loud", "expect": {"action": "media.volume", "slots": {"direction": "down"}}, "layer": "model", "note": "for the live model"}
+{"said": "i can barely hear it", "expect": {"action": "media.volume", "slots": {"direction": "up"}}, "layer": "model", "note": "for the live model"}
+{"said": "enough of this song", "expect": {"action": "media.next"}, "layer": "model", "note": "for the live model"}
+{"said": "is it going to be hot this weekend", "expect": {"action": "info.weather"}, "layer": "model", "note": "for the live model"}
+{"said": "anything from rahul in my inbox", "expect": {"action": "mail.read_from", "slots": {"person": "rahul"}}, "layer": "model", "note": "for the live model"}
+{"said": "get me the wikipedia page on alan turing", "expect": {"action": "web.search", "slots": {"query": "alan turing", "engine": "wikipedia"}}, "layer": "model", "note": "for the live model"}
+{"said": "jot down that the meeting moved to friday", "expect": {"action": "memory.remember"}, "layer": "model", "note": "for the live model"}
+{"said": "i'm free tomorrow right", "expect": {"action": "time.schedule", "slots": {"day": "tomorrow"}}, "layer": "model", "note": "for the live model"}
+{"said": "what were we saying about the logo", "expect": {"action": "memory.recall", "slots": {"query": "logo"}}, "layer": "model", "note": "for the live model"}
+{"said": "shut the spotify window", "expect": {"action": "apps.close", "slots": {"app": "spotify"}}, "layer": "model", "note": "for the live model"}
+{"said": "bring the browser to the front", "expect": {"action": "apps.switch"}, "layer": "model", "note": "for the live model"}
+{"said": "my phone's lost somewhere in the room", "expect": {"action": "phone.find"}, "layer": "model", "note": "for the live model"}
+{"said": "is the battery on my phone ok", "expect": {"action": "phone.battery"}, "layer": "model", "note": "for the live model"}
+{"said": "i love this song", "expect": "talk", "layer": "model", "note": "for the live model"}
+{"said": "that was a long day", "expect": "talk", "layer": "model", "note": "for the live model"}
+{"said": "what do you think about remote work", "expect": "talk", "layer": "model", "note": "for the live model"}
+{"said": "gulzar ali", "expect": "talk", "layer": "model", "note": "for the live model"}
+{"said": "why is the sky blue", "expect": "agent", "layer": "model", "note": "for the live model"}
+{"said": "write a haiku about chai", "expect": {"action": "work.write"}, "layer": "model", "note": "for the live model"}
+{"said": "yeah i'll be there by six", "expect": "not_for_me", "layer": "agent", "note": "side conversation"}
+{"said": "she said maybe on sunday", "expect": "not_for_me", "layer": "agent", "note": "side conversation"}
+{"said": "no the meeting is at four", "expect": "not_for_me", "layer": "agent", "note": "side conversation"}
+{"said": "tell your mom i said hi", "expect": "not_for_me", "layer": "agent", "note": "side conversation"}
+{"said": "okay i'll call you back after dinner", "expect": "not_for_me", "layer": "agent", "note": "side conversation"}

@@ -192,7 +192,7 @@ Table 1 is the whole plan. Do them in this order unless a dependency says otherw
 | A3 | Command frames: actions and slots, not phrases | A2 | L | **done** 2026-11-14; week of routes open |
 | A4 | Slot resolvers and defaults instead of open questions | A3 | M | **done** 2026-11-14 |
 | A5 | Follow-ups, corrections and compound commands | A3 | M | **done** 2026-11-14 |
-| A6 | The golden utterance set | A2 | M | todo |
+| A6 | The golden utterance set | A2 | M | **done** 2026-11-14 offline (261/261); live eval waits on Groq's daily cap |
 | A7 | Small interpretation fixes | — | S | todo |
 | B1 | Every automation proves it finished | — | M | todo |
 | B2 | Linux audit of all 20 automations, `nova macro doctor` | B1 | M | todo |

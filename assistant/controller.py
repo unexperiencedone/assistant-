@@ -451,7 +451,9 @@ class Controller(CaptureCommands, PointingCommands):
             # "Open the news", "open github.com": a site, not a file called "the news". The
             # file search used to miss and an agent asked "which news site?" (A4).
             frame = self._frame_by_rules(said)
-            if frame is not None and frame.action == "web.open" and self.frames.run(frame, text):
+            # Also "open bluetooth settings", "open its folder", "open the orb": anything the
+            # catalogue reads more precisely than "a file or app called X".
+            if frame is not None and frame.action != "apps.open" and self.frames.run(frame, text):
                 return
         if intent and intent.name in LOCAL_INTENTS:
             self.bus.publish("route", utterance=text, route="local", name=intent.name)
@@ -539,7 +541,7 @@ class Controller(CaptureCommands, PointingCommands):
             return
         from .commands.parse import Frame
 
-        slots = {k: v for k, v in (args or {}).items() if k in action.slots and v}
+        slots = {**catalogue.implied(executor), **{k: v for k, v in (args or {}).items() if k in action.slots and v}}
         self.frames.recent.ran(Frame(action.name, slots, 1.0, "phrase"), action.entity_kinds())
 
     def _frames_by_model(self) -> bool:
@@ -1442,6 +1444,11 @@ class Controller(CaptureCommands, PointingCommands):
 
     def _intent_open_dashboard(self, _text: str) -> None:
         self.say("Opening the canvas." if self.show_canvas() else "The canvas is turned off in the config.")
+
+    def _intent_hide_self(self, _text: str) -> None:
+        hide = getattr(self, "hide_canvas", None)
+        if hide is None or not hide():
+            self.say("My window isn't open.")
 
     def _intent_new_session(self, _text: str) -> None:
         if self.runner.running:

@@ -31,6 +31,7 @@ model = true        # ask the free model for a frame when the rules can't tell
 [commands.sites]
 news = "https://www.bbc.com/news"
 finance = "https://www.google.com/finance"
+"google finance" = "https://www.google.com/finance"
 gmail = "https://mail.google.com"
 github = "https://github.com"
 youtube = "https://www.youtube.com"

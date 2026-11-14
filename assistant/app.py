@@ -445,6 +445,7 @@ class VoiceAssistant:
             capture_settings=settings.capture,
         )
         self.controller.creator_voice = self.creator_voice   # "I created you" is checked by voice
+        self.controller.hide_canvas = self.hide_canvas
         self.controller.notifications = self.notifications   # "what did I miss", answered locally
         # The owner's standing rule: a project posted on LinkedIn also gets its portfolio
         # articles. The showcase calls this right after it stages a project post.
@@ -655,6 +656,16 @@ class VoiceAssistant:
                 self.bus.status("idle")
 
     # -- actions used by the UI shell and voice commands ---------------------------
+    def hide_canvas(self) -> bool:
+        """ "Hide yourself": the main window goes, Nova keeps listening."""
+        if self.shell and not getattr(self.shell, "mini", None):
+            self.shell.hide()
+            return True
+        if self.shell:
+            self.shell.window_action("panel", "hide")
+            return True
+        return False
+
     def show_canvas(self) -> bool:
         """A second launch (the app grid, the dock) asking the running Nova to show itself.
         In widgets mode that opens the floating button's task panel, not the full window."""

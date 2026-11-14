@@ -104,7 +104,7 @@ class Macro:
             m = pattern.match(text)
             if m:
                 values = {k: self._clean(v) for k, v in m.groupdict().items()}
-                if all(values.values()):
+                if all(values.values()) and not any(_only_filler(v) for v in values.values()):
                     return values
         return None
 
@@ -121,6 +121,17 @@ class Macro:
         label = " ".join(template.format_map(fields).replace("''", "").split())
         # Values saved by earlier steps don't exist yet when the plan is drawn.
         return re.sub(r"\{(\w+)\}", lambda m: m.group(1).replace("_", " "), label)
+
+
+# Words that fill a slot without naming anything. "pull up some news" matched "pull up
+# {topic} news" with the topic "some"; "hide yourself" matched "hide {app}" with the app
+# "yourself" (golden set, 2026-11-14). A value made only of these is no value.
+_FILLER_VALUES = {"some", "any", "the", "a", "an", "me", "it", "this", "that", "them", "yourself", "itself",
+                  "something", "anything", "one"}
+
+
+def _only_filler(value: str) -> bool:
+    return bool(value) and all(word.lower() in _FILLER_VALUES for word in value.split())
 
 
 def _normalize(text: str) -> str:

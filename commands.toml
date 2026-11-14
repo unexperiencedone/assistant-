@@ -45,8 +45,9 @@ aliases = ["play_song", "play_music", "play_random_youtube", "play_mood_music", 
 
 [media.resume]
 say = "Resume the music"
-verbs = ["resume", "unpause", "continue", "carry on with", "play"]
-objects = ["music", "the music", "song", "the song", "spotify", "playback", "the track", "playing"]
+verbs = ["resume", "unpause", "continue", "carry on with", "play", "start"]
+objects = ["music", "the music", "song", "the song", "spotify", "playback", "the track", "playing",
+           "the song on spotify", "the music on spotify", "music on spotify", "it on spotify", "it"]
 forms = ["gaana wapas chalao", "music wapas chalao", "continue playing", "keep playing"]
 run = "local:media_play"
 examples = ["resume", "continue the music", "unpause spotify"]
@@ -168,6 +169,21 @@ slots.which = { type = "choice", required = true, values = ["mini monitor", "tas
 run = "intent:window_show"
 examples = ["bring up the task panel", "show the orb"]
 aliases = ["show_nova_window"]
+
+[nova.show_self]
+say = "Show my window"
+forms = ["show yourself", "display yourself", "come on the screen", "come on screen", "come up on the screen",
+         "come on the screen first", "come on screen first",
+         "show your window", "open your window", "where are you", "appear", "show up"]
+run = "intent:open_dashboard"
+examples = ["show yourself", "display yourself", "come on the screen"]
+
+[nova.hide_self]
+say = "Hide my window"
+forms = ["hide yourself", "hide your window", "go away", "get off the screen", "minimise yourself", "minimize yourself",
+         "disappear", "go to the background"]
+run = "intent:hide_self"
+examples = ["hide yourself", "get off the screen"]
 
 [nova.hide_window]
 say = "Hide the {which}"
@@ -442,7 +458,7 @@ aliases = ["cancel_running_task"]
 
 [nova.status]
 say = "Say what is running"
-forms = ["status", "what are you doing", "what's running", "how far along are you", "are you done", "is it done",
+forms = ["status", "what's the status", "what is the status", "what are you doing", "what's running", "how far along are you", "are you done", "is it done",
          "how's it going", "kya chal raha hai", "kitna hua", "any progress"]
 run = "intent:status"
 examples = ["kitna hua", "is it done"]

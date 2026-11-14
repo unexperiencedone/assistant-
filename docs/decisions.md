@@ -21,6 +21,61 @@ Entry format:
 
 ---
 
+## 2026-11-14 — A6: the golden utterance set, and the bugs it found on day one
+
+**Status:** shipped. Roadmap package A6. Offline target met; the live model check is
+blocked for now (see Open).
+
+**Was it broken?** "Each and every kind of command" had no number. Building the set
+showed eight real misreadings in the strict layer, all of them in the owner's own
+history or one word away from it:
+
+| Said | What happened | Cause |
+|---|---|---|
+| "pull up some news" | the news automation, topic "some" | `pull up {topic} news` took a filler word as the topic |
+| "hide yourself" (said 4 times) | tried to minimise an app called "yourself" | `hide {app}` in `minimize_window` |
+| "play in order" | searched Spotify for "in order" | `play_song`'s `play {query}` sorts before `spotify_shuffle_off` |
+| "open the documents" | opened the reader window | `show_reader` matched "the document" as a prefix |
+| "put this song on repeat", "show it in files", "open its folder" | the reader window | the same rule, unanchored |
+| "What's the status?" | an agent turn | no status rule for that wording |
+| "Display yourself, Nova," | nothing | a comma after the name stopped the wake word being stripped |
+| "open bluetooth settings" | a file search | "open X" only deferred to sites, not to other frames |
+
+**Decision.**
+
+- `tests/data/utterances.jsonl`, 327 lines: 147 of the owner's wordings from
+  `data/history.db` (phone numbers replaced with 555 numbers, other people's names
+  left out), every automation's phrases, 26 Hinglish lines, the 120 per-family
+  rewordings, 34 lines for the live model, 5 side-conversation lines.
+- `assistant/commands/evaluate.py` reads a sentence offline in the controller's order;
+  `tests/test_golden_utterances.py` holds strict and rules lines to 95%, allows at most
+  one agent or conversation line to be taken as a command, and runs the
+  side-conversation lines through addressing. `nova commands eval` runs the model lines
+  live and prints accuracy per family.
+- Fixes: a captured value made only of filler ("some", "it", "yourself") is no value
+  (`macros._only_filler`); the automation whose phrase says most of the sentence in its
+  own words wins (`service.best_match`), the earlier file only on a tie; `show_reader`
+  anchored at the end; "what's the status"; edge punctuation stripped before the wake
+  word; "actually" and "I said" are filler for matching (corrections still read them
+  from the words as said); "open X" defers to any frame more precise than a file
+  search; "open X and open Y in it" is left for an agent; an app slot is never a browser
+  tab; "show yourself" / "hide yourself" (`nova.show_self`, new `nova.hide_self`
+  through `App.hide_canvas`); `google finance` in the sites table.
+- `.gitignore`: `!tests/data/`, because `data/` also matched the test data folder.
+
+**Evidence.** Offline: 261 of 261 strict and rules lines, 0 of 37 agent or conversation
+lines taken as commands. Replaying history through the filler rule changed five
+requests, all five fixes above; the specificity rule changed none of the past requests.
+Suite at 1135.
+
+**Undo.** Revert the commit.
+
+**Open.** The live model eval could not run: Groq's daily token cap for
+`openai/gpt-oss-120b` was reached (199,003 of 200,000 tokens on the shared key), so
+every call returned 429. Each frame call asks for about 1,060 tokens against that cap;
+the old act-or-talk call asked for about 600. Run `nova commands eval` when the window
+rolls over; the done check is 90% on the model lines.
+
 ## 2026-11-14 — A5: follow-ups, corrections and compound commands
 
 **Status:** shipped. Roadmap package A5.

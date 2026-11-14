@@ -153,6 +153,7 @@ _RULES: list[tuple[str, re.Pattern[str]]] = [
         ("now_playing", r"^(?:what'?s|what\s+is)\s+(?:playing|this\s+song|the\s+song|on\s+spotify)\b"
                         r"|^(?:what|which)\s+song\s+(?:is\s+)?(?:this|playing|on)\b"),
         ("status", r"^(?:status|progress)\b"
+                   r"|^what'?s\s+(?:the\s+)?(?:status|progress)\b"
                    r"|^what(?:'?s|s| is)? (?:it|the agent|claude|antigravity|groq|nova) doing\b"
                    r"|^how'?s it going\b"
                    r"|^are you (?:done|finished|still (?:working|on it|going))\b"
@@ -194,8 +195,10 @@ _RULES: list[tuple[str, re.Pattern[str]]] = [
         ("recap", r"^(?:what did (?:we|i|you) (?:do|work on|get done)|(?:give me a |quick )?recap|summari[sz]e (?:the |this |my |our )?(?:session|work|day))(?:\s+(?:in |for |from |of )?(?P<when>today|yesterday|this session|(?:the )?(?:last|previous) session))?\b"),
         # -- the reader window (assistant/reader.py) ---------------------------------
         ("hide_reader", r"^(?:close|hide|dismiss|get rid of)\s+(?:the\s+)?(?:reader|document|report|that window|the window)"),
+        # Anchored at the end: "open the documents", "put this song on repeat", "show it in
+        # files" and "open its folder" all opened the reader before (golden set, 2026-11-14).
         ("show_reader", r"^(?:show|open|bring up|put)\s+(?:me\s+)?(?:that|this|it|the\s+(?:reader|document|report|last answer))"
-                        r"(?:\s+(?:on|up|on\s+screen|back))?"
+                        r"(?:\s+(?:on|up|on\s+screen|back|again))?[.!?]*$"
                         r"|^(?:let me )?read\s+(?:that|it|the\s+(?:document|report))"
                         r"|^on\s+screen"),
         # -- AfterThought, the proactive memory (assistant/afterthought) -------------------
@@ -321,7 +324,9 @@ _RULES: list[tuple[str, re.Pattern[str]]] = [
         ("find_item", r"^(?:find|search for|locate|where(?:'s| is| are))\s+(?:my\s+|the\s+|a\s+|an\s+)?(?:(?P<kind>file|folder|directory|app|application|program)\s+(?:called\s+|named\s+)?)?(?P<target>.+?)(?:\s+(?P<kind2>file|folder|directory|app))?$"),
         # Not "open X and prompt it to ..." or "open X in antigravity": opening is only the
         # first half of those, and the target came out as "claude and prompt it to write a poem".
+        # Nor "open X and open Y in it": a second command after "and" needs more than a file search.
         ("open_item", r"^(?!.*\band\s+(?:prompt|ask|tell|get|have|make)\s+(?:it|him|her|them)\b)"
+                      r"(?!.*\band\s+(?:then\s+)?(?:open|play|close|search|find|go|create|make|write|run|start|fill|book)\b)"
                       r"(?!.*\bin\s+anti[- ]?gravity\b)(?:open|launch)\s+(?:up\s+)?(?:my\s+|the\s+|a\s+)?(?:(?P<kind>file|folder|directory|app|application|program)\s+(?:called\s+|named\s+)?)?(?P<target>.+?)(?:\s+(?P<kind2>file|folder|directory|app))?$"),
     ]
 ]

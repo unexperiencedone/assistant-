@@ -75,7 +75,9 @@ def reference(said: str, catalogue: Catalogue, recent: RecentValues, sites: dict
 
 
 def correction(said: str, catalogue: Catalogue, recent: RecentValues, sites: dict[str, str]) -> FollowUp | None:
-    m = _CORRECTION.match(normalise(said).text)
+    # The words as said: the shared clean-up drops "actually" and "I said" as filler, and
+    # here they are the whole point.
+    m = _CORRECTION.match(normalise(said, politeness=False).text)
     if not m:
         return None
     last = recent.last_any(within=CORRECTION_SECONDS)
@@ -138,6 +140,10 @@ def compound(said: str, catalogue: Catalogue, sites: dict[str, str], depth: int 
             first = parse(left, catalogue, sites)
             if first is None or not _no_agent(first, catalogue):
                 continue
+            if _POINTING.search(right):
+                # "open antigravity and open a folder in it": the second part points at the
+                # first, which only an agent can follow.
+                return None
             rest = parse(right, catalogue, sites)
             rest_frames = [rest] if rest is not None and _no_agent(rest, catalogue) else \
                 compound(right, catalogue, sites, depth + 1)

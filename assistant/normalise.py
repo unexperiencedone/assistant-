@@ -11,7 +11,8 @@ next.
 
 1. strips the wake word at either end ("Nova, ...", "..., Nova") when one is given;
 2. removes leading politeness and filler ("please", "can you", "i want you to", "go
-   ahead and", "just", "ok", "so", "let's");
+   ahead and", "just", "ok", "so", "let's", "actually", "I said": the owner repeating
+   himself is still the same request);
 3. removes trailing politeness ("please", "for me", "right now", "now", "thanks", "na",
    "yaar", "bhai");
 4. strips the punctuation speech recognition adds and collapses whitespace.
@@ -31,7 +32,7 @@ import re
 from dataclasses import dataclass
 
 _LEADING = re.compile(
-    r"^(?:ok(?:ay)?|hey|so|um+|uh+|alright|now|please|just|kindly"
+    r"^(?:ok(?:ay)?|hey|so|um+|uh+|alright|now|please|just|kindly|actually|i\s+said"
     r"|(?:can|could|would|will)\s+you(?:\s+please)?"
     r"|i\s+(?:want|need)\s+you\s+to|i'?d\s+like\s+you\s+to"
     r"|go\s+ahead\s+and|do\s+one\s+thing|let'?s)(?=[\s,]+\S)[\s,]+", re.I)
@@ -83,6 +84,7 @@ def normalise(text: str, wake_word: str = "", aliases=(), politeness: bool = Tru
     raw = text or ""
     said = " ".join(raw.split())
     removed: list[str] = []
+    said = _EDGE_PUNCT.sub("", said)      # "Display yourself, Nova," ends in a comma after the name
     if wake_word:
         said, gone = _wake(said, wake_word, tuple(aliases))
         removed += gone
@@ -105,6 +107,9 @@ def normalise(text: str, wake_word: str = "", aliases=(), politeness: bool = Tru
         said = _EDGE_PUNCT.sub("", " ".join(raw.split())) or raw.strip()
         removed = []
     said = _said_twice(said, wake_word)
+    # "Play me a song" is "play a song": the strict "play {query}" phrase searched Spotify
+    # for a song called "me" (history, 2026-11).
+    said = re.sub(r"^(play|put\s+on)\s+me\s+(?=\S)", r"\1 ", said, flags=re.I)
     cased = " ".join(said.split())
     text_form = " ".join(_INNER_PUNCT.sub(" ", cased.lower()).split())
     return Normalised(text_form, cased, tuple(w for w in removed if w), raw)

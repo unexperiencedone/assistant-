@@ -53,7 +53,7 @@ class Slot:
 
     def canonical(self, said: str) -> str | None:
         """The value a choice was said as, or None when it is not one of them."""
-        return self.spellings().get(" ".join(said.lower().split()))
+        return self.spellings().get(" ".join(said.lower().replace("-", " ").split()))
 
     def clean(self, value: str) -> str:
         """Drop the words that carry no value ("play some music" -> "")."""
@@ -153,6 +153,14 @@ class Catalogue:
             if action.run == target or target in (t for table in action.run_by.values() for t in table.values()):
                 return action
         return None
+
+    def implied(self, target: str) -> dict[str, str]:
+        """The values a choice-specific executor stands for: play_on_youtube means
+        service = youtube, spotify_repeat_one means mode = one."""
+        action = self.by_executor(target)
+        if action is None:
+            return {}
+        return {slot: value for slot, table in action.run_by.items() for value, t in table.items() if t == target}
 
     def families(self) -> dict[str, list[Action]]:
         out: dict[str, list[Action]] = {}

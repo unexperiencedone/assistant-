@@ -199,6 +199,8 @@ def _fill(pattern: _Pattern, m: re.Match[str], sites: dict[str, str]) -> tuple[d
         elif slot.type == "person":
             if _person(value) is None:
                 return None
+        elif slot.type == "app" and (re.search(r"\btabs?\b", value) or value.split()[0] in ("this", "that", "these", "those")):
+            return None         # "close this tab of weather": a tab is not an app, and needs an agent
         elif set(value.split()) <= _ONLY_POINTING:
             # "can you listen to me" is not a request to play "me".
             return None
