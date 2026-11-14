@@ -440,6 +440,12 @@ class Controller(CaptureCommands, PointingCommands):
             # would only spend another call to hear the same "none".
             if self._try_loosely(text, ask_model=judgement.source != "model" or not self._frames_by_model()):
                 return
+        if intent is not None and intent.name == "open_item":
+            # "Open the news", "open github.com": a site, not a file called "the news". The
+            # file search used to miss and an agent asked "which news site?" (A4).
+            frame = self._frame_by_rules(said)
+            if frame is not None and frame.action == "web.open" and self.frames.run(frame, text):
+                return
         if intent and intent.name in LOCAL_INTENTS:
             self.bus.publish("route", utterance=text, route="local", name=intent.name)
             if self.local and self.local.handle(intent.name, intent.args):
@@ -484,7 +490,9 @@ class Controller(CaptureCommands, PointingCommands):
         if self._frame_runner is None or self._frame_runner.catalogue is not catalogue:
             from .commands.run import FrameRunner
 
-            self._frame_runner = FrameRunner(self, catalogue)
+            # A reloaded catalogue keeps what was used lately (resolve.RecentValues).
+            self._frame_runner = FrameRunner(self, catalogue,
+                                             self._frame_runner.recent if self._frame_runner else None)
         return catalogue
 
     @property

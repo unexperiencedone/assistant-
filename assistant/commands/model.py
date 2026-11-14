@@ -125,7 +125,8 @@ def validate(answer: dict, text: str, catalogue: Catalogue) -> ModelReading:
     needs_verb = action.risky or any(s.type == "person" for s in action.slots.values())
     if needs_verb and not _verbs_said(action, said):
         return ModelReading("act", None, confidence)
-    finished = finish(action, slots, catalogue)
+    # A required value the model could not find is asked about (resolve.py), not guessed.
+    finished = finish(action, slots, catalogue, allow_missing=True)
     if finished is None:
         return ModelReading("act", None, confidence)
     action, slots = finished

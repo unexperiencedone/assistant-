@@ -32,8 +32,6 @@ model = true        # ask the free model for a frame when the rules can't tell
 news = "https://www.bbc.com/news"
 finance = "https://www.google.com/finance"
 gmail = "https://mail.google.com"
-mail = "https://mail.google.com"
-calendar = "https://calendar.google.com"
 github = "https://github.com"
 youtube = "https://www.youtube.com"
 

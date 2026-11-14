@@ -21,6 +21,48 @@ Entry format:
 
 ---
 
+## 2026-11-14 — A4: values filled the way a person would, one question with options at most
+
+**Status:** shipped. Roadmap package A4.
+
+**Was it broken?** Yes. The service log has "Open latest news pages — I tried to open a
+news page in Chrome but need the site name or URL. Which news site…" and "Got it—what do
+you want to listen to right now?". "Open the news" matched the strict file-opening
+intent, the file search found nothing, and an agent asked an open question.
+
+**Decision.** `assistant/commands/resolve.py`, run by `FrameRunner` before every frame:
+
+- a missing required value takes the same action's value from the last 10 minutes
+  ("loop" after "loop this song");
+- still missing: one question through `ClarifyService.ask` with two to four concrete
+  options, likeliest first (what was used last, then the default, then the values), so
+  a timeout picks the likeliest. A free value with fewer than two real options is not
+  asked about; the request goes to an agent whole, as before;
+- `bare` words in `commands.toml` name an action without its value ("loop", "volume",
+  "torch", "switch brain"), and `asks.<slot>` is its question;
+- sites: `[commands.sites]`, an address, or the top web result for the name
+  (`agents/web.py`, off the work loop; DuckDuckGo's first-result redirect if the search
+  fails);
+- "open X" where X is a site in the table or an address now opens the site before the
+  file search runs.
+
+Defaults and `when_missing` ("play" means resume) were already applied by A3's parser.
+
+**Evidence.** `tests/test_slot_resolvers.py` (10 tests: the sites table, an address, a
+name alone; play resumes; the 10-minute memory and its expiry; one question with 2–4
+options; no question for a free value with nothing to offer; an answer that runs the
+frame). Replaying past "open ..." requests changed exactly one: "open
+kaiketutech.online" now opens the site instead of searching files for it. Suite at 1115.
+
+**Alternatives rejected.** *`calendar` and `mail` in the default sites table.* "Open
+calendar" may mean the desktop app; only names that can only be websites are listed.
+*Resolve apps, paths and people here.* Their executors (`open_item`, `find_item`, the
+phone's contact lookup) already resolve them, and doing it twice would disagree.
+
+**Undo.** Revert the commit; `[commands.sites]` can be emptied on its own.
+
+**Open.** The spoken question and answer have not been tried by voice.
+
 ## 2026-11-14 — A3: command frames, an action and its values instead of a phrase
 
 **Status:** shipped. Roadmap package A3. Its done check (the golden set at target, a

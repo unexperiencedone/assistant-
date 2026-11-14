@@ -15,11 +15,13 @@ from __future__ import annotations
 
 import inspect
 import sys
+import threading
 import urllib.parse
 from typing import TYPE_CHECKING, Any
 
 from .catalogue import Action, Catalogue
 from .parse import Frame
+from .resolve import Question, RecentValues, resolve, site_url, top_result
 
 if TYPE_CHECKING:
     from ..controller import Controller
@@ -47,14 +49,57 @@ def _accepts(handler: Any, slots: dict[str, str]) -> dict[str, str]:
 class FrameRunner:
     """Runs frames for one controller. Every method returns True when the frame was handled."""
 
-    def __init__(self, controller: "Controller", catalogue: Catalogue) -> None:
+    def __init__(self, controller: "Controller", catalogue: Catalogue, recent: RecentValues | None = None) -> None:
         self.c = controller
         self.catalogue = catalogue
+        self.recent = recent or RecentValues()
 
     def run(self, frame: Frame, text: str) -> bool:
+        """Resolve the frame's values (resolve.py), ask about a missing one, or run it.
+        False hands the request on (to an agent), as if no frame had been read."""
         action = self.catalogue.get(frame.action)
         if action is None:
             return False
+        resolution = resolve(frame, self.catalogue, self.recent)
+        if resolution is None:
+            return False
+        if resolution.question is not None:
+            return self._ask(action, resolution.frame, resolution.question, text)
+        return self._execute(action, resolution.frame, text)
+
+    def _ask(self, action: Action, frame: Frame, question: Question, text: str) -> bool:
+        """One question with concrete options, off the work loop; the answer runs the frame."""
+        clarify = getattr(self.c, "clarify", None)
+        if clarify is None:
+            return False
+        from ..clarify.question import Option
+
+        slot = action.slots[question.slot]
+        values = {label.lower(): value for label, value in question.options}
+        origin = self.c.reply_to
+        self.c.bus.publish("route", utterance=text, route="frame-ask", name=frame.action)
+
+        def wait() -> None:
+            _q, answer = clarify.ask(question.text, [Option(label) for label, _v in question.options],
+                                     source="nova", timeout=60)
+            value = ""
+            if answer.choices:
+                value = values.get(answer.choices[0].lower(), "")
+            elif answer.other:
+                value = (slot.canonical(answer.other) or "") if slot.type == "choice" else answer.other.strip()
+            self.c.reply_to = origin
+            if not value:
+                if not answer.stopped and answer.how != "cancel":
+                    self.c.say("I didn't get which, so I've left it.")
+                return
+            filled = Frame(frame.action, {**frame.slots, question.slot: value}, frame.confidence, frame.source,
+                           frame.score, frame.text)
+            self._execute(action, filled, text)
+
+        threading.Thread(target=wait, name="frame-ask", daemon=True).start()
+        return True
+
+    def _execute(self, action: Action, frame: Frame, text: str) -> bool:
         target = action.executor(frame.slots)
         kind, _, name = target.partition(":")
         if kind == "agent":
@@ -63,6 +108,7 @@ class FrameRunner:
                            source=frame.source, executor=target)
         handled = getattr(self, f"_{kind}")(name, action, frame, text)
         if handled:
+            self.recent.ran(frame)
             self.c._remember_command(text)
         return handled
 
@@ -102,6 +148,7 @@ class FrameRunner:
 
     def _agent(self, action: Action, frame: Frame, text: str) -> bool:
         # dispatch publishes the route, naming the brain that took the turn.
+        self.recent.ran(frame)
         self.c.dispatch(text, command=text, label=action.describe(frame.slots)[:60])
         return True
 
@@ -138,23 +185,28 @@ class FrameRunner:
 
     def _local_open_site(self, slots: dict[str, str], text: str) -> bool:
         site = slots.get("site", "")
-        url = self._site_url(site)
-        if not url:
+        if not site:
             return False
-        if not self._open_url(url):
-            self.c.say("I couldn't open the browser.")
-            return True
-        self.c.say(f"Opening {site}.")
+        sites = self.c.command_sites()
+        origin = self.c.reply_to
+
+        def go() -> None:
+            # A name with no address may need a web search: never on the work loop.
+            url = site_url(site, sites, self.search)
+            self.c.reply_to = origin
+            if not self._open_url(url):
+                self.c.say("I couldn't open the browser.")
+                return
+            self.c.say(f"Opening {site}.")
+
+        if site.lower() in sites or "." in site:
+            go()
+        else:
+            threading.Thread(target=go, name="open-site", daemon=True).start()
         return True
 
-    def _site_url(self, site: str) -> str:
-        sites = self.c.command_sites()
-        if site.lower() in sites:
-            return sites[site.lower()]
-        if "." in site and " " not in site:
-            return site if "://" in site else f"https://{site}"
-        # A name with no address: the first result for it (A4 resolves this properly).
-        return "https://duckduckgo.com/?q=" + urllib.parse.quote("! " + site)
+    # The top web result for a site named without its address; swapped out in tests.
+    search = staticmethod(top_result)
 
     def _local_web_search(self, slots: dict[str, str], text: str) -> bool:
         query = slots.get("query", "")

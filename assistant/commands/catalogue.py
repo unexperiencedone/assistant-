@@ -76,6 +76,10 @@ class Action:
     risky: bool = False
     aliases: list[str] = field(default_factory=list)
     examples: list[str] = field(default_factory=list)
+    # Words that name the action but none of its required values ("loop", "volume"):
+    # read as the action with the slot missing, which resolve.py asks about with options.
+    bare: list[str] = field(default_factory=list)
+    asks: dict[str, str] = field(default_factory=dict)    # the question for a missing slot
 
     @property
     def family(self) -> str:
@@ -179,7 +183,9 @@ def parse_catalogue(data: dict[str, Any], path: Path | None = None) -> Catalogue
                 run=str(raw.get("run", "agent")),
                 run_by={str(k): {str(a): str(b) for a, b in v.items()} for k, v in (raw.get("run_by") or {}).items()},
                 risky=bool(raw.get("risky", False)), aliases=[str(a) for a in raw.get("aliases", [])],
-                examples=[str(e) for e in raw.get("examples", [])])
+                examples=[str(e) for e in raw.get("examples", [])],
+                bare=[str(b) for b in raw.get("bare", [])],
+                asks={str(k): str(v) for k, v in (raw.get("asks") or {}).items()})
             _check_run(action.run, name)
             for table_ in action.run_by.values():
                 for target in table_.values():

@@ -57,6 +57,7 @@ class _Pattern:
     regex: re.Pattern[str]
     literals: int
     fixed: dict[str, str]
+    bare: bool = False          # names the action without its required values
 
 
 def _words(phrase: str) -> str:
@@ -94,8 +95,8 @@ def _template(text: str, action: Action) -> tuple[str, int]:
 def _patterns(action: Action) -> list[_Pattern]:
     out: list[_Pattern] = []
 
-    def add(regex: str, literals: int, fixed: dict[str, str] | None = None) -> None:
-        out.append(_Pattern(action, re.compile(rf"^{regex}$", re.I), literals, fixed or {}))
+    def add(regex: str, literals: int, fixed: dict[str, str] | None = None, bare: bool = False) -> None:
+        out.append(_Pattern(action, re.compile(rf"^{regex}$", re.I), literals, fixed or {}, bare))
 
     text = action.text_slot()
     choice = next((s for s in action.slots.values() if s.type == "choice" and s is not text), None)
@@ -135,6 +136,9 @@ def _patterns(action: Action) -> list[_Pattern]:
             form = form["form"]
         regex, literals = _template(form, action)
         add(regex, literals, fixed)
+    for words in action.bare:
+        said = normalise(words).text
+        add(_words(said), len(said.split()), bare=True)
     return out
 
 
@@ -205,9 +209,11 @@ def _fill(pattern: _Pattern, m: re.Match[str], sites: dict[str, str]) -> tuple[d
     return slots, pattern.literals + bonus
 
 
-def finish(action: Action, slots: dict[str, str], catalogue: Catalogue) -> tuple[Action, dict[str, str]] | None:
+def finish(action: Action, slots: dict[str, str], catalogue: Catalogue,
+           allow_missing: bool = False) -> tuple[Action, dict[str, str]] | None:
     """Clean the values, switch action where a slot is missing on purpose ("play" ->
-    resume), and fill defaults. None when a required slot is still empty."""
+    resume), and fill defaults. None when a required slot is still empty, unless
+    `allow_missing`: then resolve.py fills it from recent use or asks about it."""
     slots = dict(slots)
     for name, slot in action.slots.items():
         if name in slots and slot.ignore:
@@ -220,7 +226,7 @@ def finish(action: Action, slots: dict[str, str], catalogue: Catalogue) -> tuple
     for name, slot in action.slots.items():
         if not slots.get(name) and slot.default:
             slots[name] = slot.default
-    if any(slot.required and not slots.get(name) for name, slot in action.slots.items()):
+    if not allow_missing and any(slot.required and not slots.get(name) for name, slot in action.slots.items()):
         return None
     return action, slots
 
@@ -238,16 +244,16 @@ def parse(text: str, catalogue: Catalogue, sites: dict[str, str] | None = None) 
             continue
         filled = _fill(pattern, m, sites)
         if filled is not None:
-            found.append((filled[1], pattern.action, filled[0]))
+            found.append((filled[1], pattern.action, filled[0], pattern.bare))
     if not found:
         return None
-    best = max(score for score, _a, _s in found)
-    top = [(action, slots) for score, action, slots in found if score == best]
-    if len({action.name for action, _s in top}) > 1:
+    best = max(score for score, _a, _s, _b in found)
+    top = [(action, slots, bare) for score, action, slots, bare in found if score == best]
+    if len({action.name for action, _s, _b in top}) > 1:
         return None
     # The same action through two patterns: prefer the reading that filled more slots.
-    action, slots = max(top, key=lambda t: len(t[1]))
-    finished = finish(action, slots, catalogue)
+    action, slots, bare = max(top, key=lambda t: len(t[1]))
+    finished = finish(action, slots, catalogue, allow_missing=bare)
     if finished is None:
         return None
     action, slots = finished

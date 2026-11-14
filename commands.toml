@@ -20,6 +20,8 @@
 #   risky        sends, calls, posts or deletes: always confirmed by its executor
 #   aliases      old [[TASK: ...]] names that mean this action (counted together)
 #   examples     sentences that must parse to this action (tests/test_command_frames.py)
+#   bare         words naming the action without a required value ("loop"): asked about
+#   asks.<slot>  the question for that missing value; options come from use and the values
 #
 # Only what Nova can already do is listed here. A new entry needs an executor that exists.
 
@@ -85,6 +87,8 @@ forms = ["volume {direction}", "turn {direction} the volume", "turn the volume {
          { form = "louder", direction = "up" }, { form = "quieter", direction = "down" }, { form = "softer", direction = "down" },
          { form = "mute", direction = "mute" }, { form = "mute it", direction = "mute" }, { form = "unmute", direction = "unmute" },
          { form = "mute the sound", direction = "mute" }, { form = "unmute the sound", direction = "unmute" }]
+bare = ["volume", "the volume", "change the volume", "adjust the volume"]
+asks.direction = "Turn it up or down?"
 run = "local:volume"
 examples = ["turn the volume up", "make it louder", "awaaz kam karo", "volume down", "mute", "increase the volume"]
 
@@ -96,6 +100,8 @@ forms = ["repeat {mode}", "loop {mode}", "turn {mode} repeat", "turn repeat {mod
          { form = "stop repeating", mode = "off" }, { form = "stop looping", mode = "off" }, { form = "no repeat", mode = "off" },
          { form = "take it off loop", mode = "off" }, { form = "unloop", mode = "off" }, { form = "no loop", mode = "off" },
          { form = "loop it", mode = "one" }]
+bare = ["loop", "turn on loop", "set repeat", "repeat mode"]
+asks.mode = "Loop this song, the whole playlist, or turn looping off?"
 run_by.mode = { all = "automation:spotify_repeat_all", one = "automation:spotify_repeat_one", off = "automation:spotify_repeat_off" }
 run = "automation:spotify_repeat_all"
 examples = ["repeat this song", "loop the playlist", "turn off repeat", "stop looping", "put this song on repeat"]
@@ -171,6 +177,8 @@ verbs = ["search for", "search", "google", "search the web for", "look up", "sea
 slots.query = { type = "text", required = true }
 slots.engine = { type = "choice", values = ["web", "wikipedia", "youtube"], default = "web", synonyms = { web = ["google", "the web", "online", "the internet"], youtube = ["yt"] } }
 forms = ["{engine} search {query}", "search {engine} for {query}", "look up {query} on {engine}", { form = "wikipedia {query}", engine = "wikipedia" }]
+bare = ["search", "google it", "search it", "look it up"]
+asks.query = "Search for what?"
 run = "local:web_search"
 run_by.engine = { wikipedia = "automation:wikipedia_search", youtube = "automation:play_on_youtube" }
 examples = ["google best biryani in delhi", "search wikipedia for black holes", "look up rust lifetimes on youtube"]
@@ -243,6 +251,8 @@ say = "Torch {state}"
 slots.state = { type = "choice", required = true, values = ["on", "off"] }
 forms = ["turn {state} the torch", "turn the torch {state}", "torch {state}", "flashlight {state}",
          "turn {state} the flashlight", "turn the flashlight {state}", "switch {state} the torch", "torch {state} karo"]
+bare = ["torch", "the torch", "flashlight", "the flashlight"]
+asks.state = "Torch on or off?"
 run = "intent:phone_torch"
 examples = ["torch on", "switch off the torch"]
 aliases = ["phone_torch_control"]
@@ -425,6 +435,8 @@ examples = ["kitna hua", "is it done"]
 say = "Switch to {backend}"
 verbs = ["use", "switch to", "change to", "swap to", "go with"]
 slots.backend = { type = "choice", required = true, values = ["claude", "antigravity", "groq", "openrouter", "nvidia", "opencode"], synonyms = { claude = ["claude code", "cloud"], antigravity = ["anti gravity", "gravity", "agy", "gemini"], groq = ["grok", "rock", "the fast model"], openrouter = ["open router", "router", "free models"], nvidia = ["nemotron"] } }
+bare = ["switch brain", "switch brains", "change brain", "switch the model", "change the model", "use another brain"]
+asks.backend = "Which brain should I use?"
 run = "intent:switch_backend"
 examples = ["switch to groq", "use claude code"]
 
