@@ -46,6 +46,17 @@ class AssistantSettings:
 
 
 @dataclass
+class CommandSettings:
+    """Commands by meaning (assistant/commands, commands.toml at the repo root)."""
+    enabled: bool = True
+    path: str = "commands.toml"
+    # Ask the free model for a frame when the rules cannot tell. Off: rules only.
+    model: bool = True
+    # The owner's usual sites, by the name he says: "open the news" opens the first.
+    sites: dict[str, str] = field(default_factory=dict)
+
+
+@dataclass
 class SpeechSettings:
     enabled: bool = True  # false: no microphone (type in the canvas instead)
     engine: str = "whisper"
@@ -689,6 +700,7 @@ class Settings:
     narrator: NarratorSettings = field(default_factory=NarratorSettings)
     reader: ReaderSettings = field(default_factory=ReaderSettings)
     browser: BrowserSettings = field(default_factory=BrowserSettings)
+    commands: CommandSettings = field(default_factory=CommandSettings)
     # Folder containing config.toml; relative paths in the config resolve against it.
     base_dir: Path = field(default_factory=lambda: APP_DIR)
 

@@ -27,7 +27,7 @@ import re
 import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
-from typing import Callable
+from typing import Any, Callable
 
 ACT, TALK = "act", "talk"
 
@@ -100,6 +100,9 @@ class Judgement:
     topic: str = ""
     confidence: float = 1.0
     notes: list[str] = field(default_factory=list)
+    # When the free model was asked, the command it read (assistant/commands/model.py):
+    # one call answers both "act or talk" and "which action".
+    frame: Any = None
 
 
 def _clean(text: str) -> str:

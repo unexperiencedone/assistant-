@@ -21,6 +21,70 @@ Entry format:
 
 ---
 
+## 2026-11-14 — A3: command frames, an action and its values instead of a phrase
+
+**Status:** shipped. Roadmap package A3. Its done check (the golden set at target, a
+week of `data/routes.json` showing `frame` taking former agent turns) is still open.
+
+**Was it broken?** Not broken; the wrong shape. Nova matched phrases. Six automation
+files were one command with one slot (repeat and shuffle modes), "open_website" opened
+one site for four phrasings, and the promotion counter split one job across names
+(`check_gmail_important` 3, `scan_gmail_important` 3, `gmail_triage` 1), so none
+reached the three repeats that earn an automation.
+
+**Decision.**
+
+- `commands.toml` at the repo root: 51 actions in 12 families, each with verbs, Hindi
+  verbs that close a sentence ("laga do", "band karo"), forms with `{slot}`s, typed
+  slots (choice, text, site, person, ...), and `run` pointing only at executors that
+  already exist. A test fails if an action names one that does not.
+- `assistant/commands/parse.py` reads a frame by rules. Patterns score one point per
+  literal word and half per constrained slot; a tie between two actions returns None.
+- `assistant/commands/model.py` replaces the two model calls (act or talk, then which
+  script) with one that answers both, grounded in the catalogue. Every answer is checked
+  in code: unknown action, invented slot, a choice that is not a value, a text value
+  whose words were not said, and a risky or person action without its own verb are all
+  refused.
+- `assistant/commands/run.py` runs a frame through its automation (by file stem, with the
+  slots as its values), intent handler, local command or an agent. Calls and texts go
+  through the same handlers that confirm first. New local commands: play and pause as
+  two states (MPRIS), volume up, down, mute and unmute (wpctl), open a site, web search,
+  a GNOME settings page.
+- `Controller.handle`: frames by rules after strict intents and before the act-or-talk
+  judgement; the model's frame after it. A command frame now counts as being said to
+  Nova (A1), except risky and agent-run ones.
+- `[commands] sites` in `config.toml`: "open the news", "pull up finance".
+- Task types are counted by action (`PromotionStore`); `nova commands migrate` merged
+  `data/task_frequency.json` from 47 types to 34, with a backup beside it. The usage
+  ledger keeps raw names, because it matches them against automation file names.
+- `routes.py`: `frame` is free, and so is `agent:nvidia`, which was missing from the
+  free brains and made the measured free share read low.
+- `nova commands parse "..."` and `nova commands list` for looking at it from a shell.
+
+**Evidence.** `tests/test_command_frames.py`: every catalogue example; ten owner-style
+rewordings for each of the 12 families; 14 sentences that must not become commands
+(the complaint "you haven't told me proper news", "listen to me", "more", a bare name);
+the model checks; alias merging; the runner. Replaying the 565 distinct past requests
+in `data/history.db` turned up two false readings, which were fixed before shipping:
+"no I want you to understand that you haven't told me proper news" read as a news
+topic (free slots now take `max_words`), and "can you listen to me" read as "play me"
+(a slot that only points, "me", "it", "that", never fills). Suite at 1105 passing.
+
+**Alternatives rejected.** *Remove the loose matcher now.* The roadmap keeps it until
+the golden set (A6) shows frames catch everything it did. *Put the canonical name in
+`extract_task`.* It broke the usage report's link between task types and automation
+files. *Plan mode for "plan my trip".* That sentence never entered plan mode before;
+`work.plan` runs an agent, as before.
+
+**Undo.** `[commands] enabled = false` (rules and model), or `model = false` for rules
+only. The count migration's backup is `data/task_frequency.before-frames.json`.
+
+**Open.** Not yet tried by voice. After the merge, `mail_check` stands at 8 repeats and
+is not promoted, so the next mail turn will start the promotion flow, a background turn
+that proposes `automations/pending/mail_check.toml` for the owner to keep or drop. The
+free model's frame answers have only been tested against stubbed replies here; the live
+check is `nova commands eval` (package A6).
+
 ## 2026-11-14 — A2: one normaliser for every matcher
 
 **Status:** shipped. Roadmap package A2.

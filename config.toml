@@ -22,6 +22,21 @@ follow_up_seconds = 8
 # Say a short "On it." if the agent hasn't answered after this many seconds.
 filler_after_seconds = 1.5
 
+[commands]
+# Commands by meaning (commands.toml): "put Arijit on", "arijit singh laga do" and
+# "spotify play arijit" are one action with one slot. false: phrases and intents only.
+enabled = true
+model = true        # ask the free model for a frame when the rules can't tell
+# Your usual sites, by the name you say them: "open the news", "pull up finance".
+[commands.sites]
+news = "https://www.bbc.com/news"
+finance = "https://www.google.com/finance"
+gmail = "https://mail.google.com"
+mail = "https://mail.google.com"
+calendar = "https://calendar.google.com"
+github = "https://github.com"
+youtube = "https://www.youtube.com"
+
 [speech]
 enabled = true                 # false: no microphone, type in the canvas instead
 # "whisper" (local, faster-whisper) or "google" (online, SpeechRecognition).

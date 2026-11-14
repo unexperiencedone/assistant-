@@ -197,6 +197,7 @@ class Controller(CaptureCommands, PointingCommands):
 
         self._recent: deque = deque(maxlen=12)
         self.normalised: Normalised | None = None   # the request being handled, cleaned once
+        self._frame_runner = None   # assistant.commands.run.FrameRunner, built with the catalogue
         # Addressing (assistant/addressing.py): the owner talking to someone else, the last
         # sentence not taken as Nova's (for "that was for you"), and the decision log.
         self._side_talk = addressing.SideConversation()
@@ -411,6 +412,12 @@ class Controller(CaptureCommands, PointingCommands):
             if ruled is not None and ruled.kind == understanding.TALK:
                 intent = None
         if intent is None:
+            # The same request said another way: an action and its values, by rules, from
+            # the command catalogue (assistant/commands). Instant and free, and it runs
+            # the same script or handler the phrase would have.
+            frame = self._frame_by_rules(said)
+            if frame is not None and self.frames.run(frame, text):
+                return
             # Nothing matched strictly. Is it something to do, or something said? Talk
             # goes to the conversation (no tools, same thread); only a request goes on to
             # the loose matcher, the classifier and the agent (assistant/understanding.py).
@@ -420,13 +427,18 @@ class Controller(CaptureCommands, PointingCommands):
                 self.bus.publish("route", utterance=text, route="talk", name=judgement.source)
                 self._talk(text, judgement)
                 return
+            # The model that judged it also read which command it was.
+            if judgement.frame is not None and self.frames.run(judgement.frame, text):
+                return
             # A short command that plainly names a button in the app in front ("present
             # my screen" over a meeting) is pressed there and then (controller_pointing.py).
             if self.try_on_screen(text):
                 return
             # Before paying for an agent turn, check whether this is something Nova
-            # already has a script for, said differently.
-            if self._try_loosely(text):
+            # already has a script for, said differently. When the frame model already
+            # looked and found no command, asking a second model which script it is
+            # would only spend another call to hear the same "none".
+            if self._try_loosely(text, ask_model=judgement.source != "model" or not self._frames_by_model()):
                 return
         if intent and intent.name in LOCAL_INTENTS:
             self.bus.publish("route", utterance=text, route="local", name=intent.name)
@@ -453,7 +465,50 @@ class Controller(CaptureCommands, PointingCommands):
             corpus += self.automations.corpus()
         return corpus
 
-    def _try_loosely(self, text: str) -> bool:
+    # -- commands by meaning (assistant/commands) -------------------------------------
+    def _catalogue(self):
+        settings = getattr(self.settings, "commands", None)
+        if settings is None or not getattr(settings, "enabled", True):
+            return None
+        from . import commands
+
+        base = getattr(self.settings, "base_dir", None)
+        path = Path(settings.path)
+        if base is not None and not path.is_absolute():
+            path = Path(base) / path
+        try:
+            catalogue = commands.load(path)
+        except (commands.CatalogueError, OSError, ValueError) as exc:
+            self.bus.log(f"commands.toml did not load: {exc}")
+            return None
+        if self._frame_runner is None or self._frame_runner.catalogue is not catalogue:
+            from .commands.run import FrameRunner
+
+            self._frame_runner = FrameRunner(self, catalogue)
+        return catalogue
+
+    @property
+    def frames(self):
+        self._catalogue()
+        return self._frame_runner
+
+    def command_sites(self) -> dict[str, str]:
+        settings = getattr(self.settings, "commands", None)
+        return {k.lower(): v for k, v in (getattr(settings, "sites", None) or {}).items()}
+
+    def _frame_by_rules(self, text: str):
+        catalogue = self._catalogue()
+        if catalogue is None:
+            return None
+        from .commands.parse import parse
+
+        return parse(text, catalogue, self.command_sites())
+
+    def _frames_by_model(self) -> bool:
+        settings = getattr(self.settings, "commands", None)
+        return bool(settings is not None and getattr(settings, "model", True) and self._catalogue() is not None)
+
+    def _try_loosely(self, text: str, ask_model: bool = True) -> bool:
         """Did they mean a script we already have? Returns True if it was handled."""
         if not getattr(self.settings.assistant, "loose_matching", True):
             return False
@@ -466,7 +521,7 @@ class Controller(CaptureCommands, PointingCommands):
         # The rules cannot decide. A free model is very good at "which of these is it?",
         # costs nothing and takes about half a second -- far less than the agent turn
         # this is trying to avoid. It decides between a script and handing over.
-        if self._classifier_key():
+        if ask_model and self._classifier_key():
             self._classify_later(text, corpus, guess)
             return True
         if guess:
@@ -1086,6 +1141,13 @@ class Controller(CaptureCommands, PointingCommands):
             return True, "automation phrase"
         if match_intent(text):
             return True, "intent"
+        frame = self._frame_by_rules(normalise(text).cased)
+        if frame is not None:
+            action = self._catalogue().get(frame.action)
+            # A call or a text is not evidence it was said to Nova: "tell rahul that I'm on
+            # my way" is what someone on a call says.
+            if action is not None and not action.risky and action.executor(frame.slots) != "agent":
+                return True, "command frame"
         judgement = self._understand(text)
         self._prejudged = judgement
         if understanding.DIRECT in judgement.notes and self._side_talk.under_way():
@@ -1127,9 +1189,22 @@ class Controller(CaptureCommands, PointingCommands):
         groq = getattr(getattr(self.settings, "agents", None), "groq", None)
         key = self._classifier_key()
 
+        catalogue = self._catalogue() if self._frames_by_model() else None
+
         def ask(said: str, recent: list) -> "understanding.Judgement | None":
+            timeout = float(getattr(groq, "timeout", 6) or 6) / 2
+            if catalogue is not None:
+                # One call for both questions: act or talk, and which command (commands/model.py).
+                from .commands.model import parse_by_model
+
+                reading = parse_by_model(said, recent, catalogue, api_key=key, model=getattr(groq, "model", ""),
+                                         timeout=timeout)
+                if reading is None or reading.kind == "unknown":
+                    return None
+                return understanding.Judgement(reading.kind, "model", confidence=reading.confidence,
+                                               frame=reading.frame)
             return understanding.by_model(said, recent, api_key=key, model=getattr(groq, "model", ""),
-                                          timeout=float(getattr(groq, "timeout", 6) or 6) / 2)
+                                          timeout=timeout)
 
         judgement = understanding.judge(text, list(self._recent), self._conversing(), ask if key else None)
         self.bus.log(f"understood as {judgement.kind} ({judgement.source})")

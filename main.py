@@ -130,6 +130,10 @@ def main(argv: list[str] | None = None) -> int:
         from assistant.clarify.__main__ import main as ask_main
 
         return ask_main(argv[1:])
+    if argv and argv[0] == "commands":
+        from assistant.commands.__main__ import main as commands_main
+
+        return commands_main(argv[1:])
     if argv and argv[0] == "usage":
         from assistant.usage.__main__ import main as usage_main
 

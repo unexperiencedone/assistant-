@@ -99,7 +99,10 @@ def volume(action: str, step: str = "5%") -> bool:
         return False
     args = {"volume_up": ["set-volume", "-l", "1.5", "@DEFAULT_AUDIO_SINK@", f"{step}+"],
             "volume_down": ["set-volume", "@DEFAULT_AUDIO_SINK@", f"{step}-"],
-            "mute": ["set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"]}.get(action)
+            "mute": ["set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"],   # the media key: a toggle
+            # Said in words, "mute" and "unmute" mean one state each (assistant/commands).
+            "mute_on": ["set-mute", "@DEFAULT_AUDIO_SINK@", "1"],
+            "unmute": ["set-mute", "@DEFAULT_AUDIO_SINK@", "0"]}.get(action)
     if not args:
         return False
     try:
