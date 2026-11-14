@@ -65,6 +65,9 @@ MEDIA_KEYS = {"play_pause": 0xB3, "next": 0xB0, "previous": 0xB1, "stop": 0xB2,
 _FILLER = re.compile(r"^(?:please\s+|can you\s+|could you\s+|hey\s+|ok(?:ay)?\s+|run\s+(?:the\s+)?|do\s+(?:the\s+)?)+", re.I)
 
 
+from ..normalise import normalise   # the clean-up every matcher shares
+
+
 class MacroError(RuntimeError):
     pass
 
@@ -91,12 +94,12 @@ class Macro:
 
     def __post_init__(self) -> None:
         for phrase in self.phrases + [self.name, self.path.stem.replace("_", " ")]:
-            parts = re.split(r"(\{\w+\})", _normalize(phrase))
+            parts = re.split(r"(\{\w+\})", _normalize(normalise(phrase).text))
             regex = "".join(f"(?P<{p[1:-1]}>.+?)" if re.fullmatch(r"\{\w+\}", p) else re.escape(p) for p in parts)
             self._patterns.append(re.compile(rf"^{regex}(?:\s+(?:automation|macro|script|routine))?$", re.I))
 
     def match(self, utterance: str) -> dict[str, str] | None:
-        text = _FILLER.sub("", _normalize(utterance))
+        text = _FILLER.sub("", _normalize(normalise(utterance).text))
         for pattern in self._patterns:
             m = pattern.match(text)
             if m:

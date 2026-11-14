@@ -28,6 +28,7 @@ from .controller_capture import CaptureCommands
 from .controller_pointing import PointingCommands
 from .events import EventBus
 from .intents import LOCAL_INTENTS, Intent, match_intent, names_wake_word, normalize, strip_wake_word
+from .normalise import Normalised, normalise
 from . import addressing, matching, persona, progress, reader, understanding
 from pathlib import Path
 from .persona import delivery
@@ -73,11 +74,13 @@ _NO = re.compile(r"^(?:no|nope|nah|not now|don'?t|do not|skip|cancel|forget it|l
 
 def yes_or_no(text: str) -> bool | None:
     """True for yes, False for no, None when this is not an answer at all."""
-    said = normalize(text).strip()
-    if _YES.match(said):
-        return True
-    if _NO.match(said):
-        return False
+    # Cleaned first ("okay, no" is a no), then as said: the shared clean-up takes a
+    # trailing "now" off, and "not now" must not be lost as "not".
+    for said in (normalize(text).strip(), " ".join(text.strip(" .!?,\"'").split())):
+        if _YES.match(said):
+            return True
+        if _NO.match(said):
+            return False
     return None
 
 
@@ -193,6 +196,7 @@ class Controller(CaptureCommands, PointingCommands):
         from collections import deque
 
         self._recent: deque = deque(maxlen=12)
+        self.normalised: Normalised | None = None   # the request being handled, cleaned once
         # Addressing (assistant/addressing.py): the owner talking to someone else, the last
         # sentence not taken as Nova's (for "that was for you"), and the decision log.
         self._side_talk = addressing.SideConversation()
@@ -378,8 +382,15 @@ class Controller(CaptureCommands, PointingCommands):
         if self.talk is not None and self.talk.idle():
             self._end_talk(quiet=True)   # a quiet spell ends the conversation's style, nothing else
 
+        # One clean-up for every matcher below (assistant/normalise.py), so a sentence
+        # that matches in one layer is not missed by the next for its "please" or full stop.
+        # The words as said still go to the transcript and to any agent.
+        self.normalised = normalise(text, self.settings.assistant.wake_word,
+                                    getattr(self.settings.assistant, "wake_aliases", ()))
+        said = self.normalised.cased
+
         # Scripted automations first: user-defined phrases, instant, no Claude usage.
-        found = self.automations.match(text) if self.automations else None
+        found = self.automations.match(said) if self.automations else None
         if found:
             macro, params = found
             self.bus.publish("route", utterance=text, route="automation", name=macro.name)
@@ -392,7 +403,7 @@ class Controller(CaptureCommands, PointingCommands):
                 self._remember_command(text)
             return
 
-        intent = match_intent(text)
+        intent = match_intent(said)
         # "How's it going?" is a status question while a task runs, and a greeting
         # otherwise; with nothing running, the greeting reading wins.
         if intent is not None and intent.name == "status" and not self.runner.running:
@@ -447,7 +458,7 @@ class Controller(CaptureCommands, PointingCommands):
         if not getattr(self.settings.assistant, "loose_matching", True):
             return False
         corpus = self._script_corpus()
-        guess = matching.best_guess(text, corpus)
+        guess = matching.best_guess(normalise(text).cased, corpus)
         if guess and guess.score >= matching.CONFIDENT:
             self.bus.publish("route", utterance=text, route="loose", name=guess.name,
                              score=round(guess.score, 2))

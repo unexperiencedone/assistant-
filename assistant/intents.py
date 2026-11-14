@@ -9,18 +9,9 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-_FILLER = re.compile(r"^(?:ok(?:ay)?|hey|so|um+|uh+|please|now|alright)[\s,]+", re.I)
-# Lead-ins that carry no instruction of their own. Without these, "okay do one thing,
-# clear all the plans" misses the rule that "clear the plans" matches, falls through to
-# an agent, and gets answered about saved automations instead -- which is a wrong answer
-# to a question Nova could have handled locally and for nothing.
-_LEAD = re.compile(
-    r"^(?:(?:can|could|would|will)\s+you(?:\s+please)?"
-    r"|do\s+one\s+thing"
-    r"|i\s+(?:want|need)\s+you\s+to"
-    r"|go\s+ahead\s+and"
-    r"|let'?s"
-    r"|just)[\s,]+", re.I)
+# Lead-ins that carry no instruction of their own ("okay do one thing, clear all the
+# plans" must reach the rule that "clear the plans" matches) are taken off by the shared
+# normaliser, assistant/normalise.py, which every matcher now uses.
 
 
 @dataclass
@@ -341,12 +332,11 @@ _NUMBERS = {w: str(i) for i, w in enumerate("one two three four five six seven e
 
 
 def normalize(text: str) -> str:
-    text = text.strip().strip("\"'")
-    previous = None
-    while previous != text:
-        previous = text
-        text = _LEAD.sub("", _FILLER.sub("", text))
-    return text.strip()
+    """The shared clean-up (assistant/normalise.py), in the speaker's case: intent
+    arguments such as a text message's body keep their capitals."""
+    from .normalise import normalise
+
+    return normalise(text).cased
 
 
 def match_intent(text: str) -> Intent | None:

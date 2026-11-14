@@ -188,7 +188,7 @@ Table 1 is the whole plan. Do them in this order unless a dependency says otherw
 | ID | Package | Depends on | Size | Status |
 |---|---|---|---|---|
 | A1 | Stop dropping real requests as "not for me" | — | S | **done** 2026-11-14 |
-| A2 | One normaliser for every matcher | — | S | todo |
+| A2 | One normaliser for every matcher | — | S | **done** 2026-11-14 |
 | A3 | Command frames: actions and slots, not phrases | A2 | L | todo |
 | A4 | Slot resolvers and defaults instead of open questions | A3 | M | todo |
 | A5 | Follow-ups, corrections and compound commands | A3 | M | todo |

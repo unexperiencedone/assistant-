@@ -21,6 +21,40 @@ Entry format:
 
 ---
 
+## 2026-11-14 — A2: one normaliser for every matcher
+
+**Status:** shipped. Roadmap package A2.
+
+**Was it broken?** Yes, in small ways that added up. Four layers cleaned a sentence four
+ways: `macros._normalize` plus its own filler list, `intents.normalize`, the act-or-talk
+rules' `_clean`, and the loose matcher's tokens. None removed trailing politeness, so
+"pull up some news for me" reached the news intent with the topic "me", and "open X for
+me" searched for a file called "X for me".
+
+**Decision.** `assistant/normalise.py`: `normalise(text) -> Normalised(text, cased,
+removed, raw)`. It strips the wake word at either end, leading politeness, trailing
+politeness ("for me", "right now", "na", "yaar", "bhai"), and the punctuation Whisper
+adds. It never empties a sentence. `text` is the lowercase form for phrase matchers;
+`cased` keeps the speaker's capitals and inner punctuation for intent arguments (a text
+message body). `Controller.handle` calls it once and passes the result to the automation
+matcher, `match_intent` and the loose matcher; the words as said still go to the
+transcript and to any agent. `intents.normalize`, `understanding._clean` and the macro
+matcher are now thin calls into it. `understanding._clean` strips only the name, because
+"can you" is the evidence its direct-address rule reads.
+
+`yes_or_no` checks the words as said after the cleaned form, because a trailing "now"
+is removed and "not now" must still be a no.
+
+**Evidence.** `tests/test_normalise.py` (a 30-pair table, idempotence, both matchers).
+Replayed the 1,083 distinct requests in `data/history.db` through the old and new intent
+matching: 0 intent changes, 4 argument changes, all of them fixes (the two "news for me"
+topics, two "open ... for me/please" targets). Suite at 1089 passing.
+
+**Undo.** Revert the commit.
+
+**Open.** `matching.tokens` keeps its own word-level filler list. That list is a stop-word
+list for similarity scoring, a different job from this one.
+
 ## 2026-11-14 — A1: direct questions are Nova's, a misheard name counts, nothing is dropped silently
 
 **Status:** shipped. Roadmap package A1.

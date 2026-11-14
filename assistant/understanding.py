@@ -103,8 +103,10 @@ class Judgement:
 
 
 def _clean(text: str) -> str:
-    text = " ".join((text or "").split()).strip()
-    return re.sub(r"^(?:nova|hey nova|ok nova|okay nova)[\s,!.]+", "", text, flags=re.I).strip()
+    """The name off either end, nothing else: "can you ..." is evidence here, not filler."""
+    from .normalise import normalise
+
+    return normalise(text, wake_word="nova", politeness=False).cased
 
 
 def by_rules(text: str, conversing: bool) -> Judgement | None:
