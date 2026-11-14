@@ -72,6 +72,28 @@ _NO = re.compile(r"^(?:no|nope|nah|not now|don'?t|do not|skip|cancel|forget it|l
                  r"never ?mind|no thanks|not really)\b", re.I)
 
 
+def handover_prompt(utterance: str, macro_name: str, data: dict) -> str:
+    """An agent taking over from a failed automation carries on; it does not start again.
+    It is told what already happened (with the values saved), where it stopped and why,
+    and what "finished" looks like (roadmap B1). Given only the request, a model once ran
+    the same automation again and the song was started three times."""
+    lines = [utterance, "", f"(My saved automation '{macro_name}' ran first."]
+    completed = list(data.get("completed") or [])
+    if completed:
+        lines.append("These steps already happened:")
+        lines += [f"  {i}. {step}" for i, step in enumerate(completed, 1)]
+    values = {k: v for k, v in (data.get("values") or {}).items() if not k.endswith("_url") and v}
+    if values:
+        lines.append("Values it had: " + ", ".join(f"{k} = {v}" for k, v in values.items()))
+    failed = data.get("label") or f"step {data.get('step')}"
+    lines.append(f"It stopped at step {data.get('step')} ({failed}): {data.get('error') or data.get('text', '')}.")
+    if data.get("done"):
+        lines.append(f"Finished means: {data['done']}.")
+    lines.append("Check the current state first and finish from there; run the automation again only if "
+                 "nothing happened. Say what you observed, not what you expect.)")
+    return "\n".join(lines)
+
+
 def yes_or_no(text: str) -> bool | None:
     """True for yes, False for no, None when this is not an answer at all."""
     # Cleaned first ("okay, no" is a no), then as said: the shared clean-up takes a
@@ -874,10 +896,7 @@ class Controller(CaptureCommands, PointingCommands):
         # Say what already happened. Given only the request, the model ran the same
         # automation again, then checked in a way that couldn't see the result, then
         # handed over to Claude -- and the song was started three times.
-        handover = (f"{ctx['utterance']}\n\n(My saved automation '{macro_name}' ran first and stopped at step "
-                    f"{data.get('step')}: {data.get('error') or data.get('text', '')}. The steps before that already "
-                    "happened. Check the current state first -- a music player's window title is the song "
-                    "playing -- and finish from there; run the automation again only if nothing happened.)")
+        handover = handover_prompt(ctx["utterance"], macro_name, data)
         task_id = self.dispatch(handover, label=ctx["utterance"], command=ctx["utterance"])
         if task_id:
             self._macro_fixes[task_id] = {**ctx, "step": data.get("step"), "error": data.get("error") or data.get("text", "")}

@@ -21,6 +21,53 @@ Entry format:
 
 ---
 
+## 2026-11-14 — B1: every automation ends verified, unverified or failed
+
+**Status:** shipped. Roadmap package B1.
+
+**Was it broken?** Yes. An automation succeeded when its last click did not raise. Of
+the 20 live files, 6 can prove their result; the other 14 never look after acting, and 8
+of those then say a success line nobody checked ("Repeating the playlist.", "Playing
+{query}.").
+
+**Decision.** `assistant/automation/outcome.py` and `MacroRunner._run`:
+
+- An outcome with `state` verified, unverified or failed, the failing step and its
+  label, the reason, the values saved and the steps completed. Verified needs a check
+  that passed after the last acting step; an automation that changes nothing needs none.
+- Checks: `wait_title` with `changed_from`, `wait_value`, `browser_wait`, `wait_window`,
+  and three new ones: `media` with `expect = "playing" | "paused" | "changed"` (MPRIS,
+  within 3 s), `expect_window` with `state = "open" | "closed" | "focused"`, and a `read` or
+  `browser_read` that saves or compares what it read. A value read off the screen and
+  then spoken ("Top story: {top}") is something seen. `wait_window` is counted because,
+  after an `open`, the window appearing is the result.
+- Unverified: a `say` step is replaced by the plain version ("I pressed Enable Shuffle,
+  but I couldn't check that it worked."). An automation with no `say` stays quiet as
+  before; the log and the canvas show it as unverified. Speaking "can't confirm" after
+  every media key would add chatter until B2's checks arrive.
+- Failed: the fallback runs as before. When an agent takes over, `handover_prompt` gives
+  it the steps already done (with their results), the values, where it stopped and why,
+  and what finished looks like: the automation's new optional `done` line, or its check
+  steps named.
+- `review.problems` refuses a proposal that acts but never checks, so the promotion loop
+  cannot add another unprovable automation.
+
+**Evidence.** `tests/test_macro_outcomes.py`, 9 tests: verified, unverified and its
+spoken line, a media key verified through MPRIS and failing when the player does not
+change, a failure rescued by the fallback ending verified, the hand-over prompt, review.
+Five existing fixtures gained a check step, since the review now refuses them without
+one. Suite at 1151.
+
+**Alternatives rejected.** *Edit the 14 live files to add checks now.* Files under
+`automations/` are changed only by the owner's "keep"; the checks go in as B2
+proposals, each verified live first.
+
+**Undo.** Revert the commit.
+
+**Open.** The 14 unprovable automations stay unverified until B2. `expect_window` with
+`focused` on Linux compares GNOME Shell's front window with the matched one, and has
+not been run against a real window yet.
+
 ## 2026-11-14 — A7: four small interpretation fixes
 
 **Status:** shipped. Roadmap package A7.

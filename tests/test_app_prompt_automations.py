@@ -79,7 +79,8 @@ do = "keys"
 window = "App"
 keys = "{ENTER}"
 '''
-        self.assertEqual(review.problems(text), [])
+        # The only complaint left is the missing check (B1), not the key names.
+        self.assertEqual([p for p in review.problems(text) if "checks the result" not in p], [])
 
 
 class TheNewSteps(unittest.TestCase):

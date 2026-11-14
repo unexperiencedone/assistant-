@@ -48,6 +48,11 @@ phrases = ["play {song} on spotify", "put {song} on spotify"]
 [[steps]]
 do = "open"
 target = "spotify"
+
+# Since roadmap B1 a proposal must look at the result after its last action.
+[[steps]]
+do = "wait_window"
+title = "exe:spotify"
 """
 
 
