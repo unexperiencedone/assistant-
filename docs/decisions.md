@@ -21,6 +21,49 @@ Entry format:
 
 ---
 
+## 2026-11-14 — A1: direct questions are Nova's, a misheard name counts, nothing is dropped silently
+
+**Status:** shipped. Roadmap package A1.
+
+**Was it broken?** Yes. On 2026-11-10 the owner asked Nova four things in a row and all
+four were logged "(not for me)": "Are you connected to the internet?", "Noa, are you
+connected to the internet?", "Do you understand my voice?", "and then who I am talking
+to if it is not for you". Two causes: "Noa" is not a spelling `names_wake_word` accepted,
+and no rule in `understanding.by_rules` called a question put to "you" a request, so the
+free model's or the lean's verdict decided, and neither reached the 0.75 bar.
+
+**Decision.**
+
+- `addressing.misheard_name`: with the owner's voice already verified, a first or last
+  word one edit from the wake word ("noa", "novo") counts as the name. Strangers still
+  have to say it properly. "Nora" and "now" are excluded by name.
+- `wake_aliases = ["noa", "noah"]` in `config.toml`.
+- `understanding.by_rules` marks a sentence opening with a second-person question or
+  request ("are you", "can you", "do you", "tell me", "what's", "how do I") as act at 0.8,
+  noted `direct address`.
+- `addressing.SideConversation`: three not-for-me lines inside 120 s means the owner is
+  talking to someone else, and the direct-address rule stands down until it passes.
+- A rejected sentence is kept for 30 s. The canvas shows it as a chip for 8 s, and "that
+  was for you" (new intent `that_was_for_you`, also the chip's button) replays it as
+  addressed.
+- Every addressing decision on speech goes to `data/addressing.jsonl` with the rule that
+  decided and the voice score. A replay is appended as its own line naming the earlier
+  id (append-only, folded together by `AddressingLog.load`), not an in-place rewrite.
+
+**Evidence.** 10 tests in `tests/test_addressing.py`, covering the four log lines, the
+same lines during a call, "noa" from a known and an unknown voice, and replay once and
+only within 30 s. Suite at 1083 passing. The service restarted cleanly.
+
+**Alternatives rejected.** *Accept every owner sentence without the wake word.* The same
+log shows a long phone call correctly ignored. *Lower the act-confidence bar.* That
+would let all of the model's guesses through, not only questions to Nova.
+
+**Undo.** `wake_aliases = []`, `addressing_log = ""`; revert the commit for the rules.
+
+**Open.** Not yet tried by voice. The roadmap's done check is a week of
+`data/addressing.jsonl` with no replayed lines the rules should have caught. The side
+conversation counter does not yet use the situation snapshot's `in_call` (package D1).
+
 ## 2026-11-13 — Three fixes from the first live conversation after barge-in
 
 **Status:** shipped. The larger conversation work is specified as Part I of

@@ -28,7 +28,8 @@ from .controller_capture import CaptureCommands
 from .controller_pointing import PointingCommands
 from .events import EventBus
 from .intents import LOCAL_INTENTS, Intent, match_intent, names_wake_word, normalize, strip_wake_word
-from . import matching, persona, progress, reader, understanding
+from . import addressing, matching, persona, progress, reader, understanding
+from pathlib import Path
 from .persona import delivery
 from .persona import guard as persona_guard
 from .classify import classify
@@ -192,6 +193,15 @@ class Controller(CaptureCommands, PointingCommands):
         from collections import deque
 
         self._recent: deque = deque(maxlen=12)
+        # Addressing (assistant/addressing.py): the owner talking to someone else, the last
+        # sentence not taken as Nova's (for "that was for you"), and the decision log.
+        self._side_talk = addressing.SideConversation()
+        self._last_unaddressed: tuple[str, float, str] | None = None
+        log_path = getattr(settings.assistant, "addressing_log", "")
+        base = getattr(settings, "base_dir", None)
+        self._addressing_log = addressing.AddressingLog(
+            (Path(base) / log_path if base is not None and not Path(log_path).is_absolute() else Path(log_path))
+            if log_path else None)
 
     # -- entry points ---------------------------------------------------------
     def say(self, text: str, spoken: str | None = None) -> None:
@@ -244,27 +254,45 @@ class Controller(CaptureCommands, PointingCommands):
             return True
         return False
 
-    def handle(self, text: str, source: str, origin: str = "desktop", brain: str = "") -> None:
+    def handle(self, text: str, source: str, origin: str = "desktop", brain: str = "",
+               addressed_already: bool = False) -> None:
         self.reply_to = origin  # everything this request says goes back to where it came from
         self._source = source
         addressed, text = self._addressed(text, source)  # typed "hey Nova, ..." works too
+        rule = "wake word or reply window" if addressed else ""
+        if addressed_already:   # "that was for you": the owner has said it was
+            addressed, rule = True, "replayed"
         self._prejudged = None
         if source == "voice":
             if not addressed and not self._voice_trusted():
                 self.bus.publish("heard", text=text, accepted=False, reason="no wake word")
                 self.bus.log(f"(ignored: no wake word) {short(text, 60)}")
+                self._log_addressing(text, "rejected", "no wake word")
                 return
             if not addressed:
-                named, without = names_wake_word(text, self.settings.assistant.wake_word,
-                                                 getattr(self.settings.assistant, "wake_aliases", ()))
+                wake = self.settings.assistant.wake_word
+                named, without = names_wake_word(text, wake, getattr(self.settings.assistant, "wake_aliases", ()))
+                rule = "name in the sentence"
+                if not named:
+                    # Only here, with the voice already known to be the owner's: a stranger
+                    # saying "Noa" must still say the name properly (addressing.py).
+                    named, without = addressing.misheard_name(text, wake)
+                    rule = "misheard name"
                 if named:
                     addressed, text = True, without
-            if not addressed and not self._meant_for_me(text):
-                # The owner's voice, but not said to Nova: a phone call, someone in the
-                # room. Never shown as if it were a request.
-                self.bus.publish("heard", text=text, accepted=False, reason="not for me")
-                self.bus.log(f"(not for me) {short(text, 60)}")
-                return
+            if not addressed:
+                meant, rule = self._meant_for_me(text)
+                if not meant:
+                    # The owner's voice, but not said to Nova: a phone call, someone in the
+                    # room. Never shown as if it were a request, but kept for a moment so
+                    # "that was for you" can bring it back.
+                    self._side_talk.rejected()
+                    entry = self._log_addressing(text, "rejected", "not for me", rule)
+                    self._last_unaddressed = (text, time.time(), entry)
+                    self.bus.publish("heard", text=text, accepted=False, reason="not for me", recoverable=True)
+                    self.bus.log(f"(not for me) {short(text, 60)}")
+                    return
+            self._log_addressing(text, "accepted", "addressed", rule)
             self.awaiting_reply = False
             if not text.strip():
                 self.say("Yes?")  # ends in "?", so the next phrase needs no wake word
@@ -1035,16 +1063,45 @@ class Controller(CaptureCommands, PointingCommands):
         return bool(getattr(self.settings.assistant, "wake_word_optional", False) and vid is not None
                     and getattr(vid, "enrolled", False) and getattr(vid, "enforce", False))
 
-    def _meant_for_me(self, text: str) -> bool:
+    def _meant_for_me(self, text: str) -> tuple[bool, str]:
         """Owner speech without the wake word: a command, a clear request, or the next
-        line of a conversation already going. Anything else is not for Nova."""
-        if self._conversing() or self._reacting():
-            return True
-        if (self.automations and self.automations.match(text)) or match_intent(text):
-            return True
+        line of a conversation already going. Anything else is not for Nova.
+        Returns (meant for Nova, the rule that decided), the rule for data/addressing.jsonl."""
+        if self._conversing():
+            return True, "conversation"
+        if self._reacting():
+            return True, "reacting to Nova"
+        if self.automations and self.automations.match(text):
+            return True, "automation phrase"
+        if match_intent(text):
+            return True, "intent"
         judgement = self._understand(text)
         self._prejudged = judgement
-        return judgement.kind == understanding.ACT and judgement.source != "lean" and judgement.confidence >= 0.75
+        if understanding.DIRECT in judgement.notes and self._side_talk.under_way():
+            # "Are you coming?" in the middle of a phone call is for the caller.
+            return False, "direct address during another conversation"
+        meant = judgement.kind == understanding.ACT and judgement.source != "lean" and judgement.confidence >= 0.75
+        rule = judgement.notes[0] if judgement.notes else f"{judgement.kind} ({judgement.source})"
+        return meant, rule
+
+    def _log_addressing(self, text: str, verdict: str, reason: str, rule: str = "") -> str:
+        score = getattr(self.voice_id, "last_score", None)
+        if score is not None and time.time() - getattr(self.voice_id, "last_at", 0.0) > 30:
+            score = None   # a score from an earlier sentence says nothing about this one
+        return self._addressing_log.record(text, verdict, reason, rule, score)
+
+    # How long "that was for you" can bring back a sentence Nova did not take.
+    REPLAY_SECONDS = 30
+
+    def _intent_that_was_for_you(self, _text: str) -> None:
+        kept, self._last_unaddressed = self._last_unaddressed, None
+        if kept is None or time.time() - kept[1] > self.REPLAY_SECONDS:
+            self.say("Sorry, I didn't catch anything to go back to. Say it again?")
+            return
+        said, _at, entry = kept
+        self._addressing_log.replayed(entry)
+        self.bus.log(f"replaying what was for me after all: {short(said, 60)}")
+        self.handle(said, self._source, origin=self.reply_to, addressed_already=True)
 
     def _reacting(self) -> bool:
         """Did Nova just finish saying something? Then the owner is most likely answering it."""

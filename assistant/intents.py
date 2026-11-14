@@ -55,6 +55,13 @@ _RULES: list[tuple[str, re.Pattern[str]]] = [
         # By name, resolved against your contacts before anything is dialled or sent.
         ("phone_sms_name", r"^(?:text|message|sms)\s+(?P<name>(?!it\b|its\b|the\b|a\b|an\b|this\b|that\b|them\b|him\b|her\b|his\b|us\b|me\b|my\b|you\b|your\b|back\b|off\b|out\b|in\b|up\b|on\b|for\b|about\b|later\b|now\b|again\b|someone\b|somebody\b|everyone\b)[a-z][a-z.'-]{1,20}(?:\s+[a-z][a-z.'-]{1,20}){0,2})\s+"
                            r"(?:saying|that|with)\s+(?P<body>.+)$"),
+        # "That was for you": the last sentence dropped as not-for-me was Nova's after all
+        # (controller._intent_that_was_for_you replays it). Anchored at both ends so
+        # "yes you can" and "I was talking to you about the budget" stay what they are.
+        ("that_was_for_you", r"^(?:(?:no|yes|yeah|but|hey|nova|oh)[\s,]+)*"
+                             r"(?:that\s+was\s+for\s+you|i\s+was\s+talking\s+to\s+you|i(?:'m|\s+am)\s+talking\s+to\s+you"
+                             r"|(?:yes|yeah)[\s,]+you|i\s+meant\s+you|that\s+was\s+to\s+you|i\s+asked\s+you)"
+                             r"(?:[\s,]+nova)?[\s.!]*$"),
         # A claim about the speaker, settled by voice and never by a model (persona/creator.py).
         ("creator_claim", r"^(?:(?:hey|so|well|listen|look|you\s+know|but|and|no|yes|actually)[\s,]+)*"
                           r"(?:i(?:\s+am|'m|\s+have|'ve)?\s+(?:the\s+one\s+(?:who|that)\s+)?"

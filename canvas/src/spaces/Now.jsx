@@ -108,6 +108,30 @@ function useSetupNeeded() {
   return needed;
 }
 
+// A sentence Nova decided was not said to it, shown for a few seconds so a wrong call
+// costs one tap ("that was for you") instead of saying it all again.
+const UNADDRESSED_SECONDS = 8;
+
+function Unaddressed({ heard, say }) {
+  const [, tick] = useState(0);
+  const age = heard?.at ? Date.now() / 1000 - heard.at : Infinity;
+  useEffect(() => {
+    if (age >= UNADDRESSED_SECONDS) return undefined;
+    const timer = setTimeout(() => tick((n) => n + 1), (UNADDRESSED_SECONDS - age) * 1000 + 50);
+    return () => clearTimeout(timer);
+  }, [heard?.at, age]);
+  if (!heard?.text || age >= UNADDRESSED_SECONDS) return null;
+  return (
+    <div className="m-unaddressed" role="status">
+      <span className="m-tab">Not for me?</span>
+      <q>{heard.text}</q>
+      <button type="button" className="m-btn" onClick={() => say("that was for you")}>
+        That was for you
+      </button>
+    </div>
+  );
+}
+
 export default function Now({ snapshot, graph, say, active, onSetup }) {
   const conversation = snapshot?.conversation ?? [];
   const items = snapshot?.inbox?.items ?? [];
@@ -172,6 +196,7 @@ export default function Now({ snapshot, graph, say, active, onSetup }) {
           )}
           <Mission graph={graph} running={Boolean(snapshot?.agent_running)} />
           </div>
+          <Unaddressed heard={snapshot?.unaddressed} say={say} />
         </section>
         <form className="m-panel m-compose" onSubmit={submit}>
           <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Say it, or type it. Nova decides when to act." aria-label="Message Nova" />

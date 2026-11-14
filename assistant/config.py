@@ -31,6 +31,9 @@ class AssistantSettings:
     pointing: bool = True
     wake_word: str = "nova"
     wake_aliases: list[str] = field(default_factory=list)  # extra spellings Whisper produces for the wake word
+    # Every "was that said to Nova?" decision on speech, one JSON line each
+    # (assistant/addressing.py). "" turns the log off.
+    addressing_log: str = "data/addressing.jsonl"
     # Speak without "Nova" -- only while voice ID is enrolled and enforcing, so it is
     # always the owner speaking. Without the wake word Nova acts on commands and clear
     # requests and keeps an ongoing conversation going; side chatter is ignored.

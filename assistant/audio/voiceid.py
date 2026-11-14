@@ -137,6 +137,7 @@ class VoiceID:
         self._session = None
         self.last_vec: np.ndarray | None = None   # the voiceprint of the last utterance judged
         self.last_at = 0.0
+        self.last_score: float | None = None
         self._lock = threading.Lock()
         self.profile = self._load_profile()
         self._enrolling: list[np.ndarray] | None = None
@@ -261,6 +262,7 @@ class VoiceID:
         # checked against another voiceprint without embedding the audio again.
         self.last_vec, self.last_at = vec, time.time()
         score = float(vec @ np.asarray(self.profile["embedding"], dtype=np.float32))
+        self.last_score = score   # logged with each addressing decision (assistant/addressing.py)
         bar = self.threshold - (SHORT_LENIENCY if seconds < SHORT_SECONDS else 0.0)
         accepted = score >= bar or not self.enforce
         self._log(score, bar, seconds, score >= bar, text)

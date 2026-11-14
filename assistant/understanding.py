@@ -62,6 +62,21 @@ _TALK = re.compile(
     r"believe|wonder|wish|love|hate|miss)|that(?:'s| is) (?:funny|cool|great|interesting|sad|crazy|wild|nice|true|fair))\b",
     re.I)
 
+# A question or request put to "you": addressed to Nova unless the owner is plainly
+# talking to someone else, which the controller decides (assistant/addressing.py).
+# "Are you connected to the internet?" and "Do you understand my voice?" were dropped
+# as not-for-me on 2026-11-10; nothing here called them requests.
+_DIRECT = re.compile(
+    r"^(?:(?:and|so|but|then|ok(?:ay)?|well|hey|now|wait)[\s,]+)*"
+    r"(?:(?:are|can|could|do|did|will|would|have)\s+you\b|tell\s+me\b|show\s+me\b|what(?:'s|\s+is)\b|how\s+do\s+i\b"
+    r"|who\s+(?:am\s+i|i\s+am)\s+(?:talking|speaking)\s+to\b)", re.I)
+DIRECT = "direct address"
+
+
+def direct_address(text: str) -> bool:
+    return bool(_DIRECT.match(_clean(text)))
+
+
 _BRAINSTORM = re.compile(r"^(?:let'?s |can we |we should )?brainstorm(?:ing)?(?: (?:some )?ideas?)?(?: (?:about|on|for) (?P<topic>.+))?$", re.I)
 
 SYSTEM = """You decide, for one thing a person said to their voice assistant, whether it is a REQUEST or TALK.
@@ -104,6 +119,8 @@ def by_rules(text: str, conversing: bool) -> Judgement | None:
         return Judgement(TALK, "rule")
     if _ACT_START.match(said) or _FACT_QUESTION.match(said):
         return Judgement(ACT, "rule")
+    if _DIRECT.match(said):
+        return Judgement(ACT, "rule", confidence=0.8, notes=[DIRECT])
     if conversing and len(low.split()) <= 4:
         # "gulzar ali", "the blue one", "maybe tomorrow": in a conversation, a fragment
         # is a reply, never an order.

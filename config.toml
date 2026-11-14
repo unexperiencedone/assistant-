@@ -10,8 +10,11 @@ creator = "Aakshant Kumar"   # the answer to "who created you"; the claim "I cre
 wake_word = "nova"
 wake_word_optional = true   # your voice is enough (voice ID): commands and clear requests work without "Nova"
 pointing = true             # "how do I present my screen?" rings the button on screen; "do it" presses it
-# Extra spellings to accept when speech recognition mishears the wake word.
-wake_aliases = []
+# Extra spellings to accept when speech recognition mishears the wake word. "Noa" was
+# heard for "Nova" on 2026-11-10 and the question was dropped as not for Nova.
+wake_aliases = ["noa", "noah"]
+# Every "was that said to Nova?" decision, for tuning the rules. "" turns it off.
+addressing_log = "data/addressing.jsonl"
 # When you can reply without the wake word: "questions" = after "Hey Nova" on its
 # own or when Nova asked you something; "always" = after every reply; "off".
 follow_up = "questions"
