@@ -17,6 +17,7 @@ phrases = ["play some lofi"]
 [[steps]]
 do = "media"
 key = "play_pause"
+expect = "playing"
 '''
 
 

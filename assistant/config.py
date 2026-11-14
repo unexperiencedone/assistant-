@@ -19,12 +19,21 @@ class AssistantSettings:
     # Who the assistant says made it. Whatever runs underneath is an implementation
     # detail; this is the answer to "who are you" (assistant/persona/).
     maker: str = "Kaiketsu Tech"
+    # The person who created the assistant: the fixed answer to "who created you". A claim
+    # to be that person is settled by voice, never by this name (persona/creator.py).
+    creator: str = ""
     # Catch a known script said a different way (assistant/matching.py), and when the
     # rules cannot decide, let a free Groq model choose between a script and the agent.
     loose_matching: bool = True
     loose_classifier: bool = True
+    # Point at buttons on the real screen ("how do I present my screen?") and press them
+    # ("do it", "present my screen"): assistant/pointing.py. GNOME only.
+    pointing: bool = True
     wake_word: str = "nova"
     wake_aliases: list[str] = field(default_factory=list)  # extra spellings Whisper produces for the wake word
+    # Every "was that said to Nova?" decision on speech, one JSON line each
+    # (assistant/addressing.py). "" turns the log off.
+    addressing_log: str = "data/addressing.jsonl"
     # Speak without "Nova" -- only while voice ID is enrolled and enforcing, so it is
     # always the owner speaking. Without the wake word Nova acts on commands and clear
     # requests and keeps an ongoing conversation going; side chatter is ignored.
@@ -34,6 +43,17 @@ class AssistantSettings:
     follow_up: str = "questions"
     follow_up_seconds: float = 8
     filler_after_seconds: float = 1.5
+
+
+@dataclass
+class CommandSettings:
+    """Commands by meaning (assistant/commands, commands.toml at the repo root)."""
+    enabled: bool = True
+    path: str = "commands.toml"
+    # Ask the free model for a frame when the rules cannot tell. Off: rules only.
+    model: bool = True
+    # The owner's usual sites, by the name he says: "open the news" opens the first.
+    sites: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass
@@ -50,6 +70,9 @@ class SpeechSettings:
     incomplete_wait_seconds: float = 4.0  # total wait when the sentence sounds unfinished
     phrase_time_limit: float = 30
     min_avg_logprob: float = -1.0         # Whisper confidence below this is treated as noise (see audio/gate.py)
+    microphone: str = ""                  # Linux: part of an input's name ("Digital Microphone"); "" = the default, unless it hears nothing
+    barge_in: bool = True                 # talk over Nova and it stops to listen (Linux, PipeWire echo cancellation)
+    barge_in_ms: int = 250                # how much continuous speech counts as an interruption
 
 
 @dataclass
@@ -61,10 +84,13 @@ class VoiceSettings:
     rule was about that failure rather than about the cloud, so `fish` is allowed on one
     condition: every sentence it cannot deliver is spoken by SAPI instead, immediately.
     A voice that changes partway through is odd for a moment; silence is a bug."""
-    engine: str = "auto"  # auto | sapi (Windows) | pyttsx3 | fish
+    engine: str = "auto"  # auto | sapi (Windows) | local (Piper/speech-dispatcher on Linux) | pyttsx3 | fish
     rate: int = 0
     volume: int = 100
     voice_contains: str = ""
+    # Linux's local voice (assistant/linux/voices.py): a Piper model name, downloaded once
+    # into data/models/piper, or "spd" for speech-dispatcher. SAPI plays this part on Windows.
+    local_voice: str = "en_US-lessac-medium"
     # Fish Audio S2.1 (assistant/audio/fish.py). The key lives in .env, never here.
     fish_key_env: str = "FISH_AUDIO_S2.1_PRO"
     fish_model: str = "s2.1-pro-free"
@@ -118,6 +144,9 @@ class ChatAgentSettings:
     # to Claude Code instead of handing the user a dead end and asking them to re-route
     # it themselves. Off means a failure is reported as a failure.
     escalate_to_claude: bool = True
+    # Rounds in a row that got nowhere (a repeated call, a repeated result, a failure)
+    # before the loop stops and says why. With max_tool_calls = 0 it is the only limit.
+    stall_rounds: int = 3
 
 
 @dataclass
@@ -138,6 +167,58 @@ class OpenRouterAgentSettings(ChatAgentSettings):
 
 
 @dataclass
+class NvidiaAgentSettings(ChatAgentSettings):
+    # NVIDIA's own hosted endpoints (build.nvidia.com). Nemotron 3 Ultra answered a tool
+    # call in about a second with thinking off, and its long context is what lets it do a
+    # research job itself: search, read several sources, write the report. The budgets
+    # below are bigger than Groq's on purpose -- Groq's are sized to its 8,000-token
+    # per-minute free tier, which this endpoint doesn't share.
+    model: str = "nvidia/nemotron-3-ultra-550b-a55b"
+    api_key_env: str = "NVIDIA_API_KEY"
+    # chat_template_kwargs.enable_thinking. "research": on for turns that may write a
+    # report (accuracy), off for quick commands (1.1 s a round instead of 2.7 s). "on" | "off".
+    thinking: str = "research"
+    fallback: str = "groq"        # a free brain to try when this one is down, before Claude
+    # When a reply comes back garbled (a broken server: scrambled tokens, loops, bad tool
+    # JSON -- agents/garble.py), the same request goes to the next model in
+    # fallback_models, and the broken one is skipped for degrade_minutes before it is
+    # tried again. If they are all garbled, the turn goes to `fallback` (Groq): a
+    # different provider entirely.
+    # The 550B model broke on its own one day (Nov 2026) while Lightning and Mistral on
+    # the same endpoint were fine, so the fallback is per model, in this order.
+    fallback_models: list[str] = field(default_factory=lambda: ["nvidia/nemotron-3.5-lightning-30b-a3b"])
+    degrade_minutes: float = 10
+    max_tool_calls: int = 0       # no cap: the stall watch ends a loop that stops progressing
+    max_tokens: int = 16000       # the reasoning plus a whole report in one write_report argument
+    timeout: float = 180
+    tool_result_chars: int = 6000
+    stale_tool_chars: int = 600
+    history_chars: int = 60000
+
+
+@dataclass
+class OpencodeAgentSettings:
+    # opencode (open-source coding agent) driving Nemotron on NVIDIA's endpoint: Claude
+    # Code's kind of tools on a free model. Its shell is limited by `policy`.
+    executable: str = "opencode"
+    model: str = "nvidia/nvidia/nemotron-3-ultra-550b-a55b"
+    api_key_env: str = "NVIDIA_API_KEY"   # opencode reads it from the environment itself
+    agent: str = ""                       # opencode's own agent ("" = its default, build)
+    policy: str = ""                      # "" = assistant/agents/opencode_policy.json
+
+
+@dataclass
+class ResearchSettings:
+    # The research_report tool (assistant/research): plan, gather, notes, draft, standard,
+    # fact check, save -- fixed steps, each checked before the next. Runs on `brain`.
+    enabled: bool = True
+    brain: str = "nvidia"
+    max_sources: int = 8
+    judge_batch: int = 10            # claims per fact-check call
+    trace_dir: str = "data/research"  # every run's plan, sources, facts and verdicts
+
+
+@dataclass
 class AgentSettings:
     default: str = "claude"
     # How many agent tasks may run at once. Each extra task opens its own agent session,
@@ -149,16 +230,24 @@ class AgentSettings:
     antigravity: AntigravityAgentSettings = field(default_factory=AntigravityAgentSettings)
     openrouter: OpenRouterAgentSettings = field(default_factory=OpenRouterAgentSettings)
     groq: GroqAgentSettings = field(default_factory=GroqAgentSettings)
+    nvidia: NvidiaAgentSettings = field(default_factory=NvidiaAgentSettings)
+    opencode: OpencodeAgentSettings = field(default_factory=OpencodeAgentSettings)
 
 
 @dataclass
 class UISettings:
     # browser: canvas in your browser | window: native app window | tray: start hidden in the tray
+    # widgets: no dashboard at start -- a floating Nova button, a small panel it opens with
+    #          your requests and the facts that go with them, and a mini monitor of what Nova
+    #          is doing; the full canvas stays one shortcut away (ui/shell.py, docs/linux.md)
     mode: str = "browser"
+    orb: bool = True        # widgets mode: the floating Nova button
+    monitor: bool = True    # widgets mode: the mini monitor, shown at start (hide it any time)
     hotkey: str = "ctrl+alt+n"  # toggles the canvas window in window/tray mode
     # Summons Nova over whatever app is in front: it reads the selection and the screen
     # first, then answers in place (assistant/screen_context.py). Empty turns it off.
     overlay_hotkey: str = "ctrl+alt+h"
+    monitor_hotkey: str = "ctrl+alt+m"   # widgets mode: show or hide the mini monitor ("" = none)
     terminal_dashboard: bool = True
     web_dashboard: bool = True  # the canvas server; needed by every mode
     web_port: int = 8765
@@ -196,6 +285,11 @@ class VoiceIdSettings:
     model: str = "data/models/wespeaker_en_voxceleb_resnet34.onnx"
     profile: str = "data/voiceprint.json"
     log: str = "data/voice_scores.jsonl"
+    # The creator's voiceprint. Present only on the creator's own machine (data/ is never
+    # committed or shipped), which is why only that copy of Nova can answer "yes, you
+    # created me". Made from a shell with `nova creator enrol`, never by voice or a tool.
+    creator_profile: str = "data/creator_voice.json"
+    creator_threshold: float = 0.5   # stricter than the everyday bar: a wrong yes here is the whole failure
 
 
 @dataclass
@@ -479,6 +573,9 @@ class BrowserSettings:
     instead of page text; and Playwright in a dedicated Nova profile, the fallback."""
     enabled: bool = True
     driver: str = "auto"   # auto: the extension when it's connected, else Playwright | extension | playwright
+    # Which of your Chrome profiles a page Nova opens goes to (Linux: --profile-directory).
+    # Never a blank one: anything you are meant to see or act on needs your logins.
+    chrome_profile: str = "Default"
 
 
 @dataclass
@@ -574,6 +671,7 @@ class Settings:
     speech: SpeechSettings = field(default_factory=SpeechSettings)
     voice: VoiceSettings = field(default_factory=VoiceSettings)
     agents: AgentSettings = field(default_factory=AgentSettings)
+    research: ResearchSettings = field(default_factory=ResearchSettings)
     ui: UISettings = field(default_factory=UISettings)
     local: LocalSettings = field(default_factory=LocalSettings)
     automations: AutomationSettings = field(default_factory=AutomationSettings)
@@ -602,6 +700,7 @@ class Settings:
     narrator: NarratorSettings = field(default_factory=NarratorSettings)
     reader: ReaderSettings = field(default_factory=ReaderSettings)
     browser: BrowserSettings = field(default_factory=BrowserSettings)
+    commands: CommandSettings = field(default_factory=CommandSettings)
     # Folder containing config.toml; relative paths in the config resolve against it.
     base_dir: Path = field(default_factory=lambda: APP_DIR)
 
@@ -654,4 +753,29 @@ def load_settings(path: str | Path = DEFAULT_CONFIG) -> Settings:
         settings.base_dir = path.parent
     else:
         print(f"[config] {path} not found, using defaults")
+    _expand_paths(settings)
     return settings
+
+
+def _expand(value: str) -> str:
+    """~ and $VARS in a configured folder. Only a value that looks like a path changes:
+    an [showcase] ignore entry can also be a bare folder name ("github_profile")."""
+    if not isinstance(value, str) or not value.strip() or not (value.startswith(("~", "$", "/")) or "/" in value):
+        return value
+    return os.path.expanduser(os.path.expandvars(value))
+
+
+def _expand_paths(settings: Settings) -> None:
+    """The folders that point outside Nova (projects, the video studio, the portfolio),
+    so config.toml can say ~/DATA/... on Linux. Several modules read these directly, so
+    they are expanded once here rather than in each reader."""
+    for section, key in (("video", "folder"), ("articles", "portfolio"), ("local", "roots"),
+                         ("showcase", "roots"), ("showcase", "ignore"), ("skills", "paths")):
+        part = getattr(settings, section, None)
+        if part is None or not hasattr(part, key):
+            continue
+        value = getattr(part, key)
+        if isinstance(value, list):
+            setattr(part, key, [_expand(v) for v in value])
+        else:
+            setattr(part, key, _expand(value))

@@ -9,18 +9,9 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-_FILLER = re.compile(r"^(?:ok(?:ay)?|hey|so|um+|uh+|please|now|alright)[\s,]+", re.I)
-# Lead-ins that carry no instruction of their own. Without these, "okay do one thing,
-# clear all the plans" misses the rule that "clear the plans" matches, falls through to
-# an agent, and gets answered about saved automations instead -- which is a wrong answer
-# to a question Nova could have handled locally and for nothing.
-_LEAD = re.compile(
-    r"^(?:(?:can|could|would|will)\s+you(?:\s+please)?"
-    r"|do\s+one\s+thing"
-    r"|i\s+(?:want|need)\s+you\s+to"
-    r"|go\s+ahead\s+and"
-    r"|let'?s"
-    r"|just)[\s,]+", re.I)
+# Lead-ins that carry no instruction of their own ("okay do one thing, clear all the
+# plans" must reach the rule that "clear the plans" matches) are taken off by the shared
+# normaliser, assistant/normalise.py, which every matcher now uses.
 
 
 @dataclass
@@ -36,7 +27,12 @@ _RULES: list[tuple[str, re.Pattern[str]]] = [
         ("quit", r"^(?:goodbye|good ?bye|exit|quit|shut ?down)(?: assistant)?[.!]?$"),
         # -- whose voice (assistant/audio/voiceid.py) -----------------------------------
         ("voice_forget", r"^(?:forget|delete|reset|clear|remove)\s+my\s+voice(?:\s*print)?\b"),
-        ("voice_enrol", r"^(?:learn|remember|recogni[sz]e|enrol+|register|memori[sz]e|train on)\s+my\s+voice\b"
+        # "Okay, now I'll re-learn my voice" was dropped as not-for-me and then answered by a
+        # model as a question about voice cloning (2026-11-13): said as a statement, and
+        # "re-learn" was not a verb here.
+        ("voice_enrol", r"^(?:(?:ok(?:ay)?|so|now|and|alright)[\s,]+)*"
+                        r"(?:(?:i(?:'ll| will| want to| wanna| need to| am going to|'m going to)|let me|let'?s|please|can you|could you)\s+)?"
+                        r"(?:re-?\s?)?(?:learn|remember|recogni[sz]e|enrol+|register|memori[sz]e|train(?: on)?|update|redo)\s+my\s+voice\b"
                         r"|^(?:set ?up|start)\s+voice\s*(?:id|print|recognition)\b"),
         ("voice_report", r"^(?:how(?:'s| is)|check)\s+(?:the\s+)?voice\s*(?:id|print|check|recognition)\b"
                          r"|^do you (?:know|recogni[sz]e) my voice\b"),
@@ -50,6 +46,21 @@ _RULES: list[tuple[str, re.Pattern[str]]] = [
         # By name, resolved against your contacts before anything is dialled or sent.
         ("phone_sms_name", r"^(?:text|message|sms)\s+(?P<name>(?!it\b|its\b|the\b|a\b|an\b|this\b|that\b|them\b|him\b|her\b|his\b|us\b|me\b|my\b|you\b|your\b|back\b|off\b|out\b|in\b|up\b|on\b|for\b|about\b|later\b|now\b|again\b|someone\b|somebody\b|everyone\b)[a-z][a-z.'-]{1,20}(?:\s+[a-z][a-z.'-]{1,20}){0,2})\s+"
                            r"(?:saying|that|with)\s+(?P<body>.+)$"),
+        # "That was for you": the last sentence dropped as not-for-me was Nova's after all
+        # (controller._intent_that_was_for_you replays it). Anchored at both ends so
+        # "yes you can" and "I was talking to you about the budget" stay what they are.
+        ("that_was_for_you", r"^(?:(?:no|yes|yeah|but|hey|nova|oh)[\s,]+)*"
+                             r"(?:that\s+was\s+for\s+you|i\s+was\s+talking\s+to\s+you|i(?:'m|\s+am)\s+talking\s+to\s+you"
+                             r"|(?:yes|yeah)[\s,]+you|i\s+meant\s+you|that\s+was\s+to\s+you|i\s+asked\s+you)"
+                             r"(?:[\s,]+nova)?[\s.!]*$"),
+        # A claim about the speaker, settled by voice and never by a model (persona/creator.py).
+        ("creator_claim", r"^(?:(?:hey|so|well|listen|look|you\s+know|but|and|no|yes|actually)[\s,]+)*"
+                          r"(?:i(?:\s+am|'m|\s+have|'ve)?\s+(?:the\s+one\s+(?:who|that)\s+)?"
+                          r"(?:created?|made|make|built|build|wrote|designed?|developed?|coded?|programmed|invented)\s+(?:you|u|nova)\b"
+                          r"|i(?:\s+am|'m)\s+(?:your|ur|nova'?s|the)\s+(?:creator|maker|developer|inventor|author|father|dad|founder)\b"
+                          r"|am\s+i\s+(?:your|ur|nova'?s|the)\s+(?:creator|maker|developer|inventor|author|father|dad|founder)\b"
+                          r"|did\s+i\s+(?:create|make|build|write|design|develop|code|program|invent)\s+(?:you|u|nova)\b"
+                          r"|(?:do\s+you\s+know\s+)?who\s+(?:am\s+i|i\s+am)\b)"),
         ("identity", r"^(?:so\s+)?(?:who|what)\s+(?:are|r)\s+(?:you|u)\b"
                      r"|^what(?:.?s| is)\s+your\s+name\b"
                      r"|^(?:introduce|describe|explain)\s+yourself\b"
@@ -83,7 +94,11 @@ _RULES: list[tuple[str, re.Pattern[str]]] = [
         ("phone_notify", r"^(?:notify|ping)\s+my\s+phone\s+(?:saying|with|that)?\s*(?P<body>.+)$"),
         ("phone_status", r"^(?:is\s+)?my\s+phone\s+(?:there|on(?:line)?|connected|reachable)\b"),
         ("cancel_agent", r"^(?:cancel|abort|kill|stop)(?:\s+(?:the|all|both|every))*\s*(?:task|tasks|job|jobs|agent|work|run|execution|everything|it all)\b"),
-        ("stop_speaking", r"^(?:stop|quiet|shush|shut up|be quiet|enough|that's enough|never ?mind)[.!]?$"),
+        # "Ok, stop now!" said over a long reply matched nothing (2026-11-13). The tail is a
+        # closed list so "stop the music" and "stop the task" stay what they are.
+        ("stop_speaking", r"^(?:(?:ok(?:ay)?|hey|please|nova|alright)[\s,]+)*"
+                          r"(?:stop|quiet|shush|shut up|be quiet|enough|that's enough|never ?mind|hold on|bas|ruko|chup)"
+                          r"(?:[\s,]+(?:now|it|please|talking|speaking|nova|there|karo|ho ja))*[.!]?$"),
         ("switch_backend", r"^(?:use|switch to|change to|swap to|go with)\s+(?:the\s+)?(?P<backend>claude(?: code)?|cloud|clod|anti[- ]?gravity|gravity|agy|gemini|open ?router|router|free models?|groq|gro[ck]k?|rock|llama|lama|fast model)\b"),
         ("delegate", r"^(?:tell|ask|have|get)\s+(?P<backend>claude(?: code)?|cloud|anti[- ]?gravity|gravity|agy|groq|gro[ck]k?|llama)\s+(?:to\s+)?(?P<task>.+)$"),
         # -- talk modes (assistant/conversation.py) -----------------------------------
@@ -121,7 +136,24 @@ _RULES: list[tuple[str, re.Pattern[str]]] = [
         ("execute_plan", r"^(?:go ahead|execute|run|start|kick off|ship|do)(?: it| the plan| this| that| work(?:ing)?)?[.!]?$|^(?:execute|run|start)(?: the)? plan\b|^let'?s do it\b"),
         # A question about progress must never be queued behind the task it asks about,
         # which is what happened to "so how much part of the research is done".
+        # Widgets mode's small windows (ui/shell.py): the mini monitor, the task panel, the orb.
+        ("window_show", r"^(?:show|open|bring up|bring back)\s+(?:me\s+)?(?:the\s+|my\s+)?(?P<which>mini\s+monitor|monitor|task\s+panel|panel|tasks|widgets|nova\s+button|button|orb)\b"),
+        ("window_hide", r"^(?:hide|close|dismiss|put away)\s+(?:the\s+|my\s+)?(?P<which>mini\s+monitor|monitor|task\s+panel|panel|tasks|widgets|nova\s+button|button|orb)\b"),
+        # This laptop, read from the kernel without a model (assistant/linux/system_status.py).
+        ("laptop_health", r"^why\s+is\s+(?:my\s+|the\s+|this\s+)?(?:laptop|computer|pc|system|machine)\s+(?:so\s+|running\s+)?(?:slow|laggy|lagging|hot|loud|hanging|stuck)\b"
+                          r"|^what'?s?\s+(?:is\s+)?(?:using|eating|hogging)\s+(?:all\s+)?(?:my\s+|the\s+)?(?:cpu|processor|memory|ram)\b"
+                          r"|^(?:how'?s|how\s+is)\s+(?:my\s+|the\s+|this\s+)?(?:laptop|computer|pc|system|machine)(?:\s+doing)?\s*\??$"
+                          r"|^(?:system|laptop|computer)\s+(?:health|status|check)\b"
+                          r"|^(?:laptop|computer)(?:'s)?\s+battery\b"
+                          r"|^how\s+much\s+battery\s+(?:do\s+i\s+have|is\s+left|(?:is\s+)?(?:left\s+)?on\s+(?:my|the|this)\s+(?:laptop|computer))\b"),
+        # The desktop's notifications, kept locally (assistant/linux/notifications.py).
+        ("what_did_i_miss", r"^what\s+did\s+i\s+miss\b"
+                            r"|^(?:any|read(?:\s+me)?|show(?:\s+me)?|check|what\s+are)\s+(?:my\s+|the\s+|new\s+|recent\s+)*notifications\b(?!.*\bphone\b)"
+                            r"|^(?:did\s+)?anything\s+(?:new\s+)?come\s+in\b"),
+        ("now_playing", r"^(?:what'?s|what\s+is)\s+(?:playing|this\s+song|the\s+song|on\s+spotify)\b"
+                        r"|^(?:what|which)\s+song\s+(?:is\s+)?(?:this|playing|on)\b"),
         ("status", r"^(?:status|progress)\b"
+                   r"|^what'?s\s+(?:the\s+)?(?:status|progress)\b"
                    r"|^what(?:'?s|s| is)? (?:it|the agent|claude|antigravity|groq|nova) doing\b"
                    r"|^how'?s it going\b"
                    r"|^are you (?:done|finished|still (?:working|on it|going))\b"
@@ -163,8 +195,10 @@ _RULES: list[tuple[str, re.Pattern[str]]] = [
         ("recap", r"^(?:what did (?:we|i|you) (?:do|work on|get done)|(?:give me a |quick )?recap|summari[sz]e (?:the |this |my |our )?(?:session|work|day))(?:\s+(?:in |for |from |of )?(?P<when>today|yesterday|this session|(?:the )?(?:last|previous) session))?\b"),
         # -- the reader window (assistant/reader.py) ---------------------------------
         ("hide_reader", r"^(?:close|hide|dismiss|get rid of)\s+(?:the\s+)?(?:reader|document|report|that window|the window)"),
+        # Anchored at the end: "open the documents", "put this song on repeat", "show it in
+        # files" and "open its folder" all opened the reader before (golden set, 2026-11-14).
         ("show_reader", r"^(?:show|open|bring up|put)\s+(?:me\s+)?(?:that|this|it|the\s+(?:reader|document|report|last answer))"
-                        r"(?:\s+(?:on|up|on\s+screen|back))?"
+                        r"(?:\s+(?:on|up|on\s+screen|back|again))?[.!?]*$"
                         r"|^(?:let me )?read\s+(?:that|it|the\s+(?:document|report))"
                         r"|^on\s+screen"),
         # -- AfterThought, the proactive memory (assistant/afterthought) -------------------
@@ -267,6 +301,18 @@ _RULES: list[tuple[str, re.Pattern[str]]] = [
         ("list_automations", r"^(?:list|show|what are)(?: me)?(?: my| the)? (?:automations|macros|routines|scripts)\b"),
         ("remember_automation", r"^(?:remember|teach yourself|learn from)\s+(?:how you (?:did|do)\s+)?(?:that|this|it)\b.*$"
                                  r"|^(?:save|turn)\s+(?:that|this|it)(?:\s+one)?\s+(?:as|into)\s+(?:an?\s+)?(?:automation|instant\s+command|macro|script)\b.*$"),
+        # -- pointing at things on screen (assistant/pointing.py, controller_pointing.py) --
+        # Each falls through to the agent when nothing on screen fits, so "how do I cook
+        # rice" still gets an answer. Before find_item, which would take "where is the
+        # mute button" for a file search.
+        ("do_pointed", r"^(?:(?:yes|yeah|yep|sure|ok(?:ay)?)[,\s]+)?(?:do\s+it|do\s+that|click\s+(?:it|that)|press\s+(?:it|that)"
+                       r"|tap\s+(?:it|that)|go\s+ahead(?:\s+and\s+(?:click|press)\s+it)?)(?:\s+(?:for\s+me|now|please))?[.!]*$"),
+        ("point_at", r"^(?:how\s+(?:do|can|could|would|should)\s+i|how\s+to)\s+(?P<what>.{2,80}?)[?.!]*$"
+                     r"|^where(?:'s|\s+is|\s+are|\s+do\s+i\s+find|\s+can\s+i\s+find)\s+(?:the\s+)?(?P<what2>.{2,60}?)\s+"
+                     r"(?:button|option|icon|setting|menu|tab|toggle|switch|control)s?(?:\s+(?:here|on\s+(?:this|the)\s+screen))?[?.!]*$"
+                     r"|^show\s+me\s+(?:where\s+(?:is\s+|to\s+)?|how\s+to\s+|which\s+button\s+)(?P<what3>.{2,60}?)[?.!]*$"
+                     r"|^point\s+(?:at|to|out)\s+(?:the\s+)?(?P<what4>.{2,60}?)[?.!]*$"),
+        ("click_on_screen", r"^(?:click|press|tap|hit)\s+(?:on\s+)?(?:the\s+)?(?P<what>(?!it\b|that\b).{2,60}?)(?:\s+button)?[.!]*$"),
         # Local computer commands (handled by assistant/system/voice.py; they fall
         # through to the agent when nothing on disk matches confidently).
         ("wrong_result", r"^(?:no[,.!]?\s+)?(?:(?:not|wrong)\s+(?:that|this|the)?\s*(?:one|file|folder|app)|(?:(?:open|i meant|i mean)\s+)?the other (?:one|file|folder|app)|that'?s (?:the )?wrong(?: one| file| folder| app)?)[.!]?$"),
@@ -278,7 +324,9 @@ _RULES: list[tuple[str, re.Pattern[str]]] = [
         ("find_item", r"^(?:find|search for|locate|where(?:'s| is| are))\s+(?:my\s+|the\s+|a\s+|an\s+)?(?:(?P<kind>file|folder|directory|app|application|program)\s+(?:called\s+|named\s+)?)?(?P<target>.+?)(?:\s+(?P<kind2>file|folder|directory|app))?$"),
         # Not "open X and prompt it to ..." or "open X in antigravity": opening is only the
         # first half of those, and the target came out as "claude and prompt it to write a poem".
+        # Nor "open X and open Y in it": a second command after "and" needs more than a file search.
         ("open_item", r"^(?!.*\band\s+(?:prompt|ask|tell|get|have|make)\s+(?:it|him|her|them)\b)"
+                      r"(?!.*\band\s+(?:then\s+)?(?:open|play|close|search|find|go|create|make|write|run|start|fill|book)\b)"
                       r"(?!.*\bin\s+anti[- ]?gravity\b)(?:open|launch)\s+(?:up\s+)?(?:my\s+|the\s+|a\s+)?(?:(?P<kind>file|folder|directory|app|application|program)\s+(?:called\s+|named\s+)?)?(?P<target>.+?)(?:\s+(?P<kind2>file|folder|directory|app))?$"),
     ]
 ]
@@ -289,12 +337,11 @@ _NUMBERS = {w: str(i) for i, w in enumerate("one two three four five six seven e
 
 
 def normalize(text: str) -> str:
-    text = text.strip().strip("\"'")
-    previous = None
-    while previous != text:
-        previous = text
-        text = _LEAD.sub("", _FILLER.sub("", text))
-    return text.strip()
+    """The shared clean-up (assistant/normalise.py), in the speaker's case: intent
+    arguments such as a text message's body keep their capitals."""
+    from .normalise import normalise
+
+    return normalise(text).cased
 
 
 def match_intent(text: str) -> Intent | None:
@@ -339,6 +386,25 @@ def strip_wake_word(text: str, wake_word: str, aliases: list[str] | tuple[str, .
     m = _wake_pattern(wake_word, tuple(aliases)).match(text)
     return (True, text[m.end():]) if m else (False, text)
 
+
+
+def names_wake_word(text: str, wake_word: str, aliases: list[str] | tuple[str, ...] = ()) -> tuple[bool, str]:
+    """(said the name anywhere, text without a closing ", Nova").
+
+    strip_wake_word only accepts the name at the start, which is right for a stranger's
+    voice ("I told Nova" on a video must not count). For the owner's verified voice it
+    dropped real requests as "not for me": "Okay, goodbye Nova", "I couldn't point this
+    time Nova- no, I meant the home folder". Only the name itself and configured
+    aliases count here, not the looser mishearings ("no va", "noah") used at the start.
+    """
+    if not wake_word:
+        return False, text
+    names = sorted({wake_word.lower(), *(a.lower() for a in aliases)}, key=len, reverse=True)
+    alt = "|".join(re.escape(n).replace(r"\ ", r"[\s-]?") for n in names)
+    if not re.search(rf"\b(?:{alt})\b", text, re.I):
+        return False, text
+    rest = re.sub(rf"[\s,.;:-]*\b(?:{alt})\b[\s.!?]*$", "", text, flags=re.I).strip()
+    return True, rest or text
 
 # One plain phrasing per intent worth catching loosely, for assistant/matching.py. The
 # strict rules above stay the only fast path; these are what a near miss is compared

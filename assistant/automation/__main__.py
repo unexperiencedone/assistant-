@@ -47,7 +47,13 @@ def ui_main(argv: list[str]) -> int:
         p.add_argument("--exact", action="store_true", help="no prefix/substring fallback on the name")
     p = sub.add_parser("type"); p.add_argument("window"); p.add_argument("text"); p.add_argument("--into", default="")
     p = sub.add_parser("keys"); p.add_argument("window"); p.add_argument("keys")
+    p = sub.add_parser("point", help='ring a button on the real screen: ui point "share screen" [--click]')
+    p.add_argument("words", nargs="?", default=""); p.add_argument("--click", action="store_true")
+    p.add_argument("--seconds", type=float, default=9); p.add_argument("--list", action="store_true",
+                                                                        help="what could be pointed at, in the window in front")
     args = parser.parse_args(argv)
+    if args.cmd == "point":
+        return point_main(args)
 
     try:
         if args.cmd == "windows":
@@ -68,6 +74,41 @@ def ui_main(argv: list[str]) -> int:
             print("sent")
     except desktop.AutomationError as exc:
         print(exc)
+        return 1
+    return 0
+
+
+def point_main(args) -> int:
+    """`ui point`: the window in front, its controls, one ringed (and pressed with --click)."""
+    from .. import pointing
+
+    found = pointing.scene()
+    title = found.window.get("title", "")
+    if not found.targets:
+        print(f"nothing to point at in '{title}': {found.why or 'no named controls'}")
+        return 1
+    if args.list or not args.words:
+        for t in found.targets[:80]:
+            print(f"{t.role}\t{t.name}" + ("\t(risky)" if t.risky else ""))
+        return 0
+    target = pointing.choose(pointing.wanted(args.words) or args.words, found)
+    if target is None:
+        near = ", ".join(t.name for t in pointing.rank(args.words, found.targets)[:5])
+        print(f"no control in '{title}' plainly matches '{args.words}'." + (f" Closest: {near}" if near else "")
+              + " Run with --list and use an exact name.")
+        return 1
+    drawn = pointing.show([target], f"“{target.name}”", seconds=args.seconds, window=found.window)
+    where = pointing.where(target, found.window) if drawn else "(not drawn: its position looked wrong)"
+    if not args.click:
+        print(f"pointed\t{target.name}\t{where}")
+        return 0
+    if target.risky:
+        print(f"refused\t{target.name} sends, pays or deletes something: ask the user, then press it yourself")
+        return 1
+    try:
+        print(f"pressed\t{target.name}\t{pointing.press(target)[:200]}")
+    except pointing.PressError as exc:
+        print(f"failed\t{target.name}\t{exc}")
         return 1
     return 0
 
@@ -215,6 +256,11 @@ def macro_main(argv: list[str]) -> int:
     sub = parser.add_subparsers(dest="cmd", required=True)
     sub.add_parser("list")
     p = sub.add_parser("run"); p.add_argument("phrase", help="a trigger phrase or the automation's name")
+    sub.add_parser("doctor", help="is each automation fit to run here? [name] [--live] [--pending]")
+    if argv and argv[0] == "doctor":
+        from .doctor import main as doctor_main
+
+        return doctor_main(argv[1:], automations_dir())
     args = parser.parse_args(argv)
 
     macros = load_macros(automations_dir())

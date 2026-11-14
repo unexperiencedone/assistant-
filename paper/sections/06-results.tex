@@ -1,0 +1,217 @@
+\section{Results}
+\label{sec:results}
+
+\subsection{Where requests went}
+\label{sec:routes}
+
+In the \nvWinDays-day window the owner made \nvNUser requests, and Nova started \nvNBackground background requests of its own. \Cref{fig:routes} shows where each went. Of the owner's requests, \nvNScripted (\nvPctScripted\%) were answered by a script with no model at all, \nvNFree (\nvPctFree\%) by the free model alone, \nvNHandoff (\nvPctHandoff\%) by the free model handing the job to Claude, and \nvNPaidDirect (\nvPctPaidDirect\%) by a subscription agent directly. In all, \nvNNoPaid of the owner's requests (\nvPctNoPaid\%) never reached a paid model.
+
+\begin{figure}[tb]
+\centering
+\begin{tikzpicture}
+\begin{axis}[xbar stacked, width=0.86\linewidth, height=40mm, bar width=7.5mm,
+  xmin=0, xmax=100, xlabel={share of requests (\%)}, xtick={0,20,...,100},
+  ytick={0,1}, yticklabels from table={generated/routes_stack.dat}{pop}, enlarge y limits=0.55,
+  axis x line*=bottom, axis y line*=left, y axis line style={draw=none}, ytick style={draw=none},
+  legend style={at={(0.5,1.04)}, anchor=south, legend columns=4, draw=none, /tikz/every even column/.append style={column sep=8pt}},
+  legend cell align=left, nodes near coords, point meta=explicit symbolic,
+  every node near coord/.append style={font=\sffamily\scriptsize, text=white}]
+\addplot+[fill=accentdeep, draw=white] table[x=scripted, y=idx, meta=ls] {generated/routes_stack.dat};
+\addplot+[fill=accent!70, draw=white] table[x=free, y=idx, meta=lf] {generated/routes_stack.dat};
+\addplot+[fill=slate, draw=white] table[x=handoff, y=idx, meta=lh] {generated/routes_stack.dat};
+\addplot+[fill=ink, draw=white] table[x=paid, y=idx, meta=lp] {generated/routes_stack.dat};
+\legend{Scripted (no model), Free model only, {Free model, then paid agent}, Paid agent directly}
+\end{axis}
+\end{tikzpicture}
+\caption{\textbf{Where requests went}\,---\,\nvPctNoPaid\% of the owner's \nvNUser requests never reached a paid model, but only \nvPctBgNoPaid\% of the \nvNBackground background requests Nova started by itself did: most of its own scheduled work went straight to, or was handed to, a subscription agent. Blue segments are free; grey and black reached a paid agent.}
+\label{fig:routes}
+\end{figure}
+
+The scripted share breaks down as \nvTierOneN instant intents and built-in local commands (\tier{1}), \nvTierTwoN saved automations matched by phrase (\tier{2}), \nvTierThreeN requests the loose matcher recognised (\nvNLooseAsk of them after asking ``did you mean\ldots?''; \tier{3}), and \nvTierFourN that the free classifier routed to a script (\tier{4}). Every handoff from the free model went to Claude rather than Antigravity, which in this window ran only when Claude returned no answer or for background jobs.
+
+Background work looked entirely different. Of the \nvNBackground requests Nova started itself, \nvNBgFree were finished by the free model, \nvNBgHandoff were handed to a subscription agent and \nvNBgPaidDirect went to one directly, so only \nvPctBgNoPaid\% avoided a paid model. Counting both kinds together, \nvPctNoPaidEveryone\% of all \nvNEveryone requests did. \Cref{sec:measurement} returns to why the three percentages differ and which one should be reported.
+
+\subsection{What the paid tier cost}
+\label{sec:cost}
+
+\Cref{tab:brains} gives each model service's usage in the window. Claude's \nvNClaudeWin turns used \nvClaudeTokensWinM million tokens, \nvCacheWin\% of whose input was read from the provider's prompt cache (\nvCacheAll\% over all recorded turns), and came to \usd{\nvCostWin} at list price. A median Claude turn consumed \nvMedTokensClaude tokens, because it carries the session's accumulated context, almost all of it cached; a median free-model turn consumed \nvMedTokensGroq.
+
+\begin{table}[tb]
+\centering\small
+\caption{\textbf{Usage by model service in the window}\,---\,a median Claude turn carries about \nvMedTokensClaude tokens of mostly cached context against \nvMedTokensGroq for a free-model turn, which is why keeping requests off the paid tier matters even on a flat subscription. Medians exclude turns that failed before reporting tokens.}
+\label{tab:brains}
+\begin{tabular}{@{}l r r r r r r@{}}
+\toprule
+Service & Turns & Tokens & Median tokens & Median time & List price & Failed \\
+\midrule
+Claude Code & \nvNClaudeWin & \nvClaudeTokensWinM\,M & \nvMedTokensClaude & \nvMedSecClaude\,s & \usd{\nvCostWin} & \nvNFailedClaudeWin \\
+Antigravity & \nvNAgyWin & \nvAgyTokensM\,M & \nvMedTokensAgy & \nvMedSecAgy\,s & quota only & \nvNFailedAgyWin \\
+Groq (free) & \nvNGroqWin & \nvGroqTokensWinK\,k & \nvMedTokensGroq & \nvMedSecGroq\,s & free & \nvNFailedGroqWin \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Who spent the money is the more surprising result. The owner's \nvNUser requests used \usd{\nvCostUser} of the \usd{\nvCostWin}, or \usd{\nvCostPerUserRequest} per request. Background work used \usd{\nvCostBg}, or \nvPctCostBg\%, and a single scheduled job, the hourly check for important email, accounted for \usd{\nvGoalCost} of it over \nvGoalRuns runs: \nvPctGoalCost\% of all Claude usage in the window. \Cref{fig:costhist} shows the distribution behind these totals. A median Claude turn cost \usd{\nvMedCost} (25th percentile \usd{\nvPtfCost}, 90th \usd{\nvPninetyCost}), and the dearest turns in the window were background jobs.
+
+\begin{figure}[tb]
+\centering
+\begin{tikzpicture}
+\begin{axis}[ybar, width=0.8\linewidth, height=48mm, bar width=4.2mm,
+  ymin=0, ylabel={Claude turns}, xlabel={list price of one turn (US\$)},
+  xtick=data, xticklabels from table={generated/costhist.dat}{label},
+  enlarge x limits=0.1, axis x line*=bottom, axis y line*=left, enlarge y limits={upper, value=0.12},
+  legend style={at={(0.5,1.02)}, anchor=south, legend columns=2, draw=none, /tikz/every even column/.append style={column sep=8pt}},
+  legend cell align=left,
+  nodes near coords, every node near coord/.append style={font=\sffamily\tiny, text=ink}]
+\addplot[fill=accent!70, draw=none] table[x=idx, y=user] {generated/costhist.dat};
+\addplot[fill=slate, draw=none] table[x=idx, y=background] {generated/costhist.dat};
+\legend{For the owner's requests, For background work}
+\end{axis}
+\end{tikzpicture}
+\caption{\textbf{What one Claude turn cost}\,---\,turns serving the owner's requests cluster below \usd{0.40}, while the dearest were Nova's own scheduled jobs, such as the hourly email check. The median turn cost \usd{\nvMedCost} at list price.}
+\label{fig:costhist}
+\end{figure}
+
+\Cref{sec:counterfactual} defines a simple scale for what the cheap tiers were worth. Had each of the \nvNNoPaid requests that avoided a paid model instead cost a median Claude turn, the owner's requests would have cost \usd{\nvCounterfactualMed} more, \nvCostRatioMed times what they did; at the 25th-percentile turn, \usd{\nvCounterfactualFloor} more, or \nvCostRatioFloor times.
+
+\subsection{How long requests took}
+\label{sec:latency}
+
+Cost and latency pointed the same way. \Cref{tab:latency} gives the time from request to answer by route. A script is chosen in microseconds; a request the free model finished took a median of \nvLatFreeMed\,s; and a request the free model handed to Claude took a median of \nvLatHandMed\,s, with a long tail. The one tier that adds latency to save cost is the free classifier, which spends about a second to avoid an agent turn that would take tens of seconds.
+
+\begin{table}[tb]
+\centering\small
+\caption{\textbf{Time to answer, by route}\,---\,the cheapest route that can answer is also the fastest, so in this design saving money never costs the owner time. Times for model routes include their tool calls (opening a page, playing a song); scripted routes are timed for the routing decision alone.}
+\label{tab:latency}
+\begin{tabular}{@{}l r r r r@{}}
+\toprule
+Route & Requests & Median & Interquartile range & 90th percentile \\
+\midrule
+Instant intent: the decision & \nvTierOneN & \nvUsRegex\,\textmu s & --- & --- \\
+Loose matcher: the decision & \nvTierThreeN & \nvUsLoose\,\textmu s & --- & --- \\
+Free model only & \nvNFree & \nvLatFreeMed\,s & \nvLatFreeQ\,s & \nvLatFreeNinety\,s \\
+Free model, then Claude & \nvNHandoff & \nvLatHandMed\,s & \nvLatHandQ\,s & \nvLatHandNinety\,s \\
+Subscription agent directly & \nvNPaidDirect & \nvLatPaidMed\,s & --- & --- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Did it get cheaper over time?}
+\label{sec:trend}
+
+The design's central claim is that the free share grows as the assistant learns. \Cref{fig:weekly} shows the weekly share of the owner's requests that avoided a paid model. It does not grow. It fell from \nvWeekOnePct\% in the first week to \nvWeekThreePct\% in the third and recovered to \nvWeekFivePct\% in the last, but the weeks differ up to \nvWeekRatio-fold in volume, and the share tracks what was asked: most of the third week's \nvWeekThreeN requests were jobs the free model handed to Claude. Over one month of one person's use, the trend the design is built to produce is not visible. The evidence for the promotion loop is therefore at the level of the mechanism, in \cref{sec:loop}, not in the cost curve.
+
+\begin{figure}[tb]
+\centering
+\begin{tikzpicture}
+\begin{axis}[ybar stacked, width=0.8\linewidth, height=52mm, bar width=7mm,
+  ymin=0, ymax=112, ylabel={owner's requests}, xtick=data,
+  xticklabels from table={generated/weekly.dat}{tick}, xticklabel style={align=center},
+  xlabel={week beginning}, enlarge x limits=0.14, axis x line*=bottom, axis y line*=left,
+  legend style={at={(0.99,0.98)}, anchor=north east}, legend cell align=left, reverse legend,
+  nodes near coords, point meta=explicit symbolic,
+  every node near coord/.append style={font=\sffamily\scriptsize\bfseries, text=accentdeep, anchor=south}]
+\addplot[fill=accentdeep, draw=white] table[x=idx, y=scripted, meta=ts] {generated/weekly.dat};
+\addplot[fill=accent!70, draw=white] table[x=idx, y=free, meta=tf] {generated/weekly.dat};
+\addplot[fill=slate, draw=white] table[x=idx, y=handoff, meta=th] {generated/weekly.dat};
+\addplot[fill=ink, draw=white] table[x=idx, y=paid, meta=tp] {generated/weekly.dat};
+\legend{Scripted, Free model only, Free then paid, Paid directly}
+\end{axis}
+\end{tikzpicture}
+\caption{\textbf{The free share, week by week}\,---\,the percentage over each bar is the share of that week's requests that never reached a paid model. It moves with the mix of requests rather than rising steadily, and the weeks are too few and too uneven to show the learning curve the design aims for. The first and last weeks are partial.}
+\label{fig:weekly}
+\end{figure}
+
+\subsection{The promotion loop}
+\label{sec:loop}
+
+Since mid-September, agent replies tagged \nvNTaskTypes distinct task types. \Cref{fig:tasks} shows how often each recurred: \nvNTaskOnce were seen once, \nvNTaskTwice twice and \nvNTaskThrice three times, at which point promotion is automatic. Most of what the owner asked a model to do, in other words, was asked once.
+
+\begin{figure}[tb]
+\centering
+\begin{tikzpicture}
+\begin{axis}[ybar, width=0.56\linewidth, height=46mm, bar width=6mm, ymin=0, ymax=38,
+  ylabel={task types}, xlabel={times the type reached a model},
+  xtick={1,2,3}, enlarge x limits=0.3, axis x line*=bottom, axis y line*=left,
+  legend style={at={(0.98,0.98)}, anchor=north east}, legend cell align=left,
+  nodes near coords, every node near coord/.append style={font=\sffamily\tiny, text=ink}]
+\addplot[fill=slatesoft, draw=none] table[x=seen, y=types] {generated/tasks.dat};
+\addplot[fill=accentdeep, draw=none] table[x=seen, y=promoted] {generated/tasks.dat};
+\legend{All types, Promoted}
+\end{axis}
+\end{tikzpicture}
+\caption{\textbf{Most tasks never came back}\,---\,\nvNTaskOnce of \nvNTaskTypes task types reached a model once and never again, so an automation written for them would never have run. Promotion happens automatically at three repeats; types seen fewer times were promoted on the owner's word.}
+\label{fig:tasks}
+\end{figure}
+
+\Cref{tab:promoted} follows each of the \nvNPromoted promoted types to its outcome. Five became live automations, which answer with no model when their phrases are said. Two were already instant intents, which the review refuses to duplicate. The remaining two expose a weakness in counting repetition. ``Fill in my profile from my résumé'' reached the threshold because one job took four attempts within twelve minutes, and ``scan my important email'' reached it because the hourly standing goal counted towards its own promotion. Neither was a repeated request, and neither should have been promoted.
+
+\begin{table}[tb]
+\centering\small
+\caption{\textbf{What the promoted task types became}\,---\,five of nine promotions produced automations that answer with no model; two of the five promotions triggered by repetition were artefacts of a retried job and a scheduled one.}
+\label{tab:promoted}
+\begin{tabularx}{\linewidth}{@{}l c X@{}}
+\toprule
+Task type (as tagged) & Seen & Outcome \\
+\midrule
+News briefing & 3 & Live automation (\cref{lst:automation}) \\
+Play a song & 3 & Live automation; patched by repair turns after steps failed in Spotify \\
+Open a website & 3 & Live automation \\
+Scan important email & 3 & None: the hourly scheduled job counted towards its own promotion, and the work needs judgement \\
+Fill profile from résumé & 3 & None: four attempts at one job within twelve minutes, counted as three repeats \\
+Send a text from the phone & 2 & None: already an instant intent \\
+Minimise a window & 1 & Live automation, promoted on the owner's word \\
+Dial a phone call & 1 & None: already an instant intent \\
+Prompt the Claude desktop app & 1 & Live automation, promoted on the owner's word \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Automations were cheap but brittle. Over the whole history they ran \nvNMacroRuns times, and \nvNFallbacks of those runs (\nvPctFallbacks\%) failed a step and fell back to a model, which finished the request; \nvNRepairs repair turns followed. The recorded reasons concern the interface in all but one case, never the plan itself: a control that had been renamed or could not be found (\nvDriftControl), a window that was not open (\nvDriftWindow), a page that did not load in time (\nvDriftTimeout), the browser that could not be found after the move to Linux (\nvDriftBrowser), and, once, an internal threading error. At the end of the window there were \nvNLiveAutomations live automations and \nvNPendingAutomations proposal awaiting review.
+
+\subsection{Element maps instead of page text}
+\label{sec:browser-results}
+
+The Chrome extension handled \nvBrowserCalls calls for the models. Its replies carried \nvBrowserSentK thousand tokens in all, where sending the pages' text would have carried \nvBrowserPageK thousand: \nvPctBrowserSaved\% less context. \Cref{fig:browser} breaks this down by kind of call. Finding something on a page and filling a field saved almost everything, because the reply is a handful of matching elements or a single line; a fresh map of the page after opening it saved least, because then the map is the content.
+
+\begin{figure}[tb]
+\centering
+\begin{tikzpicture}
+\begin{axis}[xbar, width=0.8\linewidth, height=70mm, bar width=2.8mm, xmode=log, xmin=0.3, xmax=300, log origin x=infty,
+  xlabel={thousand tokens, all calls of that kind (log scale)}, log ticks with fixed point,
+  ytick=data, yticklabels from table={generated/browser.dat}{method}, y dir=reverse,
+  enlarge y limits=0.08, axis x line*=bottom, axis y line*=left,
+  legend style={at={(0.5,1.02)}, anchor=south, legend columns=2, draw=none, /tikz/every even column/.append style={column sep=8pt}},
+  legend cell align=left]
+\addplot[fill=slatesoft, draw=none] table[y=idx, x=page] {generated/browser.dat};
+\addplot[fill=accentdeep, draw=none, nodes near coords, point meta=explicit symbolic,
+  every node near coord/.append style={font=\sffamily\tiny, text=accentdeep, anchor=west}]
+  table[y=idx, x=sent, meta=lab] {generated/browser.dat};
+\legend{The page's text, What the model was sent}
+\end{axis}
+\end{tikzpicture}
+\caption{\textbf{Context saved by element maps, by kind of call}\,---\,a model shown numbered controls and short diffs instead of page text received \nvPctBrowserSaved\% fewer tokens overall. Calls that answer a narrow question (find, fill) save the most; a fresh map of a whole page saves the least. Numbers in brackets are calls.}
+\label{fig:browser}
+\end{figure}
+
+\subsection{Failures}
+\label{sec:failures}
+
+In the window, \nvNFailedWin of the \nvNAnswers answers were model turns that failed (\nvNFailedClaudeWin on Claude, \nvNFailedAgyWin on Antigravity, \nvNFailedGroqWin on the free tier). None was charged, and \nvNFailedQuick of them ended within ten seconds without producing any output, which is the signature of a session that could not start rather than of an agent that tried and failed. \Cref{tab:failures} sorts the \nvNErrors errors recorded over the whole deployment by kind; quota and interface drift account for most of them.
+
+\begin{table}[tb]
+\centering\small
+\caption{\textbf{What went wrong}\,---\,the commonest failures were running out of quota and automations losing track of an interface, neither of which a better model would have prevented. Counts are of recorded errors since \nvHistFrom.}
+\label{tab:failures}
+\begin{tabularx}{\linewidth}{@{}l X r@{}}
+\toprule
+Kind & What happened & Errors \\
+\midrule
+Subscription limit & Claude's session limit was reached; it resets after a few hours & \nvErrSession \\
+Free-tier rate limit & the free model service refused further calls for a while & \nvErrRate \\
+Interface drift & an automation step could not find its control, window, page element or browser & \nvErrDrift \\
+Protocol error & the free model called a tool on a turn where tools were disabled & \nvErrProtocol \\
+Headless permission & an agent needed a permission it cannot request when run without a terminal & \nvErrPermission \\
+\bottomrule
+\end{tabularx}
+\end{table}

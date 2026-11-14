@@ -1,0 +1,29 @@
+\section{Measuring cost honestly}
+\label{sec:measurement}
+
+A cost-aware assistant is only as good as its measurement of cost, and ours was wrong three times before it was right. Each error made Nova look cheaper or more effective than it was, and none produced an error message. \Cref{tab:errors} summarises them, and we describe them because anyone instrumenting a multi-tier assistant is likely to make the same ones.
+
+\begin{table}[tb]
+\centering\small
+\caption{\textbf{Three ways the measurement flattered the design}\,---\,each error inflated the apparent savings, none raised an error, and the largest overstated cost by a factor of 4.7. The fixes all amount to counting one thing per request, from the provider's own figures.}
+\label{tab:errors}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.2\linewidth} X >{\raggedright\arraybackslash}p{0.25\linewidth}@{}}
+\toprule
+Error & What went wrong & Effect \\
+\midrule
+A running total read as a per-turn cost & In a long-lived session, the agent's \code{total\_cost\_usd} accumulates across turns (0.30, 3.12, 3.27, \ldots); summing it per turn added each total again & cost overstated $4.7\times$: \usd{47.78} recorded against \usd{10.13} used, by 7 October 2026 \\
+Answers counted as requests & A request the free model hands over produces a free turn and a paid turn, so counting turns books it once as free and once as paid & the free share was \nvPctAnswersFree\% of \nvNAnswers answers; it is \nvPctNoPaidEveryone\% of \nvNEveryone requests, and \nvPctNoPaid\% of the owner's \nvNUser \\
+Events counted twice & An early routing event fired before the backend was known, so every model turn was counted twice; automation runs also emit their own event, on top of the decision that chose them & counting run events as requests would add \nvPctMacroInflation\% to the scripted requests in the history \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{A running total read as a per-turn cost.} The Claude command-line agent reports a cost with every turn, but in a long-lived session that figure is a running total for the process, not the cost of the turn. Nova summed it, so the cost counter, the work-history totals and the promotion loop's ``expensive'' trigger were all overstated: over the history available when the error was found, \usd{47.78} recorded against \usd{10.13} actually used. The fix is to take each turn's cost as the increase in the running total over that turn. Costs stored before the fix are not used in this paper.
+
+\paragraph{Answers counted as requests.} Nova's own usage report divided free answers by all answers, and in this window that gives \nvPctAnswersFree\% of \nvNAnswers. But a request the free model hands to Claude is two answers, one free and one paid, so the report counted it in both columns. Counted once per request, the free share of everything is \nvPctNoPaidEveryone\% of \nvNEveryone, and the free share of what the owner asked for is \nvPctNoPaid\% of \nvNUser. The three figures span \nvPctNoPaidEveryone--\nvPctNoPaid\%, a range about as large as the change between the first two weeks in \cref{fig:weekly}, so the choice of denominator can matter as much as the trend it is meant to show. The owner's requests are the honest denominator for a claim about the owner's assistant; background work is a cost the assistant chose to incur, and should be reported beside it rather than mixed in.
+
+\paragraph{Events counted twice.} The routing counter originally recorded an anonymous ``agent'' event as soon as a request was handed to a model, and the dispatcher then recorded a second one naming the backend, so every model turn was counted twice. A related trap remains in the history: when an automation runs, it emits an event of its own, in addition to the routing decision that chose it. The history holds \nvNScriptedHistory scripted routing decisions and \nvNMacroRuns automation runs, so treating the runs as requests would add \nvPctMacroInflation\% to the scripted count.
+
+\paragraph{What to do instead.} The common cause is that one request fans out into several events in several places. A request identifier created when the request arrives, and carried by every turn, handoff and automation run it produces, would make each of these errors impossible rather than merely detectable. Nova links handoffs by timestamp because it did not have one; it should. Token counts should come from the provider, per turn, never derived from a cumulative field. And work the assistant starts by itself should carry that fact from birth, rather than being recognised afterwards by its wording.
+
+A gap also remains that no fix can close retrospectively. Before \nvWinStart the ledger holds only a fourteen-day backfill from session logs, in which handoffs cannot be linked and the routing counter recorded model turns without saying which backend took them; those weeks are why the analysis starts where it does.

@@ -1,0 +1,696 @@
+# Decision log
+
+Why things were changed. One entry per decision, newest first. Each entry says what
+was wrong or missing, what was done, what it was measured against, and how to undo it.
+
+Add an entry whenever a change alters behaviour, replaces a rule, or picks one design
+over another. A bug fix with an obvious cause needs only the commit message.
+
+Entry format:
+
+```
+## YYYY-MM-DD — Title
+**Status:** shipped | reverted | superseded by <entry>
+**Was it broken?** yes: what failed, with the evidence / no: why the change was still needed
+**Decision:** what was done
+**Evidence:** numbers, log lines, test names
+**Alternatives rejected:** and why
+**Undo:** the setting or commit that reverses it
+**Open:** what is still unverified
+```
+
+---
+
+## 2026-11-14 — A fix to a live automation is judged on what it changes
+
+**Status:** shipped.
+
+**Was it broken?** Yes, seen by the owner in the Needs-you panel: "Keep it" was disabled
+on the `minimize_window` and `play_song` fixes, with "Problem: the phrase 'minimize {app}'
+is nearly all placeholders". Those phrases are the ones already in service; the proposals
+only add a check (minimize) or replace the Spotify steps. The review was written for new
+automations and refused anything containing them, so no fix to those files could ever be
+kept. The owner kept the other seven B2 proposals the same afternoon; they are live.
+
+**Decision.** `staging.waiting` subtracts the problems the live file of the same name
+already has. Those are kept as `inherited` and no longer block. A new file with the same
+phrase is still refused. The card says "Update X" for a fix and shows the first line of
+the proposal's header (what it changes, what was verified) instead of "Save X as an
+instant command".
+
+**Evidence.** Two tests in `tests/test_macro_doctor.py` (a fix with an inherited phrase
+can be kept; a new file with it cannot). Suite at 1165.
+
+**Undo.** Revert the commit.
+
+## 2026-11-14 — B2: the Linux audit of the automations, `nova macro doctor`, and two rules for music
+
+**Status:** shipped (code); nine proposals in `automations/pending/` wait for the owner's
+"keep that automation". Roadmap package B2.
+
+**Was it broken?** Yes, in five places found by running the automations on this machine.
+
+1. *Every GTK app Nova launched had accessibility switched off.* `main.py` sets
+   `GTK_A11Y=none` and `NO_AT_BRIDGE=1` for Nova's own window, and every child process
+   inherited them, so Nova could not click inside an app it had just opened (GNOME
+   Calculator: "has no accessibility tree"). `paths.child_env` and a Gio launch context
+   now take them back off; `main.py` records which ones it set, so values the owner set
+   himself are kept.
+2. *An app looked at the moment it started stayed invisible.* libatspi caches an
+   application's windows and updates the list only from events a main loop would deliver.
+   `a11y.frames` asks again when an app reports no windows, and a new window gets 3 s to
+   publish its tree.
+3. *YT Music reported failure when it worked.* Its check reads `ytmusic-player-bar
+   .title`, which YT Music's page no longer shows, so the song played and an agent was
+   called in to "finish" it.
+4. *The calculator demo used Windows control names* ("Five", "Plus", "Equals",
+   "CalculatorResults"). GNOME Calculator has `calc_5_button` and friends, and shows the
+   sum as a history row whose labels read "5+3 = 8"; the Linux `read` now falls back to a
+   row's child labels.
+5. *Spotify's search link does nothing on Linux* (already known; the pending fix had
+   never run). It ran today: "tum hi ho" played Arijit Singh – Tum Hi Ho (Remix), verified.
+
+**Decision.**
+
+- `nova macro doctor [name] [--live] [--pending]` (`assistant/automation/doctor.py`):
+  static checks (review rules, unknown steps, Windows paths, Spotify search links,
+  missing programs, keys that do not parse, a fallback that does not exist, no check
+  after the last action), control lookup in running apps, and a live run that reports
+  the B1 outcome. Anything that acts on the phone, or types a prompt or message into
+  another app and presses Enter, is never run live. A shell process reaches the owner's
+  Chrome through the running Nova (`extension.RemoteBridge`, the way `nova web` does),
+  not a separate Playwright browser.
+- New checks: `expect_media` (the player is playing a new title, compared with the run's
+  start), `media` with `expect = "toggled"`, `expect_window` with `state = "minimized"`,
+  and a `phone` step counts as its own check (the bridge answers or raises). `media` takes
+  `player` and the explicit keys `play` and `pause`.
+- The owner's two rules, given during the audit: **play without taking the screen**, and
+  **never two players at once**. `player = "spotify" | "chromium"` pauses every other
+  player that is playing before a song starts; the three live song files get it through
+  `macros.PLAYERS` until their proposals are kept, so this rule is live now.
+  `background = true` opens pages in a new background tab and puts the window that was
+  in front back afterwards. Chrome starts sound only for a real click in a tab that is
+  showing, so YT Music and YouTube still bring Chrome up for that moment.
+- The extension's `open` gained `background` (always a new tab, never an existing one)
+  and `reuse_host` (the owner's own tab for that site). Reloaded in Chrome through its
+  own `reload` method.
+- `automations/README.md` rewritten for Linux: AT-SPI, the extension, the key syntax,
+  the outcome contract, the new keys and the doctor.
+
+**Evidence, live, 2026-11-14.** Verified: open_website, wikipedia_search (6.6 s),
+news_briefing (3.2 s), and the proposals media_keys, next_track, previous_track (MPRIS),
+calculator_demo ("5+3 = 8"), minimize_window, play_song (8.5 s with a title),
+play_on_yt_music (3 of 4 runs, about 5 s), play_on_youtube (23 s). Skipped by design:
+antigravity_prompt, prompt_claude_app, phone_goodnight. `tests/test_macro_doctor.py`, 12
+tests. Suite at 1163. The doctor reports 0 static problems across the 9 proposals; the
+live folder still shows 15, which the proposals and B3 clear once kept.
+
+**Tried and dropped.** *Starting a song in a hidden tab through Chrome's media controls
+(MPRIS Play).* Chrome sends it to the tab that last had media, and it restarted the
+owner's paused YouTube lecture; it was paused again at once. *Reusing a tab on the same
+site for background pages.* For YouTube that tab was the owner's lecture.
+
+**Undo.** Revert the commit; drop proposals with "drop that automation".
+
+**Open.** Adverts: on the free tiers of YouTube and YT Music the first title can be an
+advert, and that is what gets announced ("Desk Racer V10"). Spotify's `click_best` falls
+back to the first result for genres and moods ("lofi beats" played a Bollywood song).
+YT Music failed one run in four. The six Spotify repeat and shuffle files are left for
+B3, which replaces them with one file that checks the button's state; on Linux repeat is
+a checkbox named "Enable repeat" and shuffle is "Disable Shuffle for <track>".
+
+## 2026-11-14 — B1: every automation ends verified, unverified or failed
+
+**Status:** shipped. Roadmap package B1.
+
+**Was it broken?** Yes. An automation succeeded when its last click did not raise. Of
+the 20 live files, 6 can prove their result; the other 14 never look after acting, and 8
+of those then say a success line nobody checked ("Repeating the playlist.", "Playing
+{query}.").
+
+**Decision.** `assistant/automation/outcome.py` and `MacroRunner._run`:
+
+- An outcome with `state` verified, unverified or failed, the failing step and its
+  label, the reason, the values saved and the steps completed. Verified needs a check
+  that passed after the last acting step; an automation that changes nothing needs none.
+- Checks: `wait_title` with `changed_from`, `wait_value`, `browser_wait`, `wait_window`,
+  and three new ones: `media` with `expect = "playing" | "paused" | "changed"` (MPRIS,
+  within 3 s), `expect_window` with `state = "open" | "closed" | "focused"`, and a `read` or
+  `browser_read` that saves or compares what it read. A value read off the screen and
+  then spoken ("Top story: {top}") is something seen. `wait_window` is counted because,
+  after an `open`, the window appearing is the result.
+- Unverified: a `say` step is replaced by the plain version ("I pressed Enable Shuffle,
+  but I couldn't check that it worked."). An automation with no `say` stays quiet as
+  before; the log and the canvas show it as unverified. Speaking "can't confirm" after
+  every media key would add chatter until B2's checks arrive.
+- Failed: the fallback runs as before. When an agent takes over, `handover_prompt` gives
+  it the steps already done (with their results), the values, where it stopped and why,
+  and what finished looks like: the automation's new optional `done` line, or its check
+  steps named.
+- `review.problems` refuses a proposal that acts but never checks, so the promotion loop
+  cannot add another unprovable automation.
+
+**Evidence.** `tests/test_macro_outcomes.py`, 9 tests: verified, unverified and its
+spoken line, a media key verified through MPRIS and failing when the player does not
+change, a failure rescued by the fallback ending verified, the hand-over prompt, review.
+Five existing fixtures gained a check step, since the review now refuses them without
+one. Suite at 1151.
+
+**Alternatives rejected.** *Edit the 14 live files to add checks now.* Files under
+`automations/` are changed only by the owner's "keep"; the checks go in as B2
+proposals, each verified live first.
+
+**Undo.** Revert the commit.
+
+**Open.** The 14 unprovable automations stay unverified until B2. `expect_window` with
+`focused` on Linux compares GNOME Shell's front window with the matched one, and has
+not been run against a real window yet.
+
+## 2026-11-14 — A7: four small interpretation fixes
+
+**Status:** shipped. Roadmap package A7.
+
+**Was it broken?** Yes, all four, from the service log.
+
+1. *The loose matcher echoed a mishearing:* 'Did you mean "call of that open website on
+   chrome"?'. `_ask_about` now says what the script does, from its description with the
+   slots filled ("Did you mean: open Google Finance in Chrome?"), and does not ask at all
+   when the guess shares fewer than two content words with what was said; the request
+   then goes on as if there had been no guess.
+2. *A tool call with an empty argument name failed:* "Wrong arguments for
+   list_automations: got an unexpected keyword argument ''". `tools.call` drops empty
+   keys and keys the tool's schema does not declare, and logs what it dropped.
+3. *Two greetings:* "Hey Aakshant, good early morning…" at 01:09 and "Morning Aakshant,
+   hope you're up…" at 01:41 on 2026-11-11 were two Nova processes, each greeting as if
+   it were the first. Every restart greeted. `TodayService.greeted()` /
+   `greeting_said()` keep `{greeted_day, greeted_part}` in `data/today_state.json`, and
+   `App._say_greeting` stays quiet in a part of the day already greeted. A new part of
+   the day, or a new day, greets again.
+4. *Whisper hears names wrong* ("Karanojla", "Big Heiley", "Tera Didarva"). Its hint is
+   now the profile's names, then the catalogue's Hindi closing verbs, the 30 most-used
+   apps from the index, the last 30 songs and artists asked for (`data/played.json`,
+   written whenever `media.play` runs), then English verbs, cut at 700 characters
+   (`assistant/commands/hotwords.py`).
+
+**Evidence.** `tests/test_interpretation_fixes.py`, 7 tests, including the 01:09/01:41
+pair as a test case. Suite at 1142. After the restart, `data/today_state.json` holds
+`greeted_day = 2026-11-14`, `greeted_part = morning`.
+
+**Undo.** Revert the commit; `data/played.json` can be moved to the Trash.
+
+**Open.** The hint's effect on transcription has not been measured. Seen while
+checking item 3: the greeting written at 10:07 ran shell commands that read
+`assistant/today/greeting.py` before answering. `App._compose` is meant to be one
+tool-free turn on a free model, so whichever brain took it had tools. That is outside
+A7 and belongs with B5 (one brain chain for errands).
+
+## 2026-11-14 — A6: the golden utterance set, and the bugs it found on day one
+
+**Status:** shipped. Roadmap package A6. Offline target met; the live model check is
+blocked for now (see Open).
+
+**Was it broken?** "Each and every kind of command" had no number. Building the set
+showed eight real misreadings in the strict layer, all of them in the owner's own
+history or one word away from it:
+
+| Said | What happened | Cause |
+|---|---|---|
+| "pull up some news" | the news automation, topic "some" | `pull up {topic} news` took a filler word as the topic |
+| "hide yourself" (said 4 times) | tried to minimise an app called "yourself" | `hide {app}` in `minimize_window` |
+| "play in order" | searched Spotify for "in order" | `play_song`'s `play {query}` sorts before `spotify_shuffle_off` |
+| "open the documents" | opened the reader window | `show_reader` matched "the document" as a prefix |
+| "put this song on repeat", "show it in files", "open its folder" | the reader window | the same rule, unanchored |
+| "What's the status?" | an agent turn | no status rule for that wording |
+| "Display yourself, Nova," | nothing | a comma after the name stopped the wake word being stripped |
+| "open bluetooth settings" | a file search | "open X" only deferred to sites, not to other frames |
+
+**Decision.**
+
+- `tests/data/utterances.jsonl`, 327 lines: 139 of the owner's wordings from
+  `data/history.db` (phone numbers replaced with 555 numbers, other people's names
+  left out), every automation's phrases, 26 Hinglish lines, the 120 per-family
+  rewordings, 21 lines written for the live model (34 model lines with the history ones), 5
+  side-conversation lines.
+- `assistant/commands/evaluate.py` reads a sentence offline in the controller's order;
+  `tests/test_golden_utterances.py` holds strict and rules lines to 95%, allows at most
+  one agent or conversation line to be taken as a command, and runs the
+  side-conversation lines through addressing. `nova commands eval` runs the model lines
+  live and prints accuracy per family.
+- Fixes: a captured value made only of filler ("some", "it", "yourself") is no value
+  (`macros._only_filler`); the automation whose phrase says most of the sentence in its
+  own words wins (`service.best_match`), the earlier file only on a tie; `show_reader`
+  anchored at the end; "what's the status"; edge punctuation stripped before the wake
+  word; "actually" and "I said" are filler for matching (corrections still read them
+  from the words as said); "open X" defers to any frame more precise than a file
+  search; "open X and open Y in it" is left for an agent; an app slot is never a browser
+  tab; "show yourself" / "hide yourself" (`nova.show_self`, new `nova.hide_self`
+  through `App.hide_canvas`); `google finance` in the sites table.
+- `.gitignore`: `!tests/data/`, because `data/` also matched the test data folder.
+
+**Evidence.** Offline: 261 of 261 strict and rules lines, 0 of 37 agent or conversation
+lines taken as commands. Replaying history through the filler rule changed five
+requests, all five fixes above; the specificity rule changed none of the past requests.
+Suite at 1135.
+
+**Undo.** Revert the commit.
+
+**Open.** The live model eval could not run: Groq's daily token cap for
+`openai/gpt-oss-120b` was reached (199,003 of 200,000 tokens on the shared key), so
+every call returned 429. Each frame call asks for about 1,060 tokens against that cap;
+the old act-or-talk call asked for about 600. Run `nova commands eval` when the window
+rolls over; the done check is 90% on the model lines.
+
+## 2026-11-14 — A5: follow-ups, corrections and compound commands
+
+**Status:** shipped. Roadmap package A5.
+
+**Was it broken?** Yes. "Play it again" reached the strict `play {query}` phrase and
+searched Spotify for a song called "it again". "No, I meant YouTube" was a new request
+with no idea what it corrected. "Pause the music and open github.com" went to an agent
+whole, or worse, matched `play {query}` greedily when it started with "play".
+
+**Decision.** `assistant/commands/followup.py`, tried in `Controller.handle` before the
+strict matchers:
+
+- *References:* "it", "that", "this one", "him", "the same" are replaced by the last app,
+  site, file, track or person named in the last 10 minutes, and the sentence is parsed
+  again; "do that again" and "again" repeat the last command. Strict phrases now record
+  the frame they stand for (`Catalogue.by_executor`), so this works after "play tum hi
+  ho" said the old way too.
+- *Corrections:* "no I meant / I said / not that / actually / change it to / instead"
+  within 20 s of a command. X is parsed as a whole command first, then as the choice it
+  spells, then as the main text value. A reaction ("actually, that's great"), anything
+  over four words, or a pointing word is not a correction. A wrongly opened app is
+  closed before the right one opens; nothing else has an undo, and the new command
+  supersedes the old one.
+- *Compound commands:* split on "and then", "then", "and" only when every part parses
+  by rules, none needs an agent, and no free value is over six words. A part that started
+  an automation holds the next one until `macro_done`; a failure stops the rest and says
+  so.
+- New actions `apps.close` and `apps.switch`, through the GNOME Shell extension's
+  `Close` and `Activate`; `media.next` takes "another one" and "something else".
+- The shared normaliser keeps one copy of a sentence Whisper heard twice ("X, Nova, X"),
+  which the history replay showed splitting into three commands.
+
+**Evidence.** `tests/test_followups.py` (15 tests, each behaviour with a negative: a
+correction after 60 s is new, "salt and pepper" is not split, a part needing an agent
+keeps the sentence whole, a failed first part stops the second). A replay of the 565
+distinct past requests split exactly one, the doubled YouTube sentence, and it now splits
+into the right two parts. Suite at 1131.
+
+**Alternatives rejected.** *Treat "no, X" alone as a correction.* "No, the other one" is
+the file-picking intent, and "no" opens too many ordinary replies. *"Not X, Y" as a
+correction form.* "Not bad at all" would have replayed the last song as "at all".
+
+**Undo.** Revert the commit.
+
+**Open.** Not tried by voice. Ordinal answers ("the second one") still go through
+`clarify.interpret`, unchanged, and A4's questions use it.
+
+## 2026-11-14 — A4: values filled the way a person would, one question with options at most
+
+**Status:** shipped. Roadmap package A4.
+
+**Was it broken?** Yes. The service log has "Open latest news pages — I tried to open a
+news page in Chrome but need the site name or URL. Which news site…" and "Got it—what do
+you want to listen to right now?". "Open the news" matched the strict file-opening
+intent, the file search found nothing, and an agent asked an open question.
+
+**Decision.** `assistant/commands/resolve.py`, run by `FrameRunner` before every frame:
+
+- a missing required value takes the same action's value from the last 10 minutes
+  ("loop" after "loop this song");
+- still missing: one question through `ClarifyService.ask` with two to four concrete
+  options, likeliest first (what was used last, then the default, then the values), so
+  a timeout picks the likeliest. A free value with fewer than two real options is not
+  asked about; the request goes to an agent whole, as before;
+- `bare` words in `commands.toml` name an action without its value ("loop", "volume",
+  "torch", "switch brain"), and `asks.<slot>` is its question;
+- sites: `[commands.sites]`, an address, or the top web result for the name
+  (`agents/web.py`, off the work loop; DuckDuckGo's first-result redirect if the search
+  fails);
+- "open X" where X is a site in the table or an address now opens the site before the
+  file search runs.
+
+Defaults and `when_missing` ("play" means resume) were already applied by A3's parser.
+
+**Evidence.** `tests/test_slot_resolvers.py` (10 tests: the sites table, an address, a
+name alone; play resumes; the 10-minute memory and its expiry; one question with 2–4
+options; no question for a free value with nothing to offer; an answer that runs the
+frame). Replaying past "open ..." requests changed exactly one: "open
+kaiketutech.online" now opens the site instead of searching files for it. Suite at 1115.
+
+**Alternatives rejected.** *`calendar` and `mail` in the default sites table.* "Open
+calendar" may mean the desktop app; only names that can only be websites are listed.
+*Resolve apps, paths and people here.* Their executors (`open_item`, `find_item`, the
+phone's contact lookup) already resolve them, and doing it twice would disagree.
+
+**Undo.** Revert the commit; `[commands.sites]` can be emptied on its own.
+
+**Open.** The spoken question and answer have not been tried by voice.
+
+## 2026-11-14 — A3: command frames, an action and its values instead of a phrase
+
+**Status:** shipped. Roadmap package A3. Its done check (the golden set at target, a
+week of `data/routes.json` showing `frame` taking former agent turns) is still open.
+
+**Was it broken?** Not broken; the wrong shape. Nova matched phrases. Six automation
+files were one command with one slot (repeat and shuffle modes), "open_website" opened
+one site for four phrasings, and the promotion counter split one job across names
+(`check_gmail_important` 3, `scan_gmail_important` 3, `gmail_triage` 1), so none
+reached the three repeats that earn an automation.
+
+**Decision.**
+
+- `commands.toml` at the repo root: 51 actions in 12 families, each with verbs, Hindi
+  verbs that close a sentence ("laga do", "band karo"), forms with `{slot}`s, typed
+  slots (choice, text, site, person, ...), and `run` pointing only at executors that
+  already exist. A test fails if an action names one that does not.
+- `assistant/commands/parse.py` reads a frame by rules. Patterns score one point per
+  literal word and half per constrained slot; a tie between two actions returns None.
+- `assistant/commands/model.py` replaces the two model calls (act or talk, then which
+  script) with one that answers both, grounded in the catalogue. Every answer is checked
+  in code: unknown action, invented slot, a choice that is not a value, a text value
+  whose words were not said, and a risky or person action without its own verb are all
+  refused.
+- `assistant/commands/run.py` runs a frame through its automation (by file stem, with the
+  slots as its values), intent handler, local command or an agent. Calls and texts go
+  through the same handlers that confirm first. New local commands: play and pause as
+  two states (MPRIS), volume up, down, mute and unmute (wpctl), open a site, web search,
+  a GNOME settings page.
+- `Controller.handle`: frames by rules after strict intents and before the act-or-talk
+  judgement; the model's frame after it. A command frame now counts as being said to
+  Nova (A1), except risky and agent-run ones.
+- `[commands] sites` in `config.toml`: "open the news", "pull up finance".
+- Task types are counted by action (`PromotionStore`); `nova commands migrate` merged
+  `data/task_frequency.json` from 47 types to 34, with a backup beside it. The usage
+  ledger keeps raw names, because it matches them against automation file names.
+- `routes.py`: `frame` is free, and so is `agent:nvidia`, which was missing from the
+  free brains and made the measured free share read low.
+- `nova commands parse "..."` and `nova commands list` for looking at it from a shell.
+
+**Evidence.** `tests/test_command_frames.py`: every catalogue example; ten owner-style
+rewordings for each of the 12 families; 14 sentences that must not become commands
+(the complaint "you haven't told me proper news", "listen to me", "more", a bare name);
+the model checks; alias merging; the runner. Replaying the 565 distinct past requests
+in `data/history.db` turned up two false readings, which were fixed before shipping:
+"no I want you to understand that you haven't told me proper news" read as a news
+topic (free slots now take `max_words`), and "can you listen to me" read as "play me"
+(a slot that only points, "me", "it", "that", never fills). Suite at 1105 passing.
+
+**Alternatives rejected.** *Remove the loose matcher now.* The roadmap keeps it until
+the golden set (A6) shows frames catch everything it did. *Put the canonical name in
+`extract_task`.* It broke the usage report's link between task types and automation
+files. *Plan mode for "plan my trip".* That sentence never entered plan mode before;
+`work.plan` runs an agent, as before.
+
+**Undo.** `[commands] enabled = false` (rules and model), or `model = false` for rules
+only. The count migration's backup is `data/task_frequency.before-frames.json`.
+
+**Open.** Not yet tried by voice. After the merge, `mail_check` stands at 8 repeats and
+is not promoted, so the next mail turn will start the promotion flow, a background turn
+that proposes `automations/pending/mail_check.toml` for the owner to keep or drop. The
+free model's frame answers have only been tested against stubbed replies here; the live
+check is `nova commands eval` (package A6).
+
+## 2026-11-14 — A2: one normaliser for every matcher
+
+**Status:** shipped. Roadmap package A2.
+
+**Was it broken?** Yes, in small ways that added up. Four layers cleaned a sentence four
+ways: `macros._normalize` plus its own filler list, `intents.normalize`, the act-or-talk
+rules' `_clean`, and the loose matcher's tokens. None removed trailing politeness, so
+"pull up some news for me" reached the news intent with the topic "me", and "open X for
+me" searched for a file called "X for me".
+
+**Decision.** `assistant/normalise.py`: `normalise(text) -> Normalised(text, cased,
+removed, raw)`. It strips the wake word at either end, leading politeness, trailing
+politeness ("for me", "right now", "na", "yaar", "bhai"), and the punctuation Whisper
+adds. It never empties a sentence. `text` is the lowercase form for phrase matchers;
+`cased` keeps the speaker's capitals and inner punctuation for intent arguments (a text
+message body). `Controller.handle` calls it once and passes the result to the automation
+matcher, `match_intent` and the loose matcher; the words as said still go to the
+transcript and to any agent. `intents.normalize`, `understanding._clean` and the macro
+matcher are now thin calls into it. `understanding._clean` strips only the name, because
+"can you" is the evidence its direct-address rule reads.
+
+`yes_or_no` checks the words as said after the cleaned form, because a trailing "now"
+is removed and "not now" must still be a no.
+
+**Evidence.** `tests/test_normalise.py` (a 30-pair table, idempotence, both matchers).
+Replayed the 1,083 distinct requests in `data/history.db` through the old and new intent
+matching: 0 intent changes, 4 argument changes, all of them fixes (the two "news for me"
+topics, two "open ... for me/please" targets). Suite at 1089 passing.
+
+**Undo.** Revert the commit.
+
+**Open.** `matching.tokens` keeps its own word-level filler list. That list is a stop-word
+list for similarity scoring, a different job from this one.
+
+## 2026-11-14 — A1: direct questions are Nova's, a misheard name counts, nothing is dropped silently
+
+**Status:** shipped. Roadmap package A1.
+
+**Was it broken?** Yes. On 2026-11-10 the owner asked Nova four things in a row and all
+four were logged "(not for me)": "Are you connected to the internet?", "Noa, are you
+connected to the internet?", "Do you understand my voice?", "and then who I am talking
+to if it is not for you". Two causes: "Noa" is not a spelling `names_wake_word` accepted,
+and no rule in `understanding.by_rules` called a question put to "you" a request, so the
+free model's or the lean's verdict decided, and neither reached the 0.75 bar.
+
+**Decision.**
+
+- `addressing.misheard_name`: with the owner's voice already verified, a first or last
+  word one edit from the wake word ("noa", "novo") counts as the name. Strangers still
+  have to say it properly. "Nora" and "now" are excluded by name.
+- `wake_aliases = ["noa", "noah"]` in `config.toml`.
+- `understanding.by_rules` marks a sentence opening with a second-person question or
+  request ("are you", "can you", "do you", "tell me", "what's", "how do I") as act at 0.8,
+  noted `direct address`.
+- `addressing.SideConversation`: three not-for-me lines inside 120 s means the owner is
+  talking to someone else, and the direct-address rule stands down until it passes.
+- A rejected sentence is kept for 30 s. The canvas shows it as a chip for 8 s, and "that
+  was for you" (new intent `that_was_for_you`, also the chip's button) replays it as
+  addressed.
+- Every addressing decision on speech goes to `data/addressing.jsonl` with the rule that
+  decided and the voice score. A replay is appended as its own line naming the earlier
+  id (append-only, folded together by `AddressingLog.load`), not an in-place rewrite.
+
+**Evidence.** 10 tests in `tests/test_addressing.py`, covering the four log lines, the
+same lines during a call, "noa" from a known and an unknown voice, and replay once and
+only within 30 s. Suite at 1083 passing. The service restarted cleanly.
+
+**Alternatives rejected.** *Accept every owner sentence without the wake word.* The same
+log shows a long phone call correctly ignored. *Lower the act-confidence bar.* That
+would let all of the model's guesses through, not only questions to Nova.
+
+**Undo.** `wake_aliases = []`, `addressing_log = ""`; revert the commit for the rules.
+
+**Open.** Not yet tried by voice. The roadmap's done check is a week of
+`data/addressing.jsonl` with no replayed lines the rules should have caught. The side
+conversation counter does not yet use the situation snapshot's `in_call` (package D1).
+
+## 2026-11-13 — Three fixes from the first live conversation after barge-in
+
+**Status:** shipped. The larger conversation work is specified as Part I of
+`docs/jarvis_roadmap.md`.
+
+**Was it broken?** Yes, all three, seen in the service log between 22:52 and 23:22.
+
+1. *"Ok, stop now!" stopped Nova and then Nova started again.* Barge-in itself worked.
+   The sentence then scored 0.28 against the voiceprint, was dropped as "not your
+   voice", and the false-alarm path resumed the reply. Fix: a stop phrase from any voice
+   keeps Nova quiet (`MicrophoneListener._false_alarm`). Being told to be quiet needs no
+   proof of identity; the worst a stranger can do with it is silence Nova. Also,
+   "ok, stop now" matched no intent: `stop_speaking` now takes a leading "ok / please /
+   Nova" and a closed list of tails ("now", "talking", "please"), so "stop the music"
+   is still a media command.
+2. *"Okay, now I'll re-learn my voice" was ignored, then answered as a question about
+   voice cloning.* `voice_enrol` only matched the bare imperative "learn my voice". It
+   now accepts "re-learn", "relearn", "retrain", "update", and the statement forms
+   ("I'll…", "let me…").
+3. *`recall_memory` raised `NameError: datetime` on every call*, and the model told the
+   owner "the memory tool is throwing an error". A missing import in
+   `agents/tools.py`.
+
+**Evidence.** Seven new tests in `tests/test_barge_in.py`; suite at 1073 passing.
+
+**Not fixed here, on purpose.** Any interruption other than "stop" still meets the same
+low score on short sentences. Lowering the voice bar for all barge-in speech would let
+anyone in the room give commands by talking over Nova. The proper fix is the
+"second proof" rule in packages H2 and I3.
+
+**Undo.** Revert the commit; no setting is involved.
+
+## 2026-11-13 — The voice threshold stays at 0.40; noise gets its own fix
+
+**Status:** no setting changed. The fix is specified as package H2 in
+`docs/jarvis_roadmap.md`.
+
+**Was it broken?** Partly. The owner expects his score to fall in a noisy room and wants
+to be recognised anyway. The log cannot yet show that fall, because it records no noise
+level. What it does show: a voiceprint enrolled on Windows on 2026-10-08 (its samples
+agreed at 0.85) against live speech that now averages 0.59, and 0.51 on sentences under
+two seconds.
+
+**Decision.** Keep `[voice_id] threshold = 0.40`. A two-group fit to the 1008 utterances
+logged since the Linux move puts the owner at a mean of 0.59 and other voices at 0.18;
+at 0.40 the owner is wrongly ignored about 4.5% of the time and another voice is let in
+about 5.7%, which is where the two errors meet. At 0.35 the owner gains three points and
+other voices double to 11%. So noise is not answered by a lower number: H2 records the
+noise level, enrols voiceprints in more than one condition, scores only the speech, and
+lowers the bar in noise only when the wake word or a recent strong match also vouches
+for the speaker.
+
+**Evidence.** `data/voice_scores.jsonl`, lines from 2026-11-05 on; Table 7 in the
+roadmap. The percentages are estimates from the shape of the scores, not from labelled
+speakers.
+
+**Undo.** Nothing to undo.
+
+**Open.** Everything in H2. The first step (logging the noise level) is what turns the
+owner's expectation into a measurement.
+
+## 2026-11-13 — The creator is named to anyone and confirmed only by voice
+
+**Status:** shipped, live. Creator voiceprint recorded on this machine the same day.
+
+**Was it broken?** Yes, in two ways. Nova never named the person who created it: "who
+created you" answered with the company alone. And nothing stopped it agreeing with a
+false claim: "I created you" matched no intent, so it went to a model, and a model
+agrees with whoever is talking to it.
+
+**Decision.**
+
+- `[assistant] creator = "Aakshant Kumar"`. "Who created you?" now answers "Aakshant
+  Kumar created me, at Kaiketsu Tech", from fixed text, to anyone.
+- A new strict intent, `creator_claim`, takes "I created you", "am I your creator",
+  "who am I" and their variants away from the models. The answer is one of five fixed
+  sentences (`assistant/persona/creator.py`), chosen by the speaker's voice against a
+  separate creator voiceprint (`CreatorVoice` in `audio/voiceid.py`,
+  `data/creator_voice.json`).
+- That file is made only from a shell (`nova creator enrol`) and lives under `data/`,
+  which is never committed or shipped. A copy of Nova without it says it cannot confirm
+  a creator for anyone. That is how "only my instance says yes" is enforced.
+- Every brain's character prompt gets one line: who created Nova, and that a claim is
+  checked by voice, not settled by the model.
+
+**Evidence.** 15 tests in `tests/test_creator.py`; suite at 1069 passing. From the last
+300 lines of `data/voice_scores.jsonl`: the creator's accepted utterances have a median
+score of 0.53; 63% are at 0.50 or better, and 25% of those under two seconds.
+
+**Alternatives rejected.**
+
+- *Use the owner's voiceprint as the creator's.* Then every installation's owner would be
+  told "yes, you created me".
+- *Two answers, yes or no, at 0.50.* By the numbers above, the creator himself would be
+  told "that isn't his voice" about a third of the time. A middle answer asks for a full
+  sentence instead of guessing.
+- *Let the model handle it with a prompt rule alone.* A prompt argues with a model; it
+  does not bind it. The rule is there only for wordings the intent misses.
+- *Put the name in the profile instead of `config.toml`.* The profile holds personal
+  details and is per user; who created the product is a fact about the product, like
+  `maker`, and belongs beside it.
+
+**Undo.** Remove `creator` from `[assistant]` to drop the name; move
+`data/creator_voice.json` to the Trash and Nova confirms no one.
+
+**Open.** The voiceprint dates from Windows (2026-10-08) and scores low on short
+sentences; enrolling again on this machine should fix that. No liveness check: a
+recording of the creator would pass. The file is a guard on what Nova says, not proof of
+authorship; see H1 in `docs/jarvis_roadmap.md`.
+
+## 2026-11-13 — Barge-in: Nova can be interrupted by voice
+
+**Status:** shipped (commit `4388f97`), on by default, live in the running service.
+
+**Was it broken?** Not broken; missing, and the gap was by design. The microphone was
+half-duplex: while Nova spoke, `microphone.py` threw away everything it recorded,
+because that audio was Nova's own voice. The only ways to stop a long reply were the
+keyboard or waiting. A session on 2026-11-09 had already fixed three "stuck" handoffs
+between microphone and speaker, all caused by the same root problem: the microphone
+cannot tell Nova's voice from the user's.
+
+**Decision.** Three parts:
+
+1. *A second microphone stream with the speakers' sound removed.* PipeWire ships
+   WebRTC's echo canceller. Nova runs it in a PipeWire process of its own
+   (`pipewire -c $XDG_RUNTIME_DIR/nova/echo-cancel.conf`), in monitor mode, so everything
+   the laptop plays is subtracted. Code: `EchoCancelledMicrophone` in
+   `assistant/linux/audio.py`.
+2. *A speech detector on that stream, only while Nova talks.* Silero VAD, the model
+   faster-whisper already ships. 250 ms of sustained speech above a loudness floor
+   counts as an interruption. Code: `assistant/audio/vad.py`,
+   `MicrophoneListener._watch_for_interruption`.
+3. *A way back from a false alarm.* If the interruption turns out to be noise or someone
+   else's voice, Nova carries on from the sentence it was cut in
+   (`Speaker.interrupt` / `Speaker.resume`), and that reply cannot be interrupted again.
+
+**Evidence.** Measured on the built-in speaker and microphone, playing Nova's cached
+lines at normal volume:
+
+| Stream | Level of Nova's voice (RMS) | Frames the detector called speech |
+|---|---|---|
+| Plain microphone | 196–240 | 11–29% (64% in one run) |
+| Echo-cancelled, noise suppression on | 3–5 (35 dB less) | 0% |
+| Echo-cancelled, noise suppression off | 26–100 (10–15 dB less) | 0–4% |
+
+After the restart the default microphone was unchanged, the log shows "Barge-in is on",
+and the startup greeting did not trip a false alarm. 13 tests in
+`tests/test_barge_in.py`; the suite is at 1054 passing.
+
+**Alternatives rejected.**
+
+- *Use the echo-cancelled stream for all listening.* Simpler, but its noise suppression
+  changes how a voice sounds, and the voiceprint was enrolled on the plain microphone.
+  If the owner's score dropped below the bar, Nova would stop hearing its owner at all.
+  So ordinary listening stays on the plain stream, and the cancelled one is used only
+  while Nova talks.
+- *Turn noise suppression off to keep the voice natural.* The measurement above: the
+  echo reduction falls from 35 dB to 10–15 dB.
+- *Load the echo canceller into the system's PipeWire (`pactl load-module`, or a drop-in
+  config).* It would outlive Nova and could become other apps' default input. A private
+  process dies with Nova and changes no setting.
+- *Loudness alone as the trigger.* Cannot tell speech from a door or from residual echo.
+- *No recovery from a false alarm.* Then every cough ends a reply for good, and barge-in
+  is worse than not having it.
+
+**Undo.** `[speech] barge_in = false` in `config.toml`, then restart. Any failure to
+start the canceller already falls back to the old behaviour and says so in the log.
+
+**Open.**
+
+- Nobody has spoken over Nova yet. Whether the owner's voice comes through the cancelled
+  stream loud enough (the floor is RMS 80) needs one live try.
+- When voice ID is not enrolled and no wake word is said, an interruption stops Nova and
+  then Nova resumes. That is deliberate (otherwise anyone in the room gives commands),
+  but it may feel odd.
+- Where a cut-off line resumes is a guess from speaking rate (13 characters a second),
+  leaning early.
+
+## 2026-11-13 — The Linux port committed in nine grouped commits
+
+**Status:** shipped (`6e9c559` … `ae58231` on `linux-port`).
+
+**Was it broken?** Yes, as a process risk. 122 modified and 91 untracked files had been
+uncommitted since 2026-11-09, including all of `assistant/linux/`, `permissions.py`,
+`research/`, `mail/` and `clarify/`. One bad checkout would have lost the port.
+
+**Decision.** Commit by area: Linux desktop layer, audio, window and canvas, automation
+and pointing, agents and research, clarify and mail, controller and wiring, docs, built
+canvas. The pieces import each other, so the intermediate commits are not each a working
+tree; the suite was green before the first and after the last.
+
+**Left out on purpose:** `docs/Aakshant_Kumar_ML_Resume_v2.pdf` (personal, unrelated to
+the port), `.impeccable/review/*.png` (screenshots that may show personal content) and
+`automations/pending/play_song.toml` (a proposal still waiting for "keep that
+automation").
+
+## 2026-11-13 — The built canvas stays in git
+
+**Status:** kept as it was.
+
+**Was it broken?** No. A review the same day suggested untracking
+`assistant/ui/canvas_dist/`. That was wrong: the README promises a fresh clone needs no
+Node, and `packaging/nova.spec` bundles the folder. The cost is one noisy commit per
+rebuild, which is cheaper than a clone that cannot start.

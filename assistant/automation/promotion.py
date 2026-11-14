@@ -63,6 +63,21 @@ def extract_task(text: str) -> tuple[str, str]:
     return m.group("type").lower(), strip_task_marker(text)
 
 
+def canonical_task(task_type: str) -> str:
+    """The model names one job many ways (play_song, play_music, play_random_youtube):
+    count them as the command catalogue's one action (commands.toml `aliases`), so the
+    repeat that earns an automation is reached once, not split three ways. Used where
+    repeats are counted (PromotionStore.record); the usage ledger keeps the raw name,
+    because it matches task types against automation file names."""
+    task_type = (task_type or "").lower()
+    try:
+        from ..commands import load
+
+        return load().canonical_task(task_type)
+    except Exception:          # a catalogue that fails to load must not cost the reply
+        return task_type
+
+
 @dataclass
 class _TaskStats:
     count: int = 0
@@ -120,7 +135,7 @@ class PromotionStore:
                seconds: float | None = None) -> str:
         """Log one more agent turn of this type and say what Nova should do about it:
         DECISION_NONE, DECISION_ASK (confirm by voice first) or DECISION_AUTO (just write it)."""
-        stats = self._tasks.setdefault(task_type, _TaskStats())
+        stats = self._tasks.setdefault(canonical_task(task_type), _TaskStats())
         if stats.promoted:
             return DECISION_NONE  # already has (or is getting) an automation
         stats.count += 1
@@ -141,17 +156,17 @@ class PromotionStore:
         return DECISION_NONE
 
     def mark_promoted(self, task_type: str) -> None:
-        self._tasks.setdefault(task_type, _TaskStats()).promoted = True
+        self._tasks.setdefault(canonical_task(task_type), _TaskStats()).promoted = True
         self._save()
 
     def mark_asked(self, task_type: str) -> None:
-        self._tasks.setdefault(task_type, _TaskStats()).asked = True
+        self._tasks.setdefault(canonical_task(task_type), _TaskStats()).asked = True
         self._save()
 
     def forget(self, task_type: str) -> None:
         """The automation for this type turned out wrong (or the user asked): go back
         to asking the agent every time, and let it be promoted again later."""
-        self._tasks.pop(task_type, None)
+        self._tasks.pop(canonical_task(task_type), None)
         self._save()
 
 

@@ -1,0 +1,37 @@
+\section{Introduction}
+\label{sec:intro}
+
+Large language models (LLMs) that call tools can now carry out multi-step work on a real computer: they browse, fill in forms, click through desktop applications and write code~\citep{yao2023react,schick2023toolformer,xie2024osworld,anthropic2024computeruse}. This makes a genuinely general personal assistant feel within reach. It also changes what an assistant costs. A rule-based voice assistant answers \emph{set a timer} for nothing; an agent answers it with a model call that reads a long system prompt, perhaps several tool calls, and seconds to minutes of latency. For a single person who talks to their assistant all day, the cost accumulates and never falls: the assistant is exactly as expensive on day three hundred as on day one, because nothing it learns makes the next request cheaper. In practice the cost is not only money. Free hosted models rate-limit, and subscription plans for coding agents enforce session limits, so the expensive path is also the one most likely to be unavailable when it is needed.
+
+Two lines of work bear on this. Research on cost-aware LLM use routes each query to the cheapest model expected to answer it well, through cascades~\citep{chen2023frugalgpt}, learned routers~\citep{ong2024routellm,ding2024hybrid} or caches~\citep{bang2023gptcache}, and is usually evaluated on benchmark queries. Research on procedural learning shows that agents can turn successful behaviour into reusable skills or tools~\citep{wang2023voyager,cai2024latm,wang2024awm}, continuing a long tradition of end-user automation by demonstration~\citep{cypher1993watch,li2017sugilite}. Much less is known about what happens when the two are combined inside an assistant that one person actually lives with, under their real mix of requests and real quotas, with the measurement done carefully enough to trust.
+
+This paper describes such an assistant and what a month of using it measured. Nova is a voice-first assistant for one person's desktop. Its organising rule is that \emph{reaching for a model is a failure to have learned something}. Every request falls through a cascade ordered by cost, and the models at the cheap end may only point at something that already exists; they never compose a new action. The expensive end, two subscription coding agents (Claude Code and Antigravity) driven through their command-line interfaces, is asked to write itself out of the job: when a kind of request keeps reaching it, it saves what it just did as a declarative automation, which a static review checks and the owner approves before it can ever run. A broken automation borrows the agent to finish the request, and then to patch itself.
+
+None of the components is new. The contribution is the combination, the engineering needed to make it dependable, and evidence from use, reported with its weaknesses. Specifically, we contribute:
+
+\begin{enumerate}[label=\textbf{C\arabic*}]
+  \item \textbf{A design} for a desktop voice assistant as a cost-ordered cascade in which cheap models may choose but not compose, and the expensive agent writes reviewed, declarative automations for repeated work (\cref{sec:design}).
+  \item \textbf{Evidence from a \nvWinDays-day instrumented, single-user deployment} on where requests went, what the paid tier cost, how long each route took, and how the self-automation loop behaved, including where it fell short (\cref{sec:results}).
+  \item \textbf{A request-level method for measuring cost} in multi-tier assistants from provider-reported counts, and three measurement errors we made that inflated the savings, with their effect sizes (\cref{sec:measurement}).
+  \item \textbf{An experience report on porting the assistant from Windows to GNOME on Wayland}, where a compositor extension and a permission layer restore capabilities Wayland denies to applications, and make it possible to point at controls directly on the screen (\cref{sec:wayland}).
+\end{enumerate}
+
+The deployment is autobiographical in the sense of \citet{neustaedter2012autobiographical}: the author built Nova for personal use and is its only user. That gives genuine needs and continuous use, and it limits what can be generalised; \cref{sec:limitations} returns to this. The summary below gives the headline measurements so the reader knows where the paper is going.
+
+\begin{center}
+\fcolorbox{slatesoft}{mist}{\begin{minipage}{0.92\linewidth}\small
+\textbf{The deployment at a glance} (\nvWinStart to \nvWinEnd; \cref{sec:method} defines every term)\\[3pt]
+\begin{tabularx}{\linewidth}{@{}X r@{}}
+Requests the owner made & \nvNUser \\
+\quad answered without any paid model & \nvPctNoPaid\% \\
+\quad answered by a script (no model at all) & \nvPctScripted\% \\
+Subscription-agent usage at list price, all work & \usd{\nvCostWin} \\
+\quad of which spent by the assistant's own scheduled jobs & \nvPctCostBg\% \\
+Prompt tokens served from the provider's cache (Claude) & \nvCacheWin\% \\
+Task types the self-automation loop saw once and never again & \nvNTaskOnce of \nvNTaskTypes \\
+Browser context saved by element maps instead of page text & \nvPctBrowserSaved\% \\
+\end{tabularx}
+\end{minipage}}
+\end{center}
+
+The rest of the paper is organised as follows. \Cref{sec:related} places Nova among voice assistants, computer-using agents, cost-aware routing and procedure learning. \Cref{sec:design} describes the design, and \cref{sec:wayland} the port to Wayland. \Cref{sec:method} sets out how the deployment was measured, \cref{sec:results} reports the results, and \cref{sec:measurement} describes the measurement errors. \Cref{sec:discussion} draws out implications and limitations, and \cref{sec:conclusion} concludes.

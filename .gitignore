@@ -1,5 +1,7 @@
 .env
 data/
+# The golden utterance set is test data, not personal data (tests/test_golden_utterances.py).
+!tests/data/
 __pycache__/
 *.pyc
 canvas/node_modules/
@@ -15,3 +17,7 @@ debug_screenshots/
 /contact.yml
 /*.snapshot.yml
 /snapshot*.yml
+
+# Linux: the venv (system Python + its GNOME bindings) and the node_modules that came from Windows
+.venv/
+canvas/node_modules.windows/

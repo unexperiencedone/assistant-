@@ -11,6 +11,14 @@ sentence to the agent. So after each phrase:
      a word like "to", "my", "the"), wait up to `incomplete_wait_seconds` more
   3. only then transcribe the whole request once, drop it if it looks like noise
      (see gate.py), and hand it on
+
+Talking over Nova (barge-in). While Nova speaks, the ordinary stream is thrown away,
+because it is full of Nova's own voice. A second, echo-cancelled stream
+(linux/audio.py: EchoCancelledMicrophone) is watched instead by a speech detector
+(vad.py). A quarter of a second of real speech on it cuts Nova off, and those words
+become the start of the request the ordinary capture then records. If what was heard
+turns out to be nothing (noise, someone else's voice), Nova carries on from the sentence
+it was cut in, and that reply cannot be interrupted a second time.
 """
 
 from __future__ import annotations
@@ -18,6 +26,7 @@ from __future__ import annotations
 import re
 import threading
 import time
+from collections import deque
 from concurrent.futures import Future, ThreadPoolExecutor
 from typing import Any, Callable
 
@@ -32,6 +41,21 @@ from .tts import Speaker
 MAX_EXTENSIONS = 4          # how many times one request may be extended
 MAX_REQUEST_SECONDS = 90    # hard cap on a single request's audio
 THRESHOLD_CEILING = 3.0     # dynamic energy threshold may not exceed calibrated level x this
+# Calibration in a quiet room lands at 60-600 here. One run measured 5562 (Nova's own
+# greeting was playing), and at that level ordinary speech never counts as speech: the
+# microphone looked dead until a restart. A reading above this is retried, then capped.
+CALIBRATION_CEILING = 1500.0
+# The speaker's last syllable and the room's echo of it outlast the audio data by a
+# moment; listening resumes this long after Nova stops, on freshly flushed audio.
+ECHO_TAIL = 0.35
+# How much of the echo-cancelled stream is kept from before the interruption was certain:
+# the detector needs a quarter of a second of speech to decide, and the first word began
+# a little before the detector noticed it. 25 frames of 32 ms.
+PREROLL_FRAMES = 25
+
+
+class _NovaSpoke(Exception):
+    """Nova started talking mid-capture: what is being captured is now its own voice."""
 
 # Words a finished request almost never ends on. Deliberately excludes words that
 # end real questions and answers ("what time is it", "yes I can", "open this").
@@ -53,6 +77,23 @@ def looks_unfinished(text: str) -> bool:
         return True
     words = re.findall(r"[a-zA-Z']+", text.lower())
     return bool(words) and words[-1] in _DANGLING
+
+
+def open_microphone(wanted: str = "", note=None) -> sr.AudioSource:
+    """16 kHz mono from the default microphone. Linux reads it from PipeWire directly
+    (assistant/linux/audio.py), because sr.Microphone needs PyAudio and PortAudio, and
+    skips a default input that hears nothing (an empty headphone jack)."""
+    import sys
+
+    if sys.platform.startswith("linux"):
+        from ..linux.audio import PipeWireMicrophone, available, pick_source
+
+        if available():
+            target, why = pick_source(wanted)
+            if why and note:
+                note(why)
+            return PipeWireMicrophone(sample_rate=16000, target=target)
+    return sr.Microphone(sample_rate=16000)
 
 
 def join_audio(pieces: list[sr.AudioData]) -> sr.AudioData:
@@ -89,6 +130,12 @@ class MicrophoneListener:
         self._thread = threading.Thread(target=self._run, name="microphone", daemon=True)
         self._transcribe_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="transcribe")
         self._calibrated_threshold = float(settings.energy_threshold)
+        # Barge-in: the echo-cancelled stream and its speech detector, opened with the
+        # microphone. `_barge_off` holds it off for the rest of a reply that was already
+        # interrupted once by something that turned out not to be a request.
+        self._monitor: Any = None
+        self._vad: Any = None
+        self._barge_off = False
 
     def start(self) -> None:
         self._thread.start()
@@ -106,45 +153,205 @@ class MicrophoneListener:
 
     # -- main loop --------------------------------------------------------------------
     def _run(self) -> None:
-        recognizer = self.make_recognizer()
-        try:
-            source = sr.Microphone(sample_rate=16000)
-        except Exception as exc:
-            self.bus.log(f"No microphone available: {exc}. Type commands instead.", "error")
-            return
+        """Keep a microphone open for the life of the process.
 
-        with source:
-            self.bus.log("Calibrating microphone for background noise, stay quiet...")
+        A device that stalls or disappears used to end this thread, and Nova went deaf
+        until a restart. Now the device is reopened, with a growing pause between tries.
+        """
+        delay = 1.0
+        while not self._stop.is_set():
+            try:
+                source = open_microphone(getattr(self.settings, "microphone", ""),
+                                         lambda why: self.bus.log(f"Microphone: {why}."))
+            except Exception as exc:
+                self.bus.log(f"No microphone available: {exc}. Type commands instead.", "error")
+                return
+            started = time.monotonic()
+            try:
+                self._open_monitor(source)
+                with source:
+                    self._listen_forever(source)
+            except Exception as exc:
+                self.bus.log(f"Microphone stopped ({exc}); reopening it.", "warn")
+            finally:
+                self._close_monitor()
+            if time.monotonic() - started > 30:
+                delay = 1.0                     # it had been working: retry promptly
+            self._stop.wait(delay)
+            delay = min(delay * 2, 15.0)
+
+    # -- talking over Nova ----------------------------------------------------------------
+    def _open_monitor(self, source: sr.AudioSource) -> None:
+        """Open the echo-cancelled stream beside the microphone. Any failure leaves Nova
+        exactly as it was before barge-in existed: deaf while it talks, fine otherwise."""
+        self._close_monitor()
+        if not getattr(self.settings, "barge_in", True) or not hasattr(source, "target"):
+            return                      # switched off, or not the PipeWire microphone
+        try:
+            from ..linux.audio import EchoCancelledMicrophone
+            from .vad import StreamVad
+
+            monitor = EchoCancelledMicrophone(target=getattr(source, "target", ""))
+            if not monitor.start():
+                self.bus.log("Barge-in is off: PipeWire's echo canceller didn't start, so Nova "
+                             "can't hear you while it talks.", "warn")
+                return
+            self._vad = StreamVad()
+            self._monitor = monitor
+            self.bus.log("Barge-in is on: talk over Nova and it stops to listen.")
+        except Exception as exc:
+            self._close_monitor()
+            self.bus.log(f"Barge-in is off ({exc.__class__.__name__}: {exc}).", "warn")
+
+    def _close_monitor(self) -> None:
+        monitor, self._monitor, self._vad = self._monitor, None, None
+        if monitor is not None:
+            monitor.close()
+
+    def _watch_for_interruption(self) -> bytes | None:
+        """Block while Nova talks, listening for the user on the echo-cancelled stream.
+
+        Returns the audio of the interruption (Nova has been cut off and is silent by
+        then), or None when Nova finished without one."""
+        monitor, vad = self._monitor, self._vad
+        if monitor is None or vad is None or self._barge_off or self.muted.is_set() or not self.speaker.is_busy:
+            return None
+        from .vad import FRAME, SpeechRun, rms
+
+        run = SpeechRun(needed_ms=int(getattr(self.settings, "barge_in_ms", 250)))
+        recent: deque[bytes] = deque(maxlen=PREROLL_FRAMES)
+        try:
+            vad.reset()
+            monitor.discard()
+            while True:
+                if not self.speaker.is_busy or self.muted.is_set() or self._stop.is_set():
+                    return None
+                frame = monitor.read(FRAME)
+                recent.append(frame)
+                if run.hear(vad.probability(frame), rms(frame)):
+                    break
+            self.speaker.interrupt()
+            heard = list(recent)
+            # Keep recording until the speaker is really silent, so no word is lost in
+            # the moment between deciding and Nova going quiet.
+            deadline = time.monotonic() + 1.0
+            while self.speaker.is_busy and time.monotonic() < deadline:
+                heard.append(monitor.read(FRAME))
+        except Exception as exc:
+            self.bus.log(f"Barge-in stopped working ({exc.__class__.__name__}: {exc}); "
+                         "Nova is back to not hearing you while it talks.", "warn")
+            self._close_monitor()
+            return None
+        return b"".join(heard)
+
+    def _false_alarm(self, why: str, text: str = "") -> None:
+        """What cut Nova off was not a request. Say the rest, and don't be cut off again
+        by the same thing: this reply now runs to its end.
+
+        Unless the words were "stop". The first live try (2026-11-13) was the owner saying
+        "Ok, stop now!" over a long reply: Nova stopped, the two-second sentence scored
+        0.28 against the voiceprint, it was dropped as "not your voice", and Nova started
+        talking again. Being told to be quiet needs no proof of who said it: the worst a
+        stranger can do with it is make Nova stop talking.
+        """
+        if text and "not your voice" in why:
+            from ..intents import match_intent
+
+            intent = match_intent(text)
+            if intent is not None and intent.name == "stop_speaking":
+                self.speaker.stop()         # drops what interrupt() kept, so nothing resumes
+                self.bus.publish("barge_in", stage="stopped", reason=why)
+                self.bus.log("Barge-in: told to stop; staying quiet.")
+                return
+        self._barge_off = True
+        resumed = self.speaker.resume()
+        self.bus.publish("barge_in", stage="false_alarm", reason=why, resumed=resumed)
+        self.bus.log(f"Barge-in: false alarm ({why}); {'carrying on' if resumed else 'nothing left to say'}.")
+
+    def _calibrate(self, recognizer: sr.Recognizer, source: sr.AudioSource) -> None:
+        self.speaker.wait_idle(timeout=20)      # never measure the room while Nova talks
+        self._flush(source)
+        self.bus.log("Calibrating microphone for background noise, stay quiet...")
+        for attempt in range(2):
             recognizer.adjust_for_ambient_noise(source, duration=1.0)
-            self._calibrated_threshold = recognizer.energy_threshold
-            self.bus.log(f"Microphone ready (energy threshold {recognizer.energy_threshold:.0f}).")
-            while not self._stop.is_set():
-                # Half-duplex: never listen while the assistant is talking,
-                # otherwise it transcribes its own voice.
-                if self.muted.is_set() or self.speaker.is_busy:
-                    time.sleep(0.1)
+            if recognizer.energy_threshold <= CALIBRATION_CEILING:
+                break
+            if attempt == 0:
+                self.bus.log(f"Calibration read {recognizer.energy_threshold:.0f}, too loud to be the room; again.")
+                self.speaker.wait_idle(timeout=10)
+                self._flush(source)
+        recognizer.energy_threshold = min(recognizer.energy_threshold, CALIBRATION_CEILING)
+        self._calibrated_threshold = recognizer.energy_threshold
+        self.bus.log(f"Microphone ready (energy threshold {recognizer.energy_threshold:.0f}).")
+
+    def _quiet(self) -> bool:
+        """Has Nova been silent long enough that what the mic hears is the room?"""
+        if self.muted.is_set() or self.speaker.is_busy:
+            return False
+        return time.time() - self.speaker.last_active_at >= ECHO_TAIL
+
+    @staticmethod
+    def _flush(source: sr.AudioSource) -> None:
+        """Drop audio recorded while nobody was listening (Nova's own voice, mostly)."""
+        stream = getattr(source, "stream", None)
+        if stream is not None and hasattr(stream, "discard"):
+            stream.discard()
+
+    def _listen_forever(self, source: sr.AudioSource) -> None:
+        recognizer = self.make_recognizer()
+        self._calibrate(recognizer, source)
+        while not self._stop.is_set():
+            # Half-duplex: never listen while the assistant is talking, otherwise it
+            # transcribes its own voice. The device keeps recording meanwhile, so what it
+            # recorded is thrown away rather than heard as the next request.
+            barged = False
+            if not self._quiet():
+                interruption = self._watch_for_interruption()
+                if interruption is None:
+                    self._flush(source)
+                    time.sleep(0.05)
                     continue
-                self.bus.status("listening")
-                started = time.time()
+                # The user spoke over Nova and Nova has stopped. What the plain stream
+                # holds is Nova's voice, so it goes; what the cancelled stream heard is
+                # the start of the request, so it is read first.
+                barged = True
+                self._flush(source)
+                source.stream.unread(interruption)
+                self.bus.publish("barge_in", stage="heard")
+            else:
+                self._barge_off = False     # quiet again: the next reply can be interrupted
+                self._flush(source)
+            self.bus.status("listening")
+            started = time.time()
+            try:
                 heard = self.capture_request(recognizer, source)
-                if heard is None:
-                    continue
-                if self.speaker.last_active_at >= started:
-                    continue  # the assistant spoke during this capture: likely an echo
-                verdict = self._voice_verdict(heard)
-                if verdict is not None and verdict.kind == "enrol":
-                    # A sample for the voiceprint, not a request.
-                    if verdict.reason:
-                        self.bus.publish("heard", text=heard.text, accepted=False, reason=verdict.reason)
-                    continue
-                reason = rejection(heard, self.settings.min_avg_logprob)
-                if not reason and verdict is not None and verdict.kind == "reject":
-                    reason = verdict.reason
-                if reason:
-                    self.bus.publish("heard", text=heard.text, accepted=False, reason=reason)
-                    self.bus.log(f"(ignored: {reason}) {heard.text[:80]}")
-                    continue
-                self.on_utterance(heard.text)
+            except _NovaSpoke:
+                self.bus.publish("mic", level=0.0, speaking=False)
+                continue                    # dropped before Whisper ever saw it
+            if heard is None:
+                if barged:
+                    self._false_alarm("no words in it")
+                continue
+            if self.speaker.last_active_at >= started:
+                continue  # the assistant spoke during this capture: likely an echo
+            verdict = self._voice_verdict(heard)
+            if verdict is not None and verdict.kind == "enrol":
+                # A sample for the voiceprint, not a request.
+                if verdict.reason:
+                    self.bus.publish("heard", text=heard.text, accepted=False, reason=verdict.reason)
+                continue
+            reason = rejection(heard, self.settings.min_avg_logprob)
+            if not reason and verdict is not None and verdict.kind == "reject":
+                reason = verdict.reason
+            if reason:
+                self.bus.publish("heard", text=heard.text, accepted=False, reason=reason)
+                self.bus.log(f"(ignored: {reason}) {heard.text[:80]}")
+                if barged:
+                    self._false_alarm(reason, heard.text)
+                continue
+            if barged:
+                self.bus.publish("barge_in", stage="accepted", text=heard.text)
+            self.on_utterance(heard.text)
 
     # -- whose voice ------------------------------------------------------------------------
     def _start_voice(self, audio: sr.AudioData) -> None:
@@ -234,6 +441,12 @@ class MicrophoneListener:
         last_published = 0.0
         for chunk in recognizer.listen(source, timeout=timeout,
                                        phrase_time_limit=self.settings.phrase_time_limit, stream=True):
+            if self.speaker.is_busy or self.muted.is_set():
+                # Nova began a reply (or a reminder) while this phrase was open. Before,
+                # the capture ran on through the whole reply, then Whisper transcribed it,
+                # then it was thrown away as an echo: seconds in which a real request
+                # could not be heard.
+                raise _NovaSpoke()
             now = time.time()
             if now - last_published > 0.1:  # ~10 updates a second is plenty for a meter
                 last_published = now

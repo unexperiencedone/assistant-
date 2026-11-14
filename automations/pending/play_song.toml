@@ -1,0 +1,100 @@
+# PROPOSAL, not live (automations/pending/ never fires). The Linux version of play_song.toml.
+#
+# Why it differs: Spotify's Linux client ignores spotify:search: links (tried xdg-open, MPRIS
+# OpenUri and `spotify --uri=` on 2026-11-06; the search box stayed empty), so the query is
+# typed into the search box instead. Typing into another app on Wayland goes through Nova's
+# GNOME Shell extension, which loads at the next login, so these steps have NOT run yet.
+# Verify once with `nova macro run "play kishore kumar on spotify"`, check the result names
+# Spotify gives ("Play <song> by <artist>"?) and the prefix/exclude below, then say
+# "keep that automation". Spotify must start with --force-renderer-accessibility, which
+# `nova linux setup` puts in its launcher.
+# Verified live, 2026-11-14 (nova macro doctor play_song --pending --live, 16.6 s): Spotify
+# searched, played and said "Playing Jatin-Lalit - Jab Kisiki Taraf Dil", and the window
+# that was in front came back. Open: for "lofi beats" that is not a lofi track. The
+# click_best step fell back to the first result (fallback_first) rather than one matching
+# the query. With a song title it is right: "tum hi ho" played Arijit Singh - Tum Hi Ho
+# (Remix) in 8.5 s, verified (same day). Genres and moods are where it guesses.
+name = "Spotify"
+description = "Plays whatever comes after \"play\" on Spotify: a song, an artist, a genre or a mood. Searches for it, plays the best match, and says what is actually playing."
+phrases = [
+  "play {query} on spotify",
+  "play {query} in spotify",
+  "put on {query} on spotify",
+  "spotify play {query}",
+  "search spotify for {query}",
+  "play a bit of {query}",
+  "put on {query}",
+  "play {query}",
+]
+ignore_words = ["music", "song", "songs", "track", "the", "some", "a", "nova"]
+fallback = "play_on_yt_music"
+# The owner's rules of 2026-11-14: play without taking the screen (Spotify comes up for
+# the search, then the window that was in front is put back), and pause any other player
+# first, so YouTube and Spotify never play together.
+background = true
+player = "spotify"
+done = "Spotify's window title shows the track that is playing"
+
+[[steps]]
+do = "open"
+label = "Open Spotify"
+target = "app:spotify_spotify.desktop"
+
+[[steps]]
+do = "wait_window"
+title = "exe:spotify"
+timeout = 25
+
+[[steps]]
+do = "title"
+window = "exe:spotify"
+save_as = "before"
+optional = true
+
+[[steps]]
+do = "type"
+label = "Search Spotify for {query}"
+window = "exe:spotify"
+into = "What do you want to play?"
+text = "{query}"
+
+[[steps]]
+do = "keys"
+window = "exe:spotify"
+keys = "{ENTER}"
+
+[[steps]]
+do = "wait_value"
+label = "Check Spotify is showing the search for {query}"
+window = "exe:spotify"
+name = "What do you want to play?"
+contains = "{query}"
+timeout = 8
+
+[[steps]]
+do = "wait"
+seconds = 1.5
+
+[[steps]]
+do = "click_best"
+label = "Play the best match for {query}"
+window = "exe:spotify"
+query = "{query}"
+prefix = "Play "
+control_type = "Button"
+exclude = " • "
+fallback_first = true
+timeout = 6
+
+[[steps]]
+do = "wait_title"
+label = "Check it is playing"
+window = "exe:spotify"
+changed_from = "{before}"
+ignore = "^Spotify( Premium| Free)?$"
+save_as = "playing"
+timeout = 8
+
+[[steps]]
+do = "say"
+text = "Playing {playing}."

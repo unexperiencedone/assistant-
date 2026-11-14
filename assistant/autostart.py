@@ -1,4 +1,5 @@
-"""Start Nova automatically at logon via Windows Task Scheduler.
+"""Start Nova automatically at logon: Windows Task Scheduler, or a systemd user service
+on Linux (assistant/linux/identity.py, same restart-on-crash and start delay).
 
     nova-cli autostart install     # launch hidden in the tray at every logon
     nova-cli autostart status
@@ -118,9 +119,32 @@ def status() -> tuple[bool, str]:
     return True, "\n".join(lines)
 
 
+def _linux_main(argv: list[str]) -> int:
+    """Linux: a systemd user service tied to the graphical session (assistant/linux/identity.py)."""
+    from .linux import identity
+
+    command = argv[0] if argv else "status"
+    if command == "install":
+        delay = int(argv[1]) if len(argv) > 1 and argv[1].isdigit() else 20
+        ok, message = identity.autostart_install(delay)
+    elif command == "remove":
+        ok, message = identity.autostart_remove()
+    elif command == "status":
+        _ok, message = identity.autostart_status()
+        print(message)
+        return 0
+    else:
+        print("usage: autostart install [delay_seconds] | remove | status")
+        return 2
+    print(message)
+    return 0 if ok else 1
+
+
 def main(argv: list[str]) -> int:
+    if sys.platform.startswith("linux"):
+        return _linux_main(argv)
     if sys.platform != "win32":
-        print("Autostart via Task Scheduler is Windows-only.")
+        print("Autostart is set up for Windows (Task Scheduler) and Linux (systemd) only.")
         return 2
     command = argv[0] if argv else "status"
     if command == "install":

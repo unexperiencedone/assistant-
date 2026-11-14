@@ -1,0 +1,48 @@
+\section{Deployment and method}
+\label{sec:method}
+
+\subsection{Setting}
+
+The author built Nova and was its only user, using it daily for studying, triaging email, playing music, browsing, controlling the desktop and phone, and drafting posts for publication. The work history records requests from \nvHistFrom onwards. The usage ledger, which records every model turn with the provider's own token counts, has done so live since \nvWinStart; before that it holds a fourteen-day backfill from session logs whose handoffs cannot be linked (\cref{sec:measurement}). The analysis therefore covers the \nvWinDays days from \nvWinStart to \nvWinEnd, in which Nova was used on \nvActiveDays days. For all but the last two days it ran on Windows~11. During the window Claude Code's default model was \code{claude-opus-5-5}, and the free tier was \code{openai/gpt-oss-120b} on Groq.
+
+Nova was not frozen for the study. Development continued throughout, as autobiographical design expects~\citep{neustaedter2012autobiographical}, so the system measured at the end of the window is not quite the one measured at its start; \cref{sec:limitations} discusses what that does to the results.
+
+\subsection{Data sources}
+
+\Cref{tab:sources} lists what was recorded. All of it was written by Nova as part of normal operation; nothing was added for the study except the analysis script.
+
+\begin{table}[tb]
+\centering\small
+\caption{\textbf{Data sources}\,---\,every measured number in this paper is computed from these five records by one script, so the paper can be regenerated as use continues.}
+\label{tab:sources}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.2\linewidth} X >{\raggedright\arraybackslash}p{0.24\linewidth}@{}}
+\toprule
+Record & One row is & Used for \\
+\midrule
+Usage ledger & one model turn: backend, model, provider-reported tokens (fresh input, cache reads and writes, output, thinking), list-price cost for Claude, duration, success, whether it was handed over & cost, tokens, latency, handoffs \\
+Scripted-answer ledger & one request answered with no model, and the tier that answered & the scripted share \\
+Work history & one request or event, with the route that answered it & cross-checks, automation runs, repairs \\
+Task counts & one task type: how often it reached a model, and whether it was promoted & the promotion loop \\
+Browser measurements & one extension call: characters sent to the model, and the length of the page's text & context saved \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Definitions}
+
+\paragraph{Answers and requests.} An \emph{answer} is one row: a scripted answer, or one model turn. A \emph{request} is one thing asked for. The two differ because the free model hands work over: a request that the free model passed to Claude produces two turns, and counting turns would count it twice, once as free and once as paid. A handoff turn carries the same timestamp as the free-model turn it came from, which is how the two are linked (within two seconds). Of the \nvNDelegatedRows handoff turns in the window, \nvNLinkedChildren linked to \nvNLinked free-model turns; the remaining \nvNOrphans had no free-model parent, because Nova's scheduled jobs and some direct handoffs reach an agent without one, and each of them counts as a request in its own right.
+
+\paragraph{The owner's requests and background work.} Nova also starts work by itself: an hourly standing goal that checks email for anything important, a nightly journal entry, the facts behind the morning greeting, drafts for publishing, and the promotion and repair turns of \cref{sec:promotion}. Those are \emph{background} requests, recognised by the fixed text each job starts with (\cref{app:rules}); everything else is one of the owner's requests. The distinction matters because the two behave very differently, as \cref{sec:results} shows.
+
+\paragraph{Paid and free.} A request \emph{reached a paid model} if any of its turns ran on a subscription agent (Claude Code or Antigravity). The scripted tiers and the free hosted models are \emph{free}: they spend no subscription, although free models do spend rate-limited calls and time.
+
+\paragraph{List price.} The owner pays a flat subscription, not per token, so the dollar figures for Claude are the list price of the tokens each turn used, taken from the Claude command-line agent's own cost report as the increase in its running total over the turn (\cref{sec:measurement}). They measure how much of the plan a turn consumed in the one unit that compares across turns; they are not a bill. Antigravity reports tokens but has no per-token price, so its usage is reported in tokens only.
+
+\subsection{Valuing what was not spent}
+\label{sec:counterfactual}
+
+Savings require a counterfactual, and ours is deliberately simple: if each of the owner's requests that never reached a paid model had instead cost a median Claude turn from the same window (\usd{\nvMedCost}), what would the window have cost? Because that turn may be dearer than the request deserved, we also report the result at the 25th percentile (\usd{\nvPtfCost}). The valuation assumes that without the cheap tiers every such request would have gone to Claude, which over-states the saving for requests that needed no agent at all, such as ``pause the music''. It is a scale, not an estimate of money saved.
+
+\subsection{Reproducibility and privacy}
+
+One script (\code{extract.py}, available on request) computes every number in this paper from the records above and writes them as macros that the manuscript includes, so no measured value was typed by hand. Only aggregates leave the script. Request text is read for one purpose, to tell background jobs from the owner's requests, by the fixed prefixes listed in \cref{app:rules}; no request, message or page content appears in this paper, and the raw records stay on the owner's machine.

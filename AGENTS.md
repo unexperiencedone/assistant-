@@ -1,134 +1,131 @@
-# Agent rules: Nova voice assistant (C:\Assisstant)
+# Agent rules: Nova voice assistant (~/DATA/Projects/Own-Products/Assistant)
 
 These rules are for any coding agent working on this machine (Claude Code, Antigravity, Codex).
 Goal: get the answer with the fewest, cheapest commands. Every command and every line of output costs tokens.
+The machine moved from Windows 11 to Ubuntu on 2026-11-05; docs/linux.md records what changed and why.
 
 <!-- quickref:start -->
 ## Local quick reference (read before running any search or launch command)
 
-- Machine: Windows 11. Shells: PowerShell 5.1 and Git Bash. Python 3.11 is `python`.
-- Desktop and Documents are redirected to OneDrive: `C:\Users\kumar\OneDrive\Desktop` and `...\OneDrive\Documents`. Downloads is `C:\Users\kumar\Downloads`. Never guess `$HOME\Desktop`.
-- Not installed: `rg`, `fd`, `es` (Everything), `fzf`. Don't try them.
+- Machine: Ubuntu 26.04, GNOME 50 on Wayland. Shell: bash. Nova's Python is the venv; the `nova` command runs it (`~/.local/bin/nova`). System `python3` lacks Nova's dependencies.
+- Home is `/home/aakshant-kumar`. Projects live under `~/DATA/Projects/` (`Own-Products`, `Client-Work`, `Hackathons-Events`, `Open-Source`); learning material under `~/DATA/Learning`; skills in `~/DATA/AI-Tooling/claude_skills`. The usual folders: `~/Desktop`, `~/Documents`, `~/Downloads` (`xdg-user-dir DOWNLOAD` if unsure).
+- Installed: `rg`, `fzf`, `jq`, `gio`, `xdg-open`, `nmcli`, `wpctl`. Not installed: `fd`, `locate`, `tree`, `xdotool`, `wmctrl`, `wl-copy`. Don't try them.
 - A SQLite index of apps, files and folders, ranked by how often and how recently they're used, answers in about 0.5 s. Use it first:
-  - `python C:\Assisstant\sysindex.py find "<name>" [--kind app|file|folder] [--ext pdf] [--under <dir>] [--limit 5]`
-  - `python C:\Assisstant\sysindex.py open "<name>" [--kind app|file|folder]` (opens the best match and remembers it)
-  - `python C:\Assisstant\sysindex.py dupes "<folder>" [--min-size 1MB]` (duplicate report, never deletes)
-  - `python C:\Assisstant\sysindex.py reveal "<path>"` · `used "<path>"` · `top --kind app` · `stats` · `index`
+  - `nova sysindex find "<name>" [--kind app|file|folder] [--ext pdf] [--under <dir>] [--limit 5]`
+  - `nova sysindex open "<name>" [--kind app|file|folder]` (opens the best match and remembers it)
+  - `nova sysindex dupes "<folder>" [--min-size 1MB]` (duplicate report, never deletes)
+  - `nova sysindex reveal "<path>"` · `used "<path>"` · `top --kind app` · `stats` · `index`
   - Output is one `kind<TAB>path` per line. Exit code 1 means not found; fall back to the recipes in AGENTS.md.
-- Clicking inside apps: desktop apps via `python C:\Assisstant\main.py ui ...` (UI Automation), websites via `python C:\Assisstant\main.py web ...` (the Nova Chrome extension, your real logged-in Chrome; Playwright MCP only when `web status` says not connected), repeatable tasks via `python C:\Assisstant\main.py macro run "<phrase>"`. Never click by pixel coordinates.
-- Never delete, move or overwrite user files without explicit confirmation. Use the Recycle Bin, not permanent delete.
+- Clicking inside apps: desktop apps via `nova ui ...` (AT-SPI accessibility tree plus Nova's GNOME Shell extension), websites via `nova web ...` (the Nova Chrome extension: the user's own Chrome, profile "Default", logged in; Playwright MCP only when `web status` says not connected), repeatable tasks via `nova macro run "<phrase>"`. Never click by pixel coordinates. There is no xdotool: on Wayland, keys and window moves go through `nova ui`.
+- Never use `sudo`: nothing can type a password into it here. Administrator tasks go through Nova's root helper, which shows GNOME's password dialog: `nova linux root <action> [args]` (actions: `nova linux root`), or the `[[SYSTEM: ...]]` marker from a voice turn.
+- Never delete, move or overwrite user files without explicit confirmation. Use the Trash (`gio trash`), not `rm`.
+- Building toward the Jarvis vision: `docs/jarvis_roadmap.md` is the plan (work packages in order, each with files, tests and done checks; one package per session), and `docs/decisions.md` records why each past change was made. Add a decision entry with every behaviour change.
 - Creating written documents (articles, reports, blogs, Word docs): follow the formatting and diagram placement rules in section 11 and `docs/document_standards.md`. Always introduce visuals in text, format captions with takeaways, and pace diagrams every 300-500 words.
 <!-- quickref:end -->
 
 ## 1. Decision order for "find / open / where is"
 
-1. **Index**: `sysindex.py find` or `sysindex.py open`. Covers Start Menu apps (including Store apps), Desktop, Documents, Downloads, Pictures, Music, Videos and OneDrive.
+1. **Index**: `nova sysindex find` or `nova sysindex open`. Covers the installed apps (the GNOME app grid, snaps and flatpaks included), Desktop, Documents, Downloads, Pictures, Music, Videos and `~/DATA`.
 2. **Known location**: if the user named a folder, search only that folder with a bounded command (section 3).
-3. **Widen one level at a time**: Downloads, then OneDrive, then other user folders. Never the whole drive unless the user asks.
+3. **Widen one level at a time**: Downloads, then `~/DATA`, then the rest of home. Never `/` unless the user asks.
 4. If a lookup fails twice, stop and ask the user for a hint. Don't loop through variations.
 
-After opening something by any other route, run `sysindex.py used "<path>"` so its ranking learns.
+After opening something by any other route, run `nova sysindex used "<path>"` so its ranking learns.
 
 ## 2. Opening things
 
 | Target | Command |
 |---|---|
-| App by name | `python C:\Assisstant\sysindex.py open "spotify" --kind app` |
-| App not in index | `Get-StartApps \| Where-Object Name -like '*spot*' \| Select-Object -First 5` then `explorer.exe "shell:AppsFolder\<AppID>"` |
-| Executable on PATH | `where.exe code` then `Start-Process code` |
-| File (default app) | `Start-Process "C:\path\file.pdf"` or `Invoke-Item "C:\path\file.pdf"` |
-| Folder | `explorer.exe "C:\path\folder"` |
-| Select a file in Explorer | `explorer.exe /select,"C:\path\file.txt"` (no space after the comma) |
-| Settings page | `Start-Process ms-settings:display` (or `bluetooth`, `sound`, `network-wifi`, `windowsupdate`, `startupapps`) |
-| URL | `Start-Process "https://example.com"` |
-| Project in VS Code | `code "C:\path\project"` |
-
-Don't search `Program Files` for .exe files. `Get-StartApps` already knows every installed app.
+| App by name | `nova sysindex open "spotify" --kind app` |
+| App not in index | `ls /usr/share/applications ~/.local/share/applications /var/lib/snapd/desktop/applications \| grep -i spot`, then `gtk-launch spotify_spotify` |
+| Executable on PATH | `command -v code`, then `setsid code >/dev/null 2>&1 &` |
+| File (default app) | `xdg-open "/path/file.pdf"` |
+| Folder | `xdg-open "/path/folder"` |
+| Select a file in Files | `nova sysindex reveal "/path/file.txt"` |
+| Settings page | `gnome-control-center display` (or `bluetooth`, `sound`, `wifi`, `network`, `power`, `apps`) |
+| URL (the user's Chrome profile) | `google-chrome --profile-directory=Default "https://example.com"` (never a blank profile; `Profile 1` is someone else's) |
+| Project in VS Code | `code "/path/project"` |
 
 ## 3. Finding files and folders (when the index misses)
 
-PowerShell 5.1, fastest first:
+```bash
+# By name in one folder tree (case-insensitive), skipping dependency folders
+find ~/Downloads -iname '*invoice*' -not -path '*/node_modules/*' -not -path '*/.git/*' 2>/dev/null | head -20
 
-```powershell
-# By name in one folder tree. -Filter runs in the file system provider: much faster than -Include or Where-Object.
-Get-ChildItem -Path "C:\Users\kumar\Downloads" -Recurse -File -Filter '*invoice*' -ErrorAction SilentlyContinue |
-  Select-Object -First 20 -ExpandProperty FullName
+# ripgrep can list files by name too, respecting .gitignore: fastest in big trees
+rg --files ~/DATA/Projects 2>/dev/null | rg -i 'invoice.*\.pdf$' | head -20
 
-# Fastest raw name listing for big trees (cmd's dir, names only)
-cmd /c 'dir /s /b /a-d "C:\Users\kumar\OneDrive\*invoice*.pdf" 2>nul' | Select-Object -First 20
+# Folders, depth-limited
+find ~/DATA -maxdepth 4 -type d -iname '*python*' -not -path '*/node_modules/*' -not -path '*/.venv/*' 2>/dev/null | head -20
 
-# Folders, depth-limited, without dependency noise
-Get-ChildItem -Path "C:\Users\kumar\OneDrive" -Recurse -Directory -Depth 4 -Filter '*python*' -ErrorAction SilentlyContinue |
-  Where-Object FullName -notmatch '\\(node_modules|\.git|\.venv|__pycache__)\\' |
-  Select-Object -First 20 -ExpandProperty FullName
-
-# Recently changed / largest files (swap the Sort-Object key)
-Get-ChildItem "C:\Users\kumar\Downloads" -File | Sort-Object LastWriteTime -Descending | Select-Object -First 10 Name, LastWriteTime
+# Recently changed (swap -t for -S to sort by size)
+ls -lt ~/Downloads | head -11
 ```
-
-Git Bash equivalent: `find /c/Users/kumar/Downloads -iname '*invoice*' -not -path '*/node_modules/*' 2>/dev/null | head -20`
 
 Searching inside files:
 - Claude Code: use the built-in Grep and Glob tools, not shell grep.
-- PowerShell: `Select-String -Path "C:\proj\src\*.py" -Pattern 'def main' -List | Select-Object -First 20 Path, LineNumber`
+- Shell: `rg -n 'def main' ~/proj/src -g '*.py' | head -20`
 - Git repos: `git grep -n "pattern" -- '*.py' | head -20` is fast and respects .gitignore.
 
 ## 4. Duplicate files
 
-1. `python C:\Assisstant\sysindex.py dupes "C:\Users\kumar\Downloads" --min-size 100KB`. It groups by size, compares the first and last 64 KB, then hashes (BLAKE2b, cached in SQLite), so repeat runs are nearly instant. Don't hand-roll a duplicate scan.
-2. Report first. Delete only the copies the user confirms, and send them to the Recycle Bin:
-```powershell
-Add-Type -AssemblyName Microsoft.VisualBasic
-[Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile("<path>", 'OnlyErrorDialogs', 'SendToRecycleBin')
-```
+1. `nova sysindex dupes ~/Downloads --min-size 100KB`. It groups by size, compares the first and last 64 KB, then hashes (BLAKE2b, cached in SQLite), so repeat runs are nearly instant. Don't hand-roll a duplicate scan.
+2. Report first. Delete only the copies the user confirms, and send them to the Trash: `gio trash -- "<path>"`.
 
 ## 5. Other common system questions
 
 | Question | Command |
 |---|---|
-| Known folder path | `[Environment]::GetFolderPath('Desktop')` (also `MyDocuments`, `MyPictures`, `MyMusic`, `MyVideos`) |
-| Folder size | `"{0:N1} MB" -f ((Get-ChildItem "<dir>" -Recurse -File -EA SilentlyContinue \| Measure-Object Length -Sum).Sum / 1MB)` |
-| What's on a port | `Get-NetTCPConnection -LocalPort 8000 -State Listen \| Select-Object OwningProcess` then `Get-Process -Id <pid>` |
-| Stop a process | `Stop-Process -Id <pid>` (ask before killing anything you didn't start) |
-| Install an app | `winget search <name>` then `winget install --id <Id> -e` (ask first) |
+| Laptop health (battery, CPU, memory, busiest programs) | ask Nova ("why is my laptop slow"), or `nova` tool `system_status` |
+| Known folder path | `xdg-user-dir DESKTOP` (also `DOCUMENTS`, `DOWNLOAD`, `PICTURES`, `MUSIC`, `VIDEOS`) |
+| Folder size | `du -sh "<dir>"` |
+| What's on a port | `ss -ltnp \| grep :8000` |
+| Stop a process | `kill <pid>` (ask before killing anything you didn't start) |
+| Wi-Fi / network | `nmcli -t -f NAME,TYPE,DEVICE connection show --active` |
+| Volume | `wpctl get-volume @DEFAULT_AUDIO_SINK@` · `wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%+` |
+| Install an app | ask first, then `nova linux root apt-install <name>` or `nova linux root snap-install <name>` |
+| A service's log | `journalctl --user -u nova.service -n 50` (user services); system ones: `nova linux root journal <unit> 80` |
 
 ## 6. Clicking buttons in apps and web pages
 
-1. **Existing automation?** `python C:\Assisstant\main.py macro list`, then `macro run "<phrase>"`. Steps live in `automations/*.toml` (format: `automations/README.md`).
-2. **Websites:** `main.py web` first (docs/extension.md): `web open <url>` prints a numbered element map, then `web click 7`, `web fill 3 "text"`, `web form 1=Ada 2=a@b.c 4=India --submit 9`, `web find "price"`. Each action prints only what changed, so never re-read the whole page to check. `web read` only when you need the text. It is the user's own Chrome with real logins, so ask before anything that pays, sends or submits. If `web status` says not connected, use the Playwright MCP tools. Don't write Selenium or Playwright scripts for one-off tasks.
-3. **Desktop apps** (Calculator, Spotify, Notepad, Settings): UI Automation by control name.
-   - `main.py ui controls "<window title>" --filter <word>` prints `Type<TAB>Name<TAB>AutomationId`
-   - `main.py ui click "<window>" "<Name>"` (or `--auto-id <id>`) · `ui type "<window>" "<text>" [--into "<field>"]` · `ui keys "<window>" "^l"` · `ui read "<window>" --auto-id <id>`
+1. **Existing automation?** `nova macro list`, then `nova macro run "<phrase>"`. Steps live in `automations/*.toml` (format: `automations/README.md`).
+2. **Websites:** `nova web` first (docs/extension.md): `web open <url>` prints a numbered element map, then `web click 7`, `web fill 3 "text"`, `web form 1=Ada 2=a@b.c 4=India --submit 9`, `web find "price"`. Each action prints only what changed, so never re-read the whole page to check. `web read` only when you need the text. It is the user's own Chrome with real logins, so ask before anything that pays, sends or submits. If `web status` says not connected, use the Playwright MCP tools. Don't write Selenium or Playwright scripts for one-off tasks.
+3. **Desktop apps** (Calculator, Spotify, Files, Settings, the Claude app): the accessibility tree (AT-SPI) by control name.
+   - `nova ui controls "<window title>" --filter <word>` prints `Type<TAB>Name<TAB>AutomationId`
+   - `nova ui click "<window>" "<Name>"` (or `--auto-id <id>`) · `ui type "<window>" "<text>" [--into "<field>"]` · `ui keys "<window>" "^l"` · `ui read "<window>" --auto-id <id>`
+   - `"exe:spotify"` as the window matches by program (`claude` matches `claude-desktop`).
    - List once with `--filter`, then act by exact name. No pixel clicks or blind keystrokes.
-4. **Word documents:** write the content as Markdown to a .md file, then `main.py word write --file x.md --title "..."` (Word's COM API: opens the doc in Word, saves to Documents). Never type an article through Word's UI.
-5. **When an approach fails, take the next one, never the same command again.** `ladders.toml` (docs/ladders.md) gives the order per kind of request (click, open, close, find a file, fill a form, mail, message, research, plan, write, app control); a matching request arrives with its ladder, and with what worked last time on that site or app. `web click` already escalates by itself (real mouse click, app link through Windows, Windows accessibility), so a click it reports as unchanged needs a different element, not a retry.
+   - Showing the user where something is: `nova ui point "share screen"` rings it on the real screen (the window in front, web page or app) and prints where it is; `--click` also presses it (refused for anything that sends, pays or deletes); `--list` shows what's there.
+   - Chromium and Electron apps (Chrome, VS Code, Claude, Spotify) publish controls only if they started after accessibility was turned on; an empty list means the app needs a restart, not a different approach.
+4. **Word documents:** write the content as Markdown to a .md file, then `nova word write --file x.md --title "..."` (python-docx: real Word styles, saved to Documents, opened in LibreOffice Writer). Never type an article through an app's UI.
+5. **When an approach fails, take the next one, never the same command again.** `ladders.toml` (docs/ladders.md) gives the order per kind of request (click, open, close, find a file, fill a form, mail, message, research, plan, write, app control); a matching request arrives with its ladder, and with what worked last time on that site or app. `web click` already escalates by itself (real mouse click, app link, the desktop's accessibility tree), so a click it reports as unchanged needs a different element, not a retry.
 6. **Repeated task:** save it as `automations/<name>.toml` so it runs next time without a model. This is now mostly automatic -- see section 12: once a kind of request repeats enough, or the user says "remember that", you'll be asked to do this yourself.
 7. Ask before anything that buys, sends messages or submits forms for the user.
 
 ## 7. Token-saving rules
 
-- **Cap every listing.** Use `Select-Object -First N`, `| head -N`, `--limit N`, or `-List` on Select-String. Ask for names only (`-ExpandProperty FullName`, `dir /b`), not full tables.
-- **Scope before recursing.** Narrow the folder and add `-Depth`, `-File` or `-Directory`, and `-Filter`. `-ErrorAction SilentlyContinue` hides access-denied noise.
-- **Don't re-run to re-read.** Store results in a variable (`$r = ...`) in the same command, or write them to a file and read that.
-- **One attempt per approach.** If a command errors, read the message and fix the cause. Don't retry it unchanged, and don't cycle through shells.
-- **Check a tool exists** (`where.exe x`) before relying on it.
-- **Don't read what you don't need.** Check file size first, never print binaries, and use `-TotalCount` or `-Tail` for logs.
+- **Cap every listing.** Use `| head -N`, `--limit N`, `rg -m N`. Ask for names only (`rg --files`, `ls -1`), not full tables.
+- **Scope before recursing.** Narrow the folder and add `-maxdepth`, `-type f` or `-type d`, and a name pattern. `2>/dev/null` hides permission noise.
+- **Don't re-run to re-read.** Store results in a variable (`r=$(...)`) in the same command, or write them to a file and read that.
+- **One attempt per approach.** If a command errors, read the message and fix the cause. Don't retry it unchanged.
+- **Check a tool exists** (`command -v x`) before relying on it.
+- **Don't read what you don't need.** Check file size first, never print binaries, and use `head` / `tail -n` for logs.
 - **Batch independent reads** into one command instead of many round trips.
 
 ## 8. Shell pitfalls on this machine
 
-- PowerShell 5.1 has no `&&`, `||`, ternary or `??`. Chain with `A; if ($?) { B }`.
-- Quote paths with spaces. PowerShell uses `C:\...`, Git Bash uses `/c/...`. Don't mix them in one command.
-- In PowerShell, `curl` and `wget` are aliases for Invoke-WebRequest. Use `curl.exe` for real curl.
-- Native tools called from PowerShell 5.1 can mangle embedded double quotes in arguments. Pass JSON through a file or call from Python.
-- `Set-Content` defaults to ANSI. Use `-Encoding utf8` when writing files other tools will read.
-- `explorer.exe` returns exit code 1 even on success. That's normal.
+- `python` doesn't exist; `python3` is the system one, without Nova's packages. Use `nova ...` or `.venv/bin/python`.
+- Quote paths with spaces (`~/DATA/Projects/Own-Products/form-filling ai`). `~` doesn't expand inside quotes: write `"$HOME/..."`.
+- A GUI app started from a command dies with it unless detached: `setsid <app> >/dev/null 2>&1 &`.
+- Wayland: no program may read another window, the clipboard or the screen, or send keys. `xdotool`, `wmctrl`, `xclip` and screenshot tools won't work; Nova's `nova ui` and its GNOME Shell extension do.
+- Files copied from Windows may have CRLF endings; a script with them fails with `^M` errors (`sed -i 's/\r$//' file`).
 
 ## 9. Safety
 
 - Ask before deleting, moving, renaming or bulk-editing user files, before killing processes you didn't start, and before installing software.
-- Never modify `C:\Windows`, `C:\Program Files*` or registry keys unless explicitly asked.
-- Don't open or upload files containing secrets (`.env`, key files, password exports). Mention them without printing their contents.
+- Never use `sudo`, never edit `/etc`, `/usr` or system services by hand; administrator work goes through `nova linux root` (named, validated actions behind GNOME's password dialog, audited).
+- Don't open or upload files containing secrets (`.env`, key files, password exports, `data/nova_token`). Mention them without printing their contents.
+- Nova's permissions (`nova permissions`) say what it may do; never change one unless the user asked in this turn.
 
 ## 10. Working on this repository
 
@@ -151,12 +148,14 @@ Python 3.11 voice assistant. Entry point `main.py`, settings in `config.toml` �
 | Schedule and proactive reminders (60/30/15 min, spoken + tray + phone, never held back), evening offer to plan an empty tomorrow. From a shell: `python main.py schedule add "Standup" --at "tomorrow 10am"` · `schedule list tomorrow` · `schedule remove <id>` | `schedule/` (`service.py`, `store.py`, `when.py`); tools `schedule_add` / `schedule_list` / `schedule_remove` |
 | Standing goals: the queue Nova acts on unprompted, quiet hours, one-at-a-time firing (docs/standing_agent.md) | `goals/` (`store.py`, `service.py`) |
 | Capture and edit: screen recording (ffmpeg gdigrab), phone camera, local cut/caption/reframe | `capture/` (`screen.py`, `phone.py`, `edit.py`, `inbox.py`) |
-| Publishing: GitHub (gh CLI), LinkedIn, Instagram, YouTube (explainer videos made by Claude in the Remotion studio `C:\video-comp`, uploaded through YouTube Studio in Chrome), and the approval gate in front of all of them (docs/publishing.md) | `publish/` (`gate.py` stages and sends, `service.py` wires the arms); unposted projects -> LinkedIn drafts: `showcase.py` + `projects.py` + `ledger.py`, sign-in `linkedin_auth.py`, CLI `python main.py linkedin scan\|draft\|auth` |
+| Publishing: GitHub (gh CLI), LinkedIn, Instagram, YouTube (explainer videos made by Claude in the Remotion studio (`[video] folder`; not on this Linux machine yet), uploaded through YouTube Studio in Chrome), and the approval gate in front of all of them (docs/publishing.md) | `publish/` (`gate.py` stages and sends, `service.py` wires the arms); unposted projects -> LinkedIn drafts: `showcase.py` + `projects.py` + `ledger.py`, sign-in `linkedin_auth.py`, CLI `python main.py linkedin scan\|draft\|auth` |
 | Voice drift check: fixed probes scored against the character, `python main.py voice-check` | `persona/drift.py`, `persona/__main__.py` |
 | Journal: one entry per finished day, written from history + awareness, fed back as continuity (docs/journal.md) | `journal/` (`writer.py` builds the facts, `service.py` writes and serves `context()`) |
 | Activity awareness: window-title probe, folding into sessions, retention, questions | `awareness/` (`collector.py`, `collapse.py`, `store.py`); screen `canvas/src/Awareness.jsx` |
 | Phone control: torch, battery, open, notify, calls and SMS (both confirmed first) over Tailscale (phone/README.md) | `phone/bridge.py`; the listener is `phone/nova_bridge.py`, run on the phone; automations reach it with `do = "phone"`; reading contacts/SMS/call log is gated by the Phone section of the profile |
 | Web reach for the chat models: keyless search and a page reader, so a lookup never needs Claude | `agents/web.py`; tools `web_search` / `read_page` in `agents/tools.py` |
+| NVIDIA brain (Nemotron, `NVIDIA_API_KEY`): no step cap, the stall watch stops a loop after 3 rounds with no progress and says why; Groq takes the turn if NVIDIA is down | `agents/chat_api.py` (`NvidiaAgent`), `agents/stall.py`; `[agents.nvidia]` |
+| Research reports as fixed, checked steps: plan, gather (web + local files), notes with verbatim quotes checked against the source, draft from verified facts, document standard, fact check (numbers by code, claims by a judge, one correction pass, the rest marked *(unverified)*), save with a Fact check appendix; trace per run in `data/research/` | `research/` (`pipeline.py`, `grounding.py`); tool `research_report`; `automation/report.py` (`write_report`, `check`, `STANDARD`); `automation/documents.py` (`read_file`'s guarded reader); `[research]` |
 | Agent skills: the same `SKILL.md` folders Claude Code reads, indexed by name and loaded on demand (`[skills]` paths) | `agents/skills.py`; tools `list_skills` / `read_skill`; `suggest()` names the fitting skill because models won't notice one themselves |
 | Recipes: how a job went when it went well, fed back on the next similar request (docs/recipes.md) | `recipes/` (`store.py`, `service.py`); recorded in `controller.on_agent_finished`, injected in `controller.dispatch` |
 | Local index (SQLite, per-kind frecency, corrections, command chips) | `system/` (`ranking.py`, `commands.py`) |
@@ -169,14 +168,18 @@ Python 3.11 voice assistant. Entry point `main.py`, settings in `config.toml` �
 | Chrome extension: drives the user's own Chrome, numbered element maps + diffs, `main.py web` (docs/extension.md) | `extension/` (MV3: `content.js`, `background.js`); `automation/extension.py` (`BRIDGE`, `ExtensionBrowser`, `active_browser`); `/ext` in `ui/server.py` |
 | Canvas server / frontend | `ui/server.py`; React source in `canvas/` (`npm run build`) |
 | Reaching Nova from a phone: shared-secret token on every request, bind address, Tailscale (docs/phone.md) | `ui/auth.py`; `[ui] host` / `require_token` / `token_file` |
-| Window, tray, hotkey | `ui/shell.py`, `ui/win32.py` |
+| Pointing on screen: "how do I present my screen?" rings the button over the real app (GNOME Shell top layer), "do it" presses it; Chrome extension boxes for pages, AT-SPI for apps; `nova ui point` | `pointing.py`, `controller_pointing.py`; drawing is `Point`/`Unpoint` in the GNOME Shell extension |
+| Window, tray, hotkey; widgets mode (floating orb, task panel, mini monitor: dragged and resized through GNOME, places kept in `data/widgets.json`) | `ui/shell.py`, `ui/widget_layout.py`, `ui/win32.py` (Windows); views `canvas/src/widgets/` |
+| Linux desktop layer: AT-SPI, Nova's GNOME Shell extension client, PipeWire audio, Piper voice, MPRIS, tray (StatusNotifierItem), GNOME shortcuts, inotify, system health, notifications, setup (docs/linux.md) | `linux/`; the extension itself is `gnome-shell/nova-shell@kaiketsu.tech/` (GNOME 50 JS, reload by logging out) |
+| Permissions: what Nova may do here, checked at the point of use; `nova permissions` | `permissions.py`; no tool may change one |
+| Root: named actions through pkexec + polkit, audited; `[[SYSTEM: ...]]` markers confirmed in `controller._ask_system` | `linux/root.py` (client, installer), `linux/root_helper.py` (installed root-owned to /usr/local/libexec) |
 | Paths, packaging, autostart | `paths.py`, `autostart.py`, `packaging/` |
 
 Conventions: small modules with one responsibility each; modules talk through `EventBus` topics, never through each other's UI; type hints; no new dependencies without a reason.
 Never add Anthropic API calls: the user has no API billing. Claude work goes through the `claude` CLI session; the other brains are Groq and OpenRouter (free models, keys in `.env`, never in `config.toml`).
 Speech is local (SAPI) on purpose: free cloud voices rate-limit mid-reply. Don't reintroduce a cloud TTS.
 Adding a voice command: add a rule to `_RULES` in `intents.py` (specific patterns before general ones), then add `_intent_<name>` to `controller.py`, or add it to `LOCAL_INTENTS` with a handler in `system/voice.py`.
-Canvas changes: edit `canvas/src/`, then `npm run build` in `canvas/` (use PowerShell: Git Bash resolves a broken `node` shim here).
+Canvas changes: edit `canvas/src/`, then `npm run build` in `canvas/`.
 The canvas follows one design direction, "Manga × HUD" (chosen 2026-10-13; contract in `.impeccable/surfaces/canvas-src-app-jsx.md`, system in `DESIGN.md`): manuscript paper `#f5f5f2`, G-pen ink `#0d0d0d`, non-repro blue `#a9c8e8` for structure only, one spot pink `#ff1f6f` for the next action and live state. Square frames at 2/3/5px, speech balloons as the only curves, screentone never gradients. Dela Gothic One for SFX beats, Zen Kaku Gothic New for reading, Rozha One / Mukta for the Devanagari answering lines. HUD mechanics redrawn in ink: keys 1–4 for spaces, F1–F3 on Needs-you quests, numbered spoken choices, the lock on what Nova reads. Tokens and grammar live in `canvas/src/manga.css` (it re-points the old `styles.css` tokens); fonts are self-hosted in `canvas/public/fonts`. Four spaces (Now, Work, Studio, You) in `canvas/src/spaces/`; the over-any-app overlay is `spaces/Overlay.jsx` (Ctrl+Alt+H, `assistant/screen_context.py`). Nova's orb is driven by the real status slice (idle/listening/transcribing/thinking/speaking, plus working from `agent_running`) — never a decorative loop.
 New UI state: add a slice in `AppState.__init__` and set it in `_on_event`; the server sends only changed slices (and only new rows for `LIST_LIMITS` lists), so never rebuild or resend the whole snapshot.
 Personal details belong in the profile (`data/profile.json`, git-ignored), never in `config.toml`, AGENTS.md or code; respect each section's visibility (free cloud models only see "all").
@@ -206,7 +209,7 @@ Full specification: `docs/document_standards.md`. When asked to produce articles
    - Comparisons: Formatted Markdown tables.
    - Terminal / CLI: Clean Unicode box-drawing characters (`┌─┐│└─┘`).
 4. **Word Documents (`.docx`):**
-   - Write content to `.md` first, then run `python C:\Assisstant\main.py word write --file doc.md --title "..."`.
+   - Write content to `.md` first, then run `nova word write --file doc.md --title "..."`.
    - Embed diagrams using `![Figure N: Title — Caption](path/to/image.png)`. The Word engine embeds the picture inline and centers the caption below.
 
 ## 12. Automation promotion: write yourself out of the job

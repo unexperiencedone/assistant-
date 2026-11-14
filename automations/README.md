@@ -1,97 +1,94 @@
 # Automations
 
-Each `.toml` file here is a scripted action Nova runs when you say one of its phrases. Automations run instantly, use no Claude usage, and light up step by step on the canvas; if a step fails, its box turns red and says why. Nova picks up new or edited files without restarting.
+Each `.toml` file here is a scripted action Nova runs when you say one of its phrases. Automations run instantly, use no model, and light up step by step on the canvas; if a step fails, its box turns red and says why. Nova picks up new or edited files without restarting.
+
+This machine is Ubuntu (GNOME on Wayland) since 2026-11-05. Desktop apps are driven through the accessibility tree (AT-SPI) and Nova's GNOME Shell extension; web pages through the Nova extension in your own Chrome. The Windows notes this file used to carry are gone; `docs/linux.md` records the move.
 
 Try one from a terminal:
 
 ```
-python main.py macro list
-python main.py macro run "calculator demo"
-python main.py macro run "search wikipedia for alan turing"
+nova macro list
+nova macro run "calculator demo"
+nova macro doctor                 # is each automation fit to run here?
+nova macro doctor play_song --pending --live
 ```
 
-## Spotify
+## How an automation ends: verified, unverified, failed
 
-`play_song`, `play_genre`, `media_keys`, `next_track`, `previous_track`, `spotify_shuffle_on`,
-`spotify_shuffle_off`, `spotify_smart_shuffle`, `spotify_repeat_one`, `spotify_repeat_all` and
-`spotify_repeat_off` drive the desktop app. Two things to know before editing them:
+An automation is not done because its last click went through. Every run ends in one of three states (`assistant/automation/outcome.py`):
 
-- Spotify names the player-bar buttons after **what the next press will do**. Shuffle is
-  "Enable Shuffle" (off) -> "Enable Smart Shuffle" (plain shuffle on) -> "Disable Smart Shuffle"
-  (smart shuffle on); repeat is "Enable repeat" (off) -> "Enable repeat one" (looping the list) ->
-  "Disable repeat" (looping one song). So a chain of `optional` clicks on those names lands on a
-  known state from any starting point, which is how the shuffle and repeat automations work.
-- "play X" searches with the `spotify:search:` URI and clicks the top result's "Play" button, which
-  Spotify only exposes while something is already playing - hence the two attempts. Genre searches
-  have no top result at all, so "play some X" is a separate automation that clicks the first
-  "Play <playlist>" card.
+- **verified**: a check step passed after the last step that changed something. Its `say` lines are spoken; they report what was seen.
+- **unverified**: everything ran, but nothing looked afterwards. A `say` line would claim what nobody saw, so Nova says the plain version instead ("I pressed next, but I couldn't check that it worked"). The canvas and the log show it as unverified.
+- **failed**: a step raised. The `fallback` automation runs, then an agent, which is told the steps already done, the values they produced, where it stopped, and what finished looks like (the `done` line).
 
-## File format
+Check steps: `wait_title` with `changed_from`, `wait_value`, `wait_window`, `expect_window`, `expect_media`, `browser_wait`, `media` with `expect`, and `read` / `browser_read` that compares (`contains`) or saves what it read. A new automation without one is refused by the review before it is offered (`automation/review.py`).
 
-```toml
-name = "Wikipedia search"
-description = "What it does, in one sentence."
-phrases = ["search wikipedia for {query}", "look up {query} on wikipedia"]   # {query} captures words
+## Top-level keys
 
-[[steps]]
-do = "browser_goto"
-url = "https://en.wikipedia.org/"
+| Key | Meaning |
+|---|---|
+| `name`, `description` | Shown on the canvas; `description`'s first sentence is how Nova asks "Did you mean: ...?" |
+| `phrases` | What you say. `{slot}` captures words; a value made only of filler ("some", "it", "yourself") does not count |
+| `ignore_words` | Dropped from every captured value ("play some music" -> "") |
+| `fallback` | Another file (no `.toml`) that gets the same request when this one fails |
+| `done` | What finished looks like, in words, for an agent that has to take over |
+| `background` | Run without taking the screen: pages open in a new background tab, and the window that was in front is put back afterwards |
+| `player` | The media player it plays on (`spotify`, or `chromium` for YouTube and YT Music in Chrome). Every other player that is playing is paused first, so two songs never play together |
 
-[[steps]]
-do = "browser_fill"
-selector = "input[name='search']:visible"
-value = "{query}"          # placeholders: phrase captures, earlier save_as values, {query_url} (URL-encoded)
-press_enter = true
-```
+When several automations match a sentence, the one whose phrase says most of it in its own words wins; file order decides only a tie.
 
-A file can name `fallback = "<other file, without .toml>"`: when a step fails, the same request and values go to that automation instead (once, without saying the first one failed), and only if it fails too does the request go to an agent. `play_song.toml` falls back to `play_on_yt_music.toml`.
-
-Any step can have `label = "..."` (the text shown on the canvas), `timeout = 10` (seconds) and `optional = true` (skip instead of stopping if it fails).
-
-## Desktop app steps (Windows UI Automation)
+## Desktop app steps (AT-SPI and the GNOME Shell extension)
 
 | `do` | Fields | Notes |
 |---|---|---|
-| `open` | `app` (Start Menu name) or `target` (path, URL or URI like `spotify:search:{query_url}`) | Uses Nova's app index |
-| `wait_window` | `title` | Waits until a window whose title matches is visible |
+| `open` | `app` (its name in the app index) or `target` (a path, URL, `app:<desktop id>` such as `app:org.gnome.Calculator.desktop`, or `settings:<panel>`) | Apps Nova starts get accessibility back on (`paths.child_env`) |
+| `open` with `program` | `program`, `args` (a list; slots allowed) | Never through a shell, so a slot value is only ever one argument |
+| `wait_window` | `title` | Waits until a matching window exists. A check |
+| `expect_window` | `window`, `state` = `open`, `closed`, `focused` or `minimized` | A check |
 | `focus` | `window` | Brings it to the front |
-| `click` | `window`, `name` or `auto_id`, optional `control_type`, `index`, `exact` | Presses the control without moving the mouse when it can. `exact = true` turns off the prefix/substring fallback, for short names like "Play" that would otherwise match "Play Album - Ed Sheeran" |
-| `click_best` | `window`, `query`, optional `prefix`, `control_type`, `exclude` (regex), `fallback_first` | Presses the first control, in the app's own order, whose name contains a word of `query` (close spellings count: "didarva" matches "didarwa"); with `fallback_first = true` and no match, the first result. Only use that after a `wait_value` has proven the results are fresh. A name that is only the prefix (a player bar's "Play") or matches `exclude` (a sidebar's " • ") never wins. Use it instead of `click` whenever the target depends on what was asked for |
-| `watch` | `job` (its spoken name), `window`, `working`, `done`, optional `needs_you`, `review` (lists of regexes over control names), `folder`, `max_minutes` | Hands a job running in another app to Nova's background watch service and returns at once, so nothing waits on it. Nova says when it finishes (with the files it changed), when it's waiting for you (an approval button showing while the work has stalled), and if it runs past `max_minutes`. "Done" means a *new* `done` marker. Find the markers by watching the window once (`ui controls`) while a job runs. See `assistant/automation/watch.py` |
-| `find` | `query`, optional `kind` (folder, file, app; default folder), `save_as` | Finds what was named in Nova's local index and saves its path as `{save_as}` and its name as `{save_as_name}` for the steps after it. Stops the run if nothing matches |
-| `open` with `program` | `program` (may use `%LOCALAPPDATA%`), `args` (a list; slots allowed) | Starts a program with arguments, never through a shell, so a slot value is only ever one argument. For launchers like `antigravity-ide -n <folder>` that `target` (a single path or link) can't express |
-| `wait_value` | `window`, `name`, `contains`, optional `reopen` (a link or path) | Waits until a control (a search box) shows `contains`, re-launching `reopen` once halfway if it doesn't. Use it after opening a search link, so the next step is looking at *this* search and not the last one: Spotify sometimes ignores a `spotify:search:` link while it's open |
-| `title` | `window`, `save_as` | Saves the window's title, so a later `wait_title` can tell that it changed |
-| `wait_title` | `window`, optional `changed_from`, `ignore` (regex), `save_as` | Waits for the title to change to something that isn't `ignore`, and saves it. This is how an automation proves it worked (a player's title is what's playing), so `say` can report what really happened, not what was asked for |
-| `type` | `window`, `text`, optional `into` (field name) | |
-| `keys` | `window` (optional), `keys` | pywinauto syntax: `^` Ctrl, `%` Alt, `+` Shift, `{ENTER}`, `{TAB}` |
-| `read` | `window`, `name` or `auto_id`, `save_as` | Saves the control's text for later steps |
-| `media` | `key` = `play_pause`, `next`, `previous`, `stop`, `volume_up`, `volume_down`, `mute` | Works with Spotify and most players |
+| `click` | `window`, `name` or `auto_id`, optional `control_type`, `index`, `exact` | `exact = true` stops "Play" matching "Play Album - Ed Sheeran" |
+| `click_best` | `window`, `query`, optional `prefix`, `control_type`, `exclude` (regex), `fallback_first` | The first control whose name contains a word of `query` (close spellings count). `fallback_first` takes the first result when none matches: fine for song titles, a guess for moods |
+| `type` | `window`, `text`, optional `into` (field name) | Typing into another app on Wayland goes through Nova's GNOME Shell extension |
+| `keys` | `window` (optional), `keys` | `^` Ctrl, `%` Alt, `+` Shift, `{ENTER}`, `{TAB}`, `{ESC}`; parsed by `assistant/linux/keys.py` |
+| `read` | `window`, `name` or `auto_id`, `save_as`, optional `contains` | A row with no text of its own reads its child labels (GNOME Calculator's history entry reads "5+3 = 8") |
+| `wait_value` | `window`, `name`, `contains`, optional `reopen` | Waits until a control (a search box) shows `contains`. A check |
+| `title` | `window`, `save_as` | Saves the title so a later `wait_title` can tell it changed |
+| `wait_title` | `window`, `changed_from`, optional `ignore` (regex), `save_as` | The usual proof for a player: its title becomes what is playing |
+| `minimize` | `window` | The compositor minimizes it; Wayland has no keystroke for that |
+| `watch` | `job`, `window`, `working`, `done`, optional `needs_you`, `review`, `folder`, `max_minutes` | Hands a long job in another app to the background watch service (`automation/watch.py`) |
+| `find` | `query`, optional `kind`, `save_as` | A file or folder from the local index, saved as `{save_as}` and `{save_as_name}` |
 
-`window` is matched against the title: exact, then prefix, then substring, then regex. Apps that rename
-their window constantly (Spotify puts the current track there) are easier to hit by process instead:
-`window = "exe:spotify"` matches whatever window `spotify.exe` owns.
+`window` is matched against the title: exact, then prefix, then substring, then regex. `window = "exe:spotify"` matches by program instead, for apps that retitle themselves.
 
 To find control names, open the app and run:
 
 ```
-python main.py ui controls "Calculator" --filter plus
+nova ui controls "Calculator" --filter 5
 ```
 
-It prints `Type<TAB>Name<TAB>AutomationId` for each clickable control. Use the Name in `click`; if it's empty, use the AutomationId with `auto_id`.
+It prints `Type<TAB>Name<TAB>AutomationId`. GNOME apps name buttons by what they show ("5", "+", "=") and give AT-SPI ids (`calc_5_button`); prefer `auto_id` when there is one. Chromium and Electron apps (Spotify, the Claude app, VS Code) publish controls only when started with `--force-renderer-accessibility`, which Nova adds when it launches them; an empty list means the app needs a restart, not a different approach.
 
-## Web steps (Playwright driving Microsoft Edge)
+## Media steps (MPRIS)
+
+| `do` | Fields | Notes |
+|---|---|---|
+| `media` | `key` = `play_pause`, `play`, `pause`, `next`, `previous`, `stop`, `volume_up`, `volume_down`, `mute`; optional `player` (`spotify`, `chromium`), `expect` = `playing`, `paused`, `changed`, `toggled` | With `expect`, the player itself must report the change within `timeout` (3 s): the step checks itself |
+| `expect_media` | `expect` = `started` (a new title is playing), `playing`, `paused`; optional `save_as` | Compared with the player as it was when the run began. A check |
+
+Chrome shows one media session for all its tabs, the one that last had media, so `media` with `player = "chromium"` can reach a paused video in another tab; `expect_media` after a click is the safer proof. On the free tiers of YouTube and YT Music an advert can play first, and its title is what gets reported.
+
+## Web steps (your own Chrome, through the Nova extension)
 
 | `do` | Fields |
 |---|---|
-| `browser_goto` | `url`, optional `new_tab` |
-| `browser_click` | one of `text`, `selector`, `role` + `name`, `label`, `placeholder`; optional `trusted = true` for a real mouse click (pages only start audio or video for one) |
+| `browser_goto` | `url`, optional `new_tab`, `background` (a new tab, Chrome not raised), `reuse_host` (your own tab for that site, YT Music's) |
+| `browser_click` | one of `text`, `selector`, `role` + `name`, `label`, `placeholder`; `trusted = true` for a real mouse click (sound and video start only for one, and only in a tab that is showing) |
 | `browser_fill` | a target as above, `value`, optional `press_enter` |
 | `browser_press` | `key` (e.g. `Enter`, `Control+L`) |
-| `browser_wait` | a target as above |
-| `browser_read` | a target as above, `save_as` |
+| `browser_wait` | a target as above. A check |
+| `browser_read` | a target as above, `save_as`, optional `contains` |
 
-Nova starts Edge with its own profile (`%LOCALAPPDATA%\Nova\browser-profile`), so your normal Edge is untouched and sites you sign into there stay signed in. The window stays open when the automation ends. Selectors are Playwright selectors; `:visible` and `:has-text('...')` are handy when a page has hidden duplicates.
+The pages open in your Chrome profile with your logins (`[browser] chrome_profile`). When the extension is not connected, Nova falls back to a Playwright browser of its own; `nova web status` says which. A background open never reuses an existing tab, so a paused lecture is never navigated away from.
 
 ## Other steps
 
@@ -100,16 +97,24 @@ Nova starts Edge with its own profile (`%LOCALAPPDATA%\Nova\browser-profile`), s
 | `say` | `text` (spoken, may use saved values) |
 | `wait` | `seconds` |
 
-## Automations vs asking Claude
+## Checking them: `nova macro doctor`
 
-Use an automation for things you repeat and that always work the same way: it's instant and free. For one-off or open-ended requests ("find a cheap flight"), just say it: Claude drives the browser with its Playwright tools and desktop apps with `main.py ui`. When Claude works something out that you'll want again, ask it to save the steps as a new file here.
+- `nova macro doctor` checks every file: steps the runner knows, slots a phrase provides, a check after the last action, the fallback exists, programs installed, keys that parse, no Windows paths, no `spotify:search:` links (Spotify's Linux client ignores them). Phrase-shape advice from the review ("nearly all placeholders") is shown as advice, not a problem.
+- It also looks up the controls each step names, if the app is running now.
+- `--live` runs each once with its first phrase and reports verified, unverified or failed. Anything that acts on the phone, or types a prompt or message into another app and presses Enter, is skipped and says so.
+- `--pending` does the same for the proposals in `pending/`.
 
-Nova also does this on its own now: every voice turn tags its reply with a hidden `[[TASK: type]]` marker, and once the same kind of request has gone through Claude enough times (or cost enough), Nova asks Claude, in the background, to write the automation itself from what it actually did. See AGENTS.md section 12 for exactly how the tagging and thresholds work, and `data/task_frequency.json` for the running counts. Say "remember that" or "teach yourself that" right after a request to skip the wait and save it immediately. If a saved automation ever fails on some case, Nova falls back to Claude for that one request and then asks it to patch the file, so a bad selector gets fixed instead of failing the same way forever.
+## Proposals: `pending/`
+
+Nothing in `pending/` fires. A proposal (written by an agent, or by a promotion turn) waits there until you say "keep that automation", and the review refuses one that would misbehave. Each proposal says at the top what changed, why, and what was verified live and how. Never edit a live file here by hand from an agent session; propose instead.
+
+## Automations vs asking a model
+
+Use an automation for things you repeat and that always work the same way: it's instant and free. For one-off requests, just say it. Nova tags each agent turn with a hidden `[[TASK: type]]` marker, counts them by the command they stand for (`commands.toml` aliases, `data/task_frequency.json`), and once the same kind of request has gone through a model often enough, asks one in the background to propose the automation from what it actually did (AGENTS.md section 12). Say "remember that" right after a request to skip the wait.
 
 ## Driving the phone
 
-`do = "phone"` runs one action on your phone through the Termux bridge (phone/README.md),
-with no model in the loop — which is the point: a spoken phrase, about a second, no tokens.
+`do = "phone"` runs one action on your phone through the Termux bridge (phone/README.md), with no model in the loop.
 
 ```toml
 [[steps]]
@@ -123,12 +128,6 @@ title = "Nova"
 text = "Goodnight."
 ```
 
-Every key other than `do`, `action`, `label`, `optional` and `timeout` is passed to the
-action as an argument. See `automations/phone_goodnight.toml` for a whole one.
+Every key other than `do`, `action`, `label`, `optional` and `timeout` is passed to the action. Actions: `battery`, `torch_on`, `torch_off`, `vibrate`, `notify`, `open`, `clipboard_get`, `clipboard_set`, `volume`, `location`, and the reading ones (`contacts`, `sms_list`, `call_log`, `notifications`) where your profile allows them.
 
-Actions: `battery`, `torch_on`, `torch_off`, `vibrate`, `notify`, `open`, `clipboard_get`,
-`clipboard_set`, `volume`, `location`, and the reading ones (`contacts`, `sms_list`,
-`call_log`, `notifications`) where your profile allows them.
-
-**Not** `sms_send` or `call_dial`: an automation runs unattended, and those are exactly
-the two that have to be asked about first. The runner refuses them, and so does the phone.
+**Not** `sms_send` or `call_dial`: an automation runs unattended, and those two have to be asked about first. The runner refuses them, and so does the phone.

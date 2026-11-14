@@ -12,8 +12,12 @@
     python main.py linkedin auth|status|scan|draft|seed|mark|ledger   # projects -> LinkedIn
     python main.py youtube make|brief|stage|pending                   # project explainer videos -> YouTube
     python main.py sysindex find "invoice"      # local index CLI
+    python main.py mail auth|check [hours] # important mail, no model (assistant/mail)
+    python main.py delivery [days]       # are delivery tags used and performed? (persona/tagcheck.py)
     python main.py voice-check          # is this still the same Nova? (assistant/persona/drift.py)
     python main.py autostart install|remove|status
+    python main.py linux setup|status|install-root|root <action>   # GNOME wiring (docs/linux.md)
+    python main.py permissions [list] | on|ask|off <name>          # what Nova may do here
 
 Works from any folder, from `python -m assistant`, and as the packaged Nova.exe / nova-cli.exe.
 """
@@ -27,6 +31,28 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # importable from any working directory
 
+if sys.platform.startswith("linux"):
+    # Nova reads other apps' accessibility trees (assistant/linux/a11y.py) from worker
+    # threads. GTK's own bridge, loaded for Nova's window, would use the same libatspi
+    # connection from the main thread, and libatspi is not thread-safe: the overlay's first
+    # probe aborted the process ("dbind-ERROR: Couldn't connect to accessibility bus").
+    # Nothing needs to read Nova's own windows that way, so GTK's bridge stays out.
+    # Only for Nova itself: every app Nova starts must get these back off, or it starts
+    # with accessibility switched off and Nova cannot click inside it (assistant/paths.py
+    # child_env; GNOME Calculator opened by an automation had no tree, 2026-11-14).
+    _hidden = [name for name, value in (("NO_AT_BRIDGE", "1"), ("GTK_A11Y", "none")) if name not in os.environ]
+    for _name, _value in (("NO_AT_BRIDGE", "1"), ("GTK_A11Y", "none")):
+        os.environ.setdefault(_name, _value)
+    os.environ["NOVA_SELF_ONLY_ENV"] = ",".join(_hidden)
+    # Started at login by systemd, or from the app grid, Nova gets the session's PATH,
+    # which lacks ~/.local/bin until a login shell adds it: `claude` lives there, so every
+    # Claude turn failed with "I can't find the Claude Code command 'claude'".
+    _path = os.environ.get("PATH", "").split(os.pathsep)
+    for _extra in (Path.home() / ".local" / "bin", Path.home() / "bin"):
+        if _extra.is_dir() and str(_extra) not in _path:
+            _path.insert(0, str(_extra))
+    os.environ["PATH"] = os.pathsep.join(p for p in _path if p)
+
 
 def _ensure_output_streams() -> Path | None:
     """A windowed .exe (or pythonw) has no console: send output to a log file instead."""
@@ -34,7 +60,10 @@ def _ensure_output_streams() -> Path | None:
         if sys.platform == "win32":
             sys.stdout.reconfigure(encoding="utf-8")  # rich symbols on older consoles
         return None
-    log_dir = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "Nova"
+    if sys.platform.startswith("linux"):   # the XDG state dir: ~/.local/state/nova/nova.log
+        log_dir = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state") / "nova"
+    else:
+        log_dir = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "Nova"
     log_dir.mkdir(parents=True, exist_ok=True)
     log_path = log_dir / "nova.log"
     stream = open(log_path, "a", encoding="utf-8", buffering=1)
@@ -49,8 +78,9 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--config", default=str(DEFAULT_CONFIG), help="path to the settings file")
     parser.add_argument("--text", action="store_true", help="type commands instead of using the microphone")
-    parser.add_argument("--mode", choices=["browser", "window", "tray"],
-                        help="canvas in the browser, a native window, or start hidden in the tray")
+    parser.add_argument("--mode", choices=["browser", "window", "tray", "widgets"],
+                        help="canvas in the browser, a native window, start hidden in the tray, "
+                             "or the floating button + panel + mini monitor (widgets)")
     parser.add_argument("--tray", action="store_const", const="tray", dest="mode", help="shortcut for --mode tray")
     parser.add_argument("--backend", choices=["claude", "antigravity"], help="agent CLI to start with")
     parser.add_argument("--workspace", help="folder the agent CLI works in")
@@ -101,6 +131,14 @@ def main(argv: list[str] | None = None) -> int:
         config = settings.agents.openrouter if agent_type is OpenRouterAgent else settings.agents.groq
         print(list_models(agent_type(config, settings.workspace, False, settings.assistant.name)))
         return 0
+    if argv and argv[0] == "ask":
+        from assistant.clarify.__main__ import main as ask_main
+
+        return ask_main(argv[1:])
+    if argv and argv[0] == "commands":
+        from assistant.commands.__main__ import main as commands_main
+
+        return commands_main(argv[1:])
     if argv and argv[0] == "usage":
         from assistant.usage.__main__ import main as usage_main
 
@@ -121,14 +159,58 @@ def main(argv: list[str] | None = None) -> int:
         from assistant.schedule.__main__ import main as schedule_main
 
         return schedule_main(argv[1:])
+    if argv and argv[0] == "linux":
+        from assistant.linux.setup import main as linux_main
+
+        return linux_main(argv[1:])
+    if argv and argv[0] == "permissions":
+        from assistant.permissions import main as permissions_main
+
+        return permissions_main(argv[1:])
     if argv and argv[0] == "stats":
         from assistant.stats import main as stats_main
 
         return stats_main(argv[1:])
+    if argv and argv[0] == "creator":
+        # Shell only, on purpose: nothing said to Nova and no tool can make a voice the
+        # creator's (assistant/audio/voiceid.py: CreatorVoice).
+        from pathlib import Path
+
+        from assistant.audio.voiceid import CreatorVoice, VoiceID
+        from assistant.config import load_settings
+
+        settings = load_settings()
+
+        def from_data(value: str) -> Path:
+            path = Path(value).expanduser()
+            return path if path.is_absolute() else settings.base_dir / path
+
+        vid = settings.voice_id
+        creator = CreatorVoice(from_data(vid.creator_profile), vid.creator_threshold)
+        action = argv[1] if len(argv) > 1 else "status"
+        if action == "enrol":
+            voice = VoiceID(from_data(vid.model), from_data(vid.profile), from_data(vid.log))
+            print(creator.enrol_from(voice, settings.assistant.creator))
+        elif action == "status":
+            print(creator.status())
+        else:
+            print("usage: nova creator [status|enrol]   (to remove: move the creator_profile file to the Trash)")
+            return 2
+        return 0
     if argv and argv[0] in ("voice-check", "voicecheck"):
         from assistant.persona.__main__ import main as drift_main
 
         return drift_main(argv[1:])
+    if argv and argv[0] == "mail":
+        from assistant.mail import main as mail_main
+
+        return mail_main(argv[1:])
+    if argv and argv[0] == "delivery":
+        from assistant.paths import APP_DIR
+        from assistant.persona.tagcheck import report
+
+        print(report(APP_DIR / "data" / "delivery.jsonl", float(argv[1]) if len(argv) > 1 else 7))
+        return 0
     if argv and argv[0] == "voices":
         from assistant.audio.tts import list_installed_voices
 
@@ -166,6 +248,15 @@ def main(argv: list[str] | None = None) -> int:
         _bring_existing_instance_forward(settings.ui.web_port)
         print("Nova is already running; brought its window forward.")
         return 0
+
+    if sys.platform.startswith("linux"):
+        # Connect to the accessibility bus here, on the main thread, before any worker thread
+        # or GTK starts. The activity collector's first probe from its own thread, racing
+        # GTK's start-up on the main thread, aborted the whole process (a libatspi g_error
+        # can't be caught) a few seconds after the window opened.
+        from assistant.linux import a11y
+
+        a11y.atspi()
 
     from assistant.app import VoiceAssistant
     from assistant.ui import identity

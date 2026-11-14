@@ -65,6 +65,51 @@ class LocalSystem:
     # -- background indexing -------------------------------------------------------
     def start_background_indexing(self) -> None:
         threading.Thread(target=self._index_loop, name="indexer", daemon=True).start()
+        self.start_live_watch()
+
+    # -- live: new files are findable the moment they land (Linux, inotify) -----------------
+    _PARTIAL = (".crdownload", ".part", ".tmp", ".download", ".partial", "~")
+
+    def start_live_watch(self) -> None:
+        """Downloads, Desktop and Documents, watched by the kernel. Without it a file you
+        just downloaded is invisible to "open the invoice" until the next 30-minute pass."""
+        if not sys.platform.startswith("linux") or getattr(self, "_live", None):
+            return
+        from ..linux.inotify import watch_tree
+        from ..linux.session import folder
+        from .indexer import DEFAULT_EXCLUDES
+
+        self._live = []
+        for kind in ("DOWNLOAD", "DESKTOP", "DOCUMENTS"):
+            root = folder(kind)
+            if root.is_dir() and root != Path.home():
+                self._live.append(watch_tree(str(root), lambda rel, r=root: self._on_new(r / rel), DEFAULT_EXCLUDES))
+
+    def _on_new(self, path: Path) -> None:
+        if path.name.startswith(".") or path.name.lower().endswith(self._PARTIAL):
+            return
+        try:
+            self.add_path(str(path))
+        except Exception:
+            pass   # a file that vanished between the event and the look
+
+    def add_path(self, path: str) -> bool:
+        """Put one file or folder in the index (or refresh its size and time) without
+        counting it as a use. True if it is there now."""
+        p = Path(path).expanduser()
+        if not p.exists():
+            return False
+        st = p.stat()
+        kind = "folder" if p.is_dir() else "file"
+        with self._index_lock:
+            conn = self.db.connect()
+            with conn:
+                conn.execute(
+                    """INSERT INTO items (kind, name, path, parent, ext, size, mtime, seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                       ON CONFLICT (path) DO UPDATE SET size = excluded.size, mtime = excluded.mtime, seen_at = excluded.seen_at""",
+                    (kind, p.name, str(p), str(p.parent), p.suffix.lower() or None,
+                     None if kind == "folder" else st.st_size, st.st_mtime, int(time.time())))
+        return True
 
     def _index_loop(self) -> None:
         while True:
@@ -130,6 +175,10 @@ class LocalSystem:
     def reveal(self, path: str) -> None:
         if sys.platform == "win32":
             subprocess.Popen(f'explorer.exe /select,"{path}"')
+        elif sys.platform.startswith("linux"):
+            from ..linux.apps import reveal
+
+            reveal(path)
         else:
             launch(str(Path(path).parent))
 
@@ -307,5 +356,11 @@ def launch(target: str) -> None:
         os.startfile(target)  # ShellExecute: apps, shell: URIs, ms-settings:, files, folders
     elif sys.platform == "darwin":
         subprocess.Popen(["open", target])
+    elif sys.platform.startswith("linux"):
+        from ..linux.apps import launch as linux_launch
+
+        linux_launch(target)   # app:<id>, settings:<panel>, files, folders, URLs, app links
     else:
-        subprocess.Popen(["xdg-open", target])
+        from ..paths import child_env
+
+        subprocess.Popen(["xdg-open", target], env=child_env())

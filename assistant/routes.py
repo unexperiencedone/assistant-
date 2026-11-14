@@ -13,6 +13,8 @@ requests that never reached a model:
     loose       matching.py recognised a script from a different wording. Free.
     loose-ask   the same, but it asked first.
     classifier  a free Groq model decided which script it was (assistant/classify.py).
+    frame       the command catalogue understood it (assistant/commands), by rules or by
+                a free model, and a script or handler ran it.
     local       a built-in local command.
     agent:groq       a free model turn -- fast tier, no subscription spent.
     agent:openrouter the same, on the other free provider.
@@ -37,10 +39,11 @@ from typing import Any
 
 from . import store
 
-FREE = ("intent", "automation", "loose", "loose-ask", "classifier", "local")
+FREE = ("intent", "automation", "loose", "loose-ask", "classifier", "local", "frame")
 # A free model turn is not free of everything -- it costs a rate-limit slot and a second
 # of latency -- but it costs no subscription, which is the thing being counted here.
-FREE_AGENTS = ("agent:groq", "agent:openrouter")
+# NVIDIA's Nemotron is the front-door brain since 2026-11 and is on a free key too.
+FREE_AGENTS = ("agent:groq", "agent:openrouter", "agent:nvidia")
 PAID = ("agent", "agent:claude", "agent:antigravity")
 ORDER = FREE + FREE_AGENTS + PAID
 

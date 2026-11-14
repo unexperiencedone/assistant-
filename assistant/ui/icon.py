@@ -1,7 +1,7 @@
 """Nova's icons, built from the N of the owner's logo (assistant/ui/nova-mark.png,
 traced by packaging/make_brand.py).
 
-    python -m assistant.ui.icon     # regenerates nova.ico (the .exe) and the web app icons
+    python -m assistant.ui.icon     # regenerates nova.ico (the .exe), nova-app.png (Linux) and the web app icons
 
 The tray keeps its status ring, so its colour still says listening / thinking / working;
 the N sits inside it. The app icon is the N in paper on a navy tile.
@@ -81,6 +81,15 @@ def write_ico(path: Path = ICO_PATH) -> Path:
     return path
 
 
+APP_PNG = Path(__file__).with_name("nova-app.png")
+
+
+def write_app_png(path: Path = APP_PNG) -> Path:
+    """Linux has no .ico: the window, the dock and the .desktop entry take a PNG."""
+    make_app_icon(256).save(path)
+    return path
+
+
 def write_web_icons(folder: Path = WEB_ICONS) -> list[Path]:
     out = []
     for size in (192, 512):
@@ -92,5 +101,6 @@ def write_web_icons(folder: Path = WEB_ICONS) -> list[Path]:
 
 if __name__ == "__main__":
     print(write_ico())
+    print(write_app_png())
     for written in write_web_icons():
         print(written)

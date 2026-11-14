@@ -30,6 +30,9 @@ MOMENTS = (
     ("weighing something up before an opinion", "[thoughtful]"),
     ("irony, sarcasm or teasing (at them too, if their profile welcomes it)", "[dryly], [sighs] or [teasing]"),
     ("an aside or a small secret", "[whispering]"),
+    # Fish's guide calls pauses among the most useful tags, especially before a shift.
+    ("a turn or a shift in mood ('But...', news after small talk)", "[short pause] before it; [long pause] for real weight"),
+    ("tiredness, mild exasperation, a let-down", "[sigh] between sentences, then the words"),
 )
 
 FORMAT = ("Write a tag in square brackets right before the words it colours: lowercase, one to four words. "
@@ -68,8 +71,8 @@ def guide(level: str = "task") -> str:
 # a free-model turn resends its prompt on every tool round within a per-minute budget.
 TASK_GUIDE = ("Delivery tags (your voice performs them; never shown): put one in square brackets right before "
               "the words it colours -- [warmly] for a greeting or good news, [emphasis] before the one fact that "
-              "matters, [chuckles] when something is funny, [gently] for bad news. At most one per reply; none for "
-              "plain answers. Never write *smiles*, haha or emoji instead.")
+              "matters, [chuckles] when something is funny, [gently] for bad news. "
+              "At most one per reply; none for plain answers. Never write *smiles*, haha or emoji instead.")
 
 
 # -- the safety net -------------------------------------------------------------------------

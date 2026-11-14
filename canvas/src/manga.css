@@ -167,6 +167,10 @@ body { font: 400 15px/1.55 var(--text); color: var(--pen); }
 .m-conn-key .m-btn { border-width: 0 0 0 3px; }
 .m-setup { display: flex; align-items: center; gap: 16px; margin-bottom: 16px; }
 .m-setup .m-said { flex: 1; }
+/* "Not for me?": a sentence Nova did not take, offered back for a few seconds. Blue is
+   structure, so the frame is blue; the one action stays plain ink, not spot pink. */
+.m-unaddressed { position: relative; display: flex; align-items: center; gap: 12px; margin: 18px 14px 12px; padding: 10px 12px; border: 2px solid var(--guide); background: var(--paper); }
+.m-unaddressed q { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-style: italic; }
 .m-conn-note { margin: 22px 0 0; font: 600 13px var(--text); color: var(--pen-2); max-width: 70ch; }
 .m-today { grid-column: 1 / -1; display: grid; grid-template-columns: 300px 1fr; gap: 22px; align-items: center; }
 .m-running { padding: 10px 14px; min-height: 58px; }

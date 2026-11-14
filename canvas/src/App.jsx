@@ -13,6 +13,7 @@ import Now from "./spaces/Now.jsx";
 import Studio from "./spaces/Studio.jsx";
 import You from "./spaces/You.jsx";
 import Overlay from "./spaces/Overlay.jsx";
+import { MonitorWindow, OrbWindow, PanelWindow } from "./widgets/Widgets.jsx";
 import { typing } from "./spaces/api.js";
 
 function timeLabel(ts) {
@@ -67,7 +68,9 @@ const HASH_SPACE = {
 // The overlay and the reader are windows of their own, opened on that hash. Whatever the
 // canvas does later (a briefing arriving switches it to Work) must never turn them into
 // the full app: the overlay window lives for the whole session, built ahead of the hotkey.
-const WINDOW = location.hash === "#overlay" ? "overlay" : location.hash === "#reader" ? "reader" : null;
+// Widgets mode adds three more: the floating orb, the task panel, the mini monitor.
+const WINDOWS = { "#overlay": "overlay", "#reader": "reader", "#orb": "orb", "#panel": "panel", "#monitor": "monitor" };
+const WINDOW = WINDOWS[location.hash] ?? null;
 const HASH_YOU = { "#memory": "memory", "#awareness": "awareness", "#profile": "profile", "#usage": "usage", "#connections": "connections" };
 
 export default function App() {
@@ -97,7 +100,7 @@ export default function App() {
   const showCanvas = useCallback(() => setView("canvas"), []);
 
   useEffect(() => {
-    if (view === "reader" || view === "overlay") return;
+    if (WINDOW || view === "reader" || view === "overlay") return;
     const target =
       space === "now" ? "" : space === "work" ? (view === "history" ? "#history" : "#work") : space === "you" ? `#${youTab}` : `#${space}`;
     // window.history: `history` below is the request rail, this is the browser's.
@@ -201,6 +204,9 @@ export default function App() {
   // a page to read, and chrome around it would only take space from the text.
   // Nova over another app: its own frameless window, nothing but the frame and the panel.
   if (WINDOW === "overlay") return <Overlay snapshot={snapshot} />;
+  if (WINDOW === "orb") return <OrbWindow snapshot={snapshot} connected={connected} />;
+  if (WINDOW === "monitor") return <MonitorWindow snapshot={snapshot} connected={connected} />;
+  if (WINDOW === "panel") return <PanelWindow snapshot={snapshot} connected={connected} say={say} />;
 
   if (WINDOW === "reader" || view === "reader") {
     return (

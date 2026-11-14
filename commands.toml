@@ -1,0 +1,529 @@
+# What Nova can be asked to do, by meaning rather than by phrase (assistant/commands).
+#
+# Each table is one action: what it is called, the words that ask for it, the values it
+# takes (slots), and the existing code that does it (`run`). "Put Arijit on Spotify",
+# "spotify play arijit" and "arijit singh laga do" all become one frame:
+#   {action = "media.play", slots = {query = "arijit singh", service = "spotify"}}
+#
+# Keys, per action:
+#   say          how Nova names the command back to you; {slot} is filled in
+#   verbs        words that open a request for it: "<verb> <text slot> [on <choice>]"
+#   verbs_after  Hindi-style verbs that close it: "<text slot> laga do"
+#   objects      for actions with no text slot, what may follow the verb ("pause the music")
+#   forms        whole-sentence templates, {slot} for a value; a form may be a table
+#                {form = "...", <slot> = "<fixed value>"} when the words imply the value
+#   slots.<n>    { type, required, values, synonyms, default, ignore, max_words }
+#                type: text | choice | number | app | site | person | path | when | duration
+#   when_missing.<slot>  an action to switch to when that slot is empty ("play" -> resume)
+#   run          "automation:<file stem>" | "intent:<name>" | "local:<name>" | "agent"
+#   run_by.<slot>.<value>  a different executor for one value of a choice slot
+#   risky        sends, calls, posts or deletes: always confirmed by its executor
+#   aliases      old [[TASK: ...]] names that mean this action (counted together)
+#   examples     sentences that must parse to this action (tests/test_command_frames.py)
+#   bare         words naming the action without a required value ("loop"): asked about
+#   asks.<slot>  the question for that missing value; options come from use and the values
+#
+# Only what Nova can already do is listed here. A new entry needs an executor that exists.
+
+# -- Media -------------------------------------------------------------------------------
+
+[media.play]
+say = "Play {query}"
+verbs = ["play", "put on", "start playing", "listen to", "queue up", "i want to listen to", "i wanna listen to"]
+verbs_after = ["laga do", "lagao", "chalao", "chala do", "bajao", "baja do", "sunao", "suna do", "play karo"]
+slots.query = { type = "text", ignore = ["music", "song", "songs", "track", "something", "some", "a", "the", "gaana", "gana"] }
+slots.service = { type = "choice", values = ["spotify", "youtube", "yt music"], default = "spotify", synonyms = { "yt music" = ["youtube music", "ytmusic"], youtube = ["yt"] } }
+# "Put X on" splits its verb around the song.
+forms = ["put {query} on", "put {query} on {service}", "put on {query} on {service}", "{query} on {service} laga do",
+         "{query} {service} pe chalao", "{query} {service} pe laga do"]
+when_missing.query = "media.resume"
+run = "automation:play_song"
+run_by.service = { youtube = "automation:play_on_youtube", "yt music" = "automation:play_on_yt_music" }
+examples = ["play tum hi ho", "put some lofi on", "spotify play arijit singh", "arijit singh laga do",
+            "play kesariya on youtube", "listen to coldplay", "play believer on yt music"]
+aliases = ["play_song", "play_music", "play_random_youtube", "play_mood_music", "play_on_youtube"]
+
+[media.resume]
+say = "Resume the music"
+verbs = ["resume", "unpause", "continue", "carry on with", "play", "start"]
+objects = ["music", "the music", "song", "the song", "spotify", "playback", "the track", "playing",
+           "the song on spotify", "the music on spotify", "music on spotify", "it on spotify", "it"]
+forms = ["gaana wapas chalao", "music wapas chalao", "continue playing", "keep playing"]
+run = "local:media_play"
+examples = ["resume", "continue the music", "unpause spotify"]
+aliases = ["resume_music"]
+
+[media.pause]
+say = "Pause the music"
+verbs = ["pause", "hold", "stop"]
+objects = ["music", "the music", "song", "the song", "spotify", "playback", "the track", "gaana", "gana", "the playback"]
+verbs_after = ["band karo", "band kar do", "rok do", "roko"]
+run = "local:media_pause"
+examples = ["pause", "pause the song", "gaana band karo", "hold the music"]
+aliases = ["media_playback_control"]
+
+[media.next]
+say = "Next song"
+verbs = ["next", "skip", "play the next", "go to the next", "change"]
+objects = ["song", "track", "one", "this", "this song", "this one", "it", "the song"]
+forms = ["agla gaana", "agla gaana chalao", "next song please", "skip ahead", "another one", "play another one",
+         "another song", "play another song", "something else", "play something else"]
+run = "automation:next_track"
+examples = ["skip this song", "next one", "agla gaana", "change the song"]
+
+[media.previous]
+say = "Previous song"
+verbs = ["previous", "go back", "back", "play the previous", "go to the previous", "play the last"]
+objects = ["song", "track", "one", "a song", "one song"]
+forms = ["pichla gaana", "pichla gaana chalao"]
+run = "automation:previous_track"
+examples = ["previous song", "go back a song", "pichla gaana"]
+
+[media.volume]
+say = "Volume {direction}"
+slots.direction = { type = "choice", required = true, values = ["up", "down", "mute", "unmute"], synonyms = { up = ["louder", "higher", "badhao", "badha do", "increase", "raise"], down = ["quieter", "softer", "lower", "kam karo", "kam", "decrease", "reduce"] } }
+# No bare "{direction}": "more" or "lower" said in a conversation must never touch the volume.
+forms = ["volume {direction}", "turn {direction} the volume", "turn the volume {direction}", "turn it {direction}",
+         "{direction} the volume", "make it {direction}", "awaaz {direction}", "sound {direction}", "{direction} the sound",
+         "turn the sound {direction}", "{direction} the volume a bit",
+         { form = "louder", direction = "up" }, { form = "quieter", direction = "down" }, { form = "softer", direction = "down" },
+         { form = "mute", direction = "mute" }, { form = "mute it", direction = "mute" }, { form = "unmute", direction = "unmute" },
+         { form = "mute the sound", direction = "mute" }, { form = "unmute the sound", direction = "unmute" }]
+bare = ["volume", "the volume", "change the volume", "adjust the volume"]
+asks.direction = "Turn it up or down?"
+run = "local:volume"
+examples = ["turn the volume up", "make it louder", "awaaz kam karo", "volume down", "mute", "increase the volume"]
+
+[media.repeat]
+say = "Repeat {mode}"
+slots.mode = { type = "choice", required = true, values = ["all", "one", "off"], synonyms = { one = ["this song", "the song", "this track", "song", "this one"], all = ["the playlist", "playlist", "the album", "album", "everything", "the queue", "on"] } }
+forms = ["repeat {mode}", "loop {mode}", "turn {mode} repeat", "turn repeat {mode}", "turn {mode} loop", "turn {mode} the loop",
+         "put {mode} on repeat", "put {mode} on loop", "play {mode} on repeat", "keep playing {mode}",
+         { form = "stop repeating", mode = "off" }, { form = "stop looping", mode = "off" }, { form = "no repeat", mode = "off" },
+         { form = "take it off loop", mode = "off" }, { form = "unloop", mode = "off" }, { form = "no loop", mode = "off" },
+         { form = "loop it", mode = "one" }]
+bare = ["loop", "turn on loop", "set repeat", "repeat mode"]
+asks.mode = "Loop this song, the whole playlist, or turn looping off?"
+run_by.mode = { all = "automation:spotify_repeat_all", one = "automation:spotify_repeat_one", off = "automation:spotify_repeat_off" }
+run = "automation:spotify_repeat_all"
+examples = ["repeat this song", "loop the playlist", "turn off repeat", "stop looping", "put this song on repeat"]
+
+[media.shuffle]
+say = "Shuffle {state}"
+slots.state = { type = "choice", required = true, values = ["on", "off", "smart"], synonyms = { on = ["random", "normal", "regular", "enable"], off = ["disable"], smart = ["smart"] } }
+forms = ["shuffle {state}", "turn {state} shuffle", "turn shuffle {state}", "{state} shuffle", "turn {state} smart shuffle",
+         "put it on {state} shuffle", "put it on shuffle",
+         { form = "shuffle the music", state = "on" }, { form = "shuffle the songs", state = "on" },
+         { form = "shuffle the playlist", state = "on" }, { form = "shuffle", state = "on" }, { form = "put it on shuffle", state = "on" },
+         { form = "play in order", state = "off" }, { form = "stop shuffling", state = "off" }, { form = "no shuffle", state = "off" },
+         { form = "turn off smart shuffle", state = "off" }]
+run_by.state = { on = "automation:spotify_shuffle_on", off = "automation:spotify_shuffle_off", smart = "automation:spotify_smart_shuffle" }
+run = "automation:spotify_shuffle_on"
+examples = ["shuffle on", "turn shuffle off", "smart shuffle", "shuffle the playlist", "play in order"]
+
+[media.now_playing]
+say = "Say what is playing"
+forms = ["what's playing", "what is playing", "what song is this", "which song is this", "what is this song",
+         "what's this song", "who sings this", "who is singing", "what am i listening to", "ye kaunsa gaana hai",
+         "kaunsa gaana hai", "name of this song", "what's the song", "what song is playing"]
+run = "intent:now_playing"
+examples = ["what song is this", "who sings this", "ye kaunsa gaana hai"]
+
+# -- Apps and windows --------------------------------------------------------------------
+
+[apps.open]
+say = "Open {target}"
+verbs = ["open", "launch", "fire up", "start up", "bring up", "run"]
+verbs_after = ["kholo", "khol do", "open karo"]
+slots.target = { type = "app", required = true, max_words = 4 }
+run = "local:open_item"
+examples = ["fire up spotify", "launch the calculator", "spotify kholo"]
+
+[apps.close]
+say = "Close {app}"
+verbs = ["close", "quit", "shut", "exit", "kill"]
+verbs_after = ["band karo", "band kar do"]
+slots.app = { type = "app", required = true, max_words = 4 }
+run = "local:close_window"
+examples = ["close spotify", "quit the calculator", "chrome band karo"]
+
+[apps.switch]
+say = "Switch to {app}"
+verbs = ["switch to", "go to", "show me", "focus", "focus on", "jump to"]
+slots.app = { type = "app", required = true, max_words = 4 }
+run = "local:focus_window"
+examples = ["switch to spotify", "jump to the terminal"]
+
+[apps.minimise]
+say = "Minimise {app}"
+verbs = ["minimise", "minimize", "hide", "shrink"]
+slots.app = { type = "app", required = true, max_words = 4 }
+run = "automation:minimize_window"
+examples = ["minimise chrome", "minimize spotify"]
+aliases = ["minimize_window"]
+
+[nova.show_window]
+say = "Show the {which}"
+verbs = ["show", "show me", "open", "bring up", "bring back"]
+slots.which = { type = "choice", required = true, values = ["mini monitor", "task panel", "orb", "widgets"], synonyms = { "mini monitor" = ["monitor"], "task panel" = ["panel", "tasks"], orb = ["nova button", "button"] } }
+run = "intent:window_show"
+examples = ["bring up the task panel", "show the orb"]
+aliases = ["show_nova_window"]
+
+[nova.show_self]
+say = "Show my window"
+forms = ["show yourself", "display yourself", "come on the screen", "come on screen", "come up on the screen",
+         "come on the screen first", "come on screen first",
+         "show your window", "open your window", "where are you", "appear", "show up"]
+run = "intent:open_dashboard"
+examples = ["show yourself", "display yourself", "come on the screen"]
+
+[nova.hide_self]
+say = "Hide my window"
+forms = ["hide yourself", "hide your window", "go away", "get off the screen", "minimise yourself", "minimize yourself",
+         "disappear", "go to the background"]
+run = "intent:hide_self"
+examples = ["hide yourself", "get off the screen"]
+
+[nova.hide_window]
+say = "Hide the {which}"
+verbs = ["hide", "close", "dismiss", "put away"]
+slots.which = { type = "choice", required = true, values = ["mini monitor", "task panel", "orb", "widgets"], synonyms = { "mini monitor" = ["monitor"], "task panel" = ["panel", "tasks"], orb = ["nova button", "button"] } }
+run = "intent:window_hide"
+examples = ["hide the task panel", "put away the orb"]
+
+# -- Web ---------------------------------------------------------------------------------
+
+[web.open]
+say = "Open {site}"
+verbs = ["open", "go to", "visit", "pull up", "take me to", "bring up", "show me", "load"]
+verbs_after = ["kholo", "khol do"]
+slots.site = { type = "site", required = true }
+run = "local:open_site"
+examples = ["go to github.com", "open youtube.com", "visit the bbc website", "take me to wikipedia.org"]
+aliases = ["open_website", "open_website_section", "open_github_repo"]
+
+[web.search]
+say = "Search {engine} for {query}"
+verbs = ["search for", "search", "google", "search the web for", "look up", "search online for", "do a search for"]
+slots.query = { type = "text", required = true }
+slots.engine = { type = "choice", values = ["web", "wikipedia", "youtube"], default = "web", synonyms = { web = ["google", "the web", "online", "the internet"], youtube = ["yt"] } }
+forms = ["{engine} search {query}", "search {engine} for {query}", "look up {query} on {engine}", { form = "wikipedia {query}", engine = "wikipedia" }]
+bare = ["search", "google it", "search it", "look it up"]
+asks.query = "Search for what?"
+run = "local:web_search"
+run_by.engine = { wikipedia = "automation:wikipedia_search", youtube = "automation:play_on_youtube" }
+examples = ["google best biryani in delhi", "search wikipedia for black holes", "look up rust lifetimes on youtube"]
+aliases = ["search_wikipedia", "web_search"]
+
+[web.read_page]
+say = "Read this page"
+forms = ["read this page", "read the page", "read me this page", "what does this page say", "summarise this page",
+         "summarize this page", "read this article", "read the article"]
+run = "agent"
+examples = ["read this page", "summarise this page"]
+
+# -- Files -------------------------------------------------------------------------------
+
+[files.find]
+say = "Find {target}"
+verbs = ["find", "locate", "where is", "where's", "look for", "dhoondo"]
+verbs_after = ["dhoondo", "dhoond do", "kahan hai"]
+slots.target = { type = "path", required = true }
+run = "local:find_item"
+examples = ["locate my resume", "look for the invoice pdf", "resume kahan hai"]
+aliases = ["find_and_open_file"]
+
+[files.duplicates]
+say = "Find duplicate files in {where}"
+forms = ["find duplicates in {where}", "find duplicate files in {where}", "any duplicates in {where}",
+         "check {where} for duplicates", "clean up duplicates in {where}", "find duplicates", "find duplicate files",
+         "duplicate files in {where}"]
+slots.where = { type = "path" }
+run = "local:find_duplicates"
+examples = ["check downloads for duplicates", "find duplicate files in documents"]
+
+[files.reveal]
+say = "Show it in the folder"
+forms = ["show it in the folder", "show it in files", "reveal it", "show me where it is", "open its folder",
+         "open the folder it's in", "which folder is it in"]
+run = "local:reveal_result"
+examples = ["show it in files", "open its folder"]
+
+# -- System ------------------------------------------------------------------------------
+
+[system.health]
+say = "Check the laptop"
+forms = ["how's my laptop", "how is my laptop", "check my laptop", "check the laptop", "laptop status",
+         "is my laptop ok", "why is it so slow", "why is everything slow", "what's slowing my laptop",
+         "how much battery do i have", "battery level", "battery status", "how's the battery", "laptop battery",
+         "is my laptop overheating", "why is the fan so loud"]
+run = "intent:laptop_health"
+examples = ["check my laptop", "battery level", "why is everything slow"]
+
+[system.notifications]
+say = "Read my notifications"
+forms = ["what did i miss", "any notifications", "read my notifications", "check notifications", "anything new",
+         "did anything come in", "any new notifications"]
+run = "intent:what_did_i_miss"
+examples = ["any notifications", "anything new"]
+
+[system.settings]
+say = "Open {page} settings"
+slots.page = { type = "choice", required = true, values = ["display", "bluetooth", "sound", "wifi", "network", "power", "apps", "keyboard", "mouse", "printers", "privacy", "users", "background", "notifications"], synonyms = { wifi = ["wi-fi", "wireless"], display = ["screen", "monitor", "displays"], power = ["battery"], sound = ["audio"], background = ["wallpaper"] } }
+forms = ["open {page} settings", "open the {page} settings", "open settings for {page}", "{page} settings",
+         "go to {page} settings", "show {page} settings", "open {page} setting", "take me to {page} settings"]
+run = "local:settings"
+examples = ["open bluetooth settings", "wifi settings", "go to display settings"]
+
+# -- Phone (assistant/phone): anything that calls or sends is confirmed first ----------------
+
+[phone.torch]
+say = "Torch {state}"
+slots.state = { type = "choice", required = true, values = ["on", "off"] }
+forms = ["turn {state} the torch", "turn the torch {state}", "torch {state}", "flashlight {state}",
+         "turn {state} the flashlight", "turn the flashlight {state}", "switch {state} the torch", "torch {state} karo"]
+bare = ["torch", "the torch", "flashlight", "the flashlight"]
+asks.state = "Torch on or off?"
+run = "intent:phone_torch"
+examples = ["torch on", "switch off the torch"]
+aliases = ["phone_torch_control"]
+
+[phone.find]
+say = "Ring my phone"
+forms = ["find my phone", "where's my phone", "where is my phone", "ring my phone", "locate my phone",
+         "i can't find my phone", "mera phone kahan hai", "phone kahan hai"]
+run = "intent:phone_find"
+examples = ["i can't find my phone", "mera phone kahan hai"]
+
+[phone.battery]
+say = "Check the phone's battery"
+forms = ["phone battery", "how much battery on my phone", "how's my phone battery", "phone battery level",
+         "is my phone charged", "check my phone battery"]
+run = "intent:phone_battery"
+examples = ["is my phone charged", "phone battery level"]
+
+[phone.call]
+say = "Call {name}"
+verbs = ["call", "ring", "phone", "give a call to", "make a call to"]
+verbs_after = ["ko call karo", "ko phone karo", "ko call lagao"]
+slots.name = { type = "person", required = true }
+risky = true
+run = "intent:phone_call_name"
+examples = ["give a call to mom", "rahul ko call karo"]
+aliases = ["phone_call_dial"]
+
+[phone.text]
+say = "Text {name}"
+forms = ["text {name} saying {body}", "message {name} saying {body}", "send {name} a message saying {body}",
+         "tell {name} that {body}", "send a text to {name} saying {body}", "text {name} that {body}",
+         "message {name} that {body}", "whatsapp {name} saying {body}"]
+slots.name = { type = "person", required = true }
+slots.body = { type = "text", required = true }
+risky = true
+run = "intent:phone_sms_name"
+examples = ["send a text to mom saying running late", "tell rahul that i'm on my way"]
+aliases = ["send_sms_from_phone"]
+
+[phone.notify]
+say = "Send a note to my phone"
+forms = ["send a note to my phone saying {body}", "notify my phone {body}", "push {body} to my phone",
+         "send {body} to my phone"]
+slots.body = { type = "text", required = true }
+run = "intent:phone_notify"
+examples = ["push buy milk to my phone"]
+
+# -- Time and schedule ----------------------------------------------------------------------
+
+[time.now]
+say = "Say the time"
+forms = ["what's the time", "what time is it", "time please", "tell me the time", "kitne baje hai", "kitne baje hain",
+         "what's the time now", "time kya hai", "current time"]
+run = "intent:time"
+examples = ["kitne baje hai", "tell me the time"]
+
+[time.date]
+say = "Say the date"
+forms = ["what's the date", "what's today's date", "what day is it", "today's date", "aaj kya date hai",
+         "which day is it today"]
+run = "intent:date"
+examples = ["aaj kya date hai", "what day is it"]
+
+[time.schedule]
+say = "Read the schedule for {day}"
+slots.day = { type = "choice", values = ["today", "tonight", "tomorrow"], default = "today", synonyms = { tomorrow = ["kal"], today = ["aaj"] } }
+forms = ["what's on my calendar {day}", "what do i have {day}", "what's on {day}", "my schedule for {day}",
+         "read my schedule", "what's my schedule {day}", "anything on {day}", "am i free {day}", "what's my day like",
+         "{day} ka schedule", "do i have meetings {day}", "any meetings {day}"]
+run = "intent:schedule_list"
+examples = ["am i free tomorrow", "kal ka schedule", "any meetings today"]
+
+[time.remind]
+say = "Remind you {what}"
+verbs = ["remind me to", "remind me about", "set a reminder to", "set a reminder for", "add a reminder to", "remind me"]
+slots.what = { type = "text", required = true }
+run = "agent"
+examples = ["remind me to call the bank at 5", "set a reminder for the standup tomorrow at 10"]
+aliases = ["set_reminder"]
+
+# -- Memory (AfterThought) ------------------------------------------------------------------
+
+[memory.remember]
+say = "Remember this"
+forms = ["remember this", "save this to memory", "make a note of this", "keep this in mind", "note this down",
+         "yaad rakhna", "remember this as {note}", "remember this page"]
+slots.note = { type = "text" }
+run = "intent:memory_remember"
+examples = ["keep this in mind", "note this down"]
+
+[memory.recall]
+say = "Recall {query}"
+verbs = ["what do you remember about", "what do you know about", "do you remember", "recall", "search your memory for",
+         "what did i say about", "what did we decide about"]
+slots.query = { type = "text", required = true }
+run = "intent:memory_recall"
+examples = ["do you remember the venue", "what did we decide about the logo"]
+
+[memory.pause]
+say = "Pause suggestions"
+forms = ["pause afterthought", "pause suggestions", "stop suggesting things", "no more suggestions", "mute suggestions",
+         "quiet the suggestions", "stop the suggestions"]
+run = "intent:memory_pause"
+examples = ["stop suggesting things", "no more suggestions"]
+
+# -- Mail ------------------------------------------------------------------------------------
+
+[mail.check]
+say = "Check your mail"
+forms = ["check my mail", "check my email", "check my emails", "check gmail", "any new mail", "any new emails",
+         "any important mail", "any important emails", "do i have new emails", "do i have any mail",
+         "scan my inbox", "go through my inbox", "anything important in my inbox", "mail check karo", "check my inbox",
+         "sort my mail", "triage my inbox"]
+run = "agent"
+examples = ["any important emails", "scan my inbox", "sort my mail"]
+aliases = ["check_gmail_important", "scan_gmail_important", "gmail_triage", "gmail_sweep_important"]
+
+[mail.read_from]
+say = "Read the latest mail from {person}"
+forms = ["read the latest mail from {person}", "read the last email from {person}", "what did {person} email",
+         "did {person} reply", "any mail from {person}", "any email from {person}", "did {person} email me"]
+slots.person = { type = "person", required = true }
+run = "agent"
+examples = ["any mail from rahul", "did priya reply"]
+
+# -- Information -------------------------------------------------------------------------------
+
+[info.weather]
+say = "Check the weather"
+forms = ["what's the weather", "how's the weather", "weather today", "will it rain", "will it rain {when}",
+         "weather {when}", "what's the weather like", "what's the weather {when}", "is it going to rain",
+         "mausam kaisa hai", "weather in {place}", "how hot is it", "temperature outside"]
+slots.when = { type = "when" }
+slots.place = { type = "text" }
+run = "agent"
+examples = ["will it rain tomorrow", "mausam kaisa hai"]
+aliases = ["check_weather"]
+
+[info.news]
+say = "Read the news"
+forms = ["news", "the news", "headlines", "today's headlines", "what's in the news", "latest news", "news about {topic}",
+         "{topic} news", "any news on {topic}", "aaj ki news", "khabar sunao", "what's happening in the world"]
+slots.topic = { type = "text", max_words = 3, ignore = ["today's", "todays", "latest", "recent", "some", "the", "any", "on", "for", "me"] }
+run = "intent:news_briefing"
+examples = ["what's in the news", "aaj ki news", "any news on the election"]
+aliases = ["news_briefing", "open_ai_news", "morning_briefing", "compile_ambient_briefing"]
+
+[info.markets]
+say = "Check the markets"
+forms = ["how are the markets", "how's the market", "market update", "how's the sensex", "how's the nifty",
+         "stock market today", "how are stocks doing"]
+run = "agent"
+examples = ["how's the sensex", "market update"]
+
+# -- Nova itself -------------------------------------------------------------------------------
+
+[nova.stop]
+say = "Stop talking"
+forms = ["stop", "stop talking", "be quiet", "shut up", "enough", "that's enough", "bas", "chup", "ruko", "hold on"]
+run = "intent:stop_speaking"
+examples = ["be quiet", "bas"]
+
+[nova.cancel]
+say = "Cancel the task"
+forms = ["cancel", "cancel it", "cancel the task", "abort", "stop the task", "kill the task", "never mind the task",
+         "cancel everything", "stop working on it", "drop the task"]
+run = "intent:cancel_agent"
+examples = ["stop working on it", "drop the task"]
+aliases = ["cancel_running_task"]
+
+[nova.status]
+say = "Say what is running"
+forms = ["status", "what's the status", "what is the status", "what are you doing", "what's running", "how far along are you", "are you done", "is it done",
+         "how's it going", "kya chal raha hai", "kitna hua", "any progress"]
+run = "intent:status"
+examples = ["kitna hua", "is it done"]
+
+[nova.switch_brain]
+say = "Switch to {backend}"
+verbs = ["use", "switch to", "change to", "swap to", "go with"]
+slots.backend = { type = "choice", required = true, values = ["claude", "antigravity", "groq", "openrouter", "nvidia", "opencode"], synonyms = { claude = ["claude code", "cloud"], antigravity = ["anti gravity", "gravity", "agy", "gemini"], groq = ["grok", "rock", "the fast model"], openrouter = ["open router", "router", "free models"], nvidia = ["nemotron"] } }
+bare = ["switch brain", "switch brains", "change brain", "switch the model", "change the model", "use another brain"]
+asks.backend = "Which brain should I use?"
+run = "intent:switch_backend"
+examples = ["switch to groq", "use claude code"]
+
+[nova.new_session]
+say = "Start a new session"
+forms = ["new session", "fresh session", "start over", "new conversation", "reset the conversation", "clear the context"]
+run = "intent:new_session"
+examples = ["start over", "clear the context"]
+
+[nova.quit]
+say = "Quit Nova"
+forms = ["goodbye", "quit", "exit", "shut down", "bye nova", "good bye"]
+run = "intent:quit"
+examples = ["goodbye"]
+
+# -- Work: done by an agent, with a brief built from the frame ---------------------------------
+
+[work.research]
+say = "Research {topic}"
+verbs = ["research", "look into", "dig into", "find out about", "do research on", "do some research on", "investigate",
+         "write a report on", "make a report on"]
+slots.topic = { type = "text", required = true }
+run = "agent"
+examples = ["research the best budget laptops", "dig into vector databases"]
+aliases = ["research_question", "market_research_report"]
+
+[work.write]
+say = "Write {what}"
+verbs = ["write", "draft", "compose", "write me", "draft me"]
+slots.what = { type = "text", required = true }
+run = "agent"
+examples = ["draft a cover letter for the internship", "write a poem about rain"]
+aliases = ["draft_linkedin_posts"]
+
+[work.code]
+say = "Code {what}"
+verbs = ["fix the bug in", "fix", "debug", "implement", "refactor", "add a feature to", "write a script to", "write code to"]
+slots.what = { type = "text", required = true }
+run = "agent"
+examples = ["debug the login page", "refactor the mail module"]
+
+[work.plan]
+say = "Plan {topic}"
+verbs = ["plan", "make a plan for", "plan out", "help me plan", "create a plan for"]
+slots.topic = { type = "text", required = true }
+# An agent, not plan mode: "plan my trip to goa" never entered plan mode before frames.
+run = "agent"
+examples = ["plan my trip to goa", "make a plan for the launch"]
+
+[work.post]
+say = "Post about {project} on LinkedIn"
+forms = ["post about {project} on linkedin", "share {project} on linkedin", "write a linkedin post about {project}",
+         "draft a linkedin post about {project}", "linkedin post for {project}"]
+slots.project = { type = "text", required = true }
+risky = true
+run = "intent:showcase_project"
+examples = ["share nova on linkedin", "write a linkedin post about drishtikon"]
+aliases = ["linkedin_post_from_repo", "schedule_linkedin_post_from_repo"]

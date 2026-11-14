@@ -1,4 +1,5 @@
-"""Click buttons and type into native Windows apps via UI Automation (pywinauto).
+"""Click buttons and type into desktop apps: UI Automation (pywinauto) on Windows, AT-SPI
+plus the Nova Shell extension on Linux (assistant/linux/desktop.py, bound at the bottom).
 
 Controls are found by their accessible name (what a screen reader says, e.g.
 Calculator's "Five" or "Equals") or AutomationId, the same way for classic
@@ -12,6 +13,7 @@ from __future__ import annotations
 
 import logging
 import re
+import sys
 import time
 from collections import OrderedDict
 from dataclasses import dataclass
@@ -19,25 +21,7 @@ from typing import Any, Callable
 
 log = logging.getLogger("nova.desktop")
 
-INTERACTIVE_TYPES = {
-    "Button", "MenuItem", "ListItem", "Hyperlink", "Edit", "CheckBox", "RadioButton", "TabItem",
-    "ComboBox", "TreeItem", "SplitButton", "Slider", "Document",
-}
-MAX_WALK = 4000  # element cap per search, so huge apps can't stall a lookup
-
-
-class AutomationError(RuntimeError):
-    pass
-
-
-@dataclass
-class ControlInfo:
-    control_type: str
-    name: str
-    auto_id: str
-
-    def row(self) -> str:
-        return f"{self.control_type}\t{self.name}\t{self.auto_id}"
+from .controls import INTERACTIVE_TYPES, MAX_WALK, AutomationError, ControlInfo  # noqa: F401  (re-exported)
 
 
 def _attach_default_desktop() -> None:
@@ -162,6 +146,16 @@ def focus(title: str):
         # Windows refuses focus changes in some states; the action often still works.
         log.warning("couldn't focus %r: %s", title, exc)
     return win
+
+
+def minimize(title: str) -> bool:
+    win = find_window(title)
+    try:
+        win.minimize()
+        return True
+    except Exception as exc:
+        log.warning("couldn't minimize %r: %s", title, exc)
+        return False
 
 
 # -- controls ---------------------------------------------------------------------------
@@ -344,9 +338,13 @@ def best_match(names: list[str], query: str, prefix: str = "", exclude: str = ""
     eligible = [name for name in names
                 if not (prefix and (not name.startswith(prefix) or not name[len(prefix):].strip()))
                 and not (exclude and re.search(exclude, name))]
+    # At least half the words asked for. One was enough before, and a common one ("hai",
+    # "tu", "love") matched the previous search's list: "play tu hai kahan" started
+    # "Arz Kiya Hai" from the results still on screen for "arz kiya hai".
+    need = max(1, (len(wanted) + 1) // 2)
     for name in eligible:
         words = set(re.findall(r"[a-z0-9]+", name[len(prefix):].lower()))
-        if any(_sounds_like(w, words) for w in wanted):
+        if sum(1 for w in wanted if _sounds_like(w, words)) >= need:
             return name
     # Only safe once the page is known to show *this* search (wait_value): then the app's
     # own top result is its best guess at a name we heard, which beats failing.
@@ -372,6 +370,16 @@ def wait_value(title: str, name: str, contains: str, timeout: float = 8,
             value = ""
         if want in " ".join(value.lower().split()):
             return value
+        # Spotify's Linux search box never exposes what is typed in it (AT-SPI gives only
+        # its label, "What do you want to play?"), so the box can't prove which search is
+        # showing there. Results naming the query can: "Play Kishore Kumar".
+        if value.strip().lower() == name.strip().lower():
+            try:
+                hits = list_controls(title, contains, limit=3)
+            except Exception:
+                hits = []
+            if hits:
+                return f"results for {contains}"
         if reopen is not None and time.time() >= halfway:
             reopen()
             reopen = None
@@ -388,10 +396,14 @@ def click_best(title: str, query: str, prefix: str = "", control_type: str = "",
     paused, which resumed the old track; the results are named "Play <title>".
     """
     deadline = time.time() + timeout
+    # The app's top result is only trusted once the list has had time to show this
+    # search: "play tu hai kahan" clicked "Pal Pal", the top of a list still being
+    # redrawn, while "Tu hai kahan (feat. ZAYN)" arrived a moment later.
+    trust_first_at = time.time() + min(3.5, timeout * 0.6)
     missed = ""
     while True:
         names = [c.name for c in list_controls(title, prefix.strip(), control_type, limit=200)]
-        name = best_match(names, query, prefix, exclude, fallback_first)
+        name = best_match(names, query, prefix, exclude, fallback_first and time.time() >= trust_first_at)
         if name:
             try:
                 return click(title, name, control_type=control_type, timeout=1.5, exact=True)
@@ -468,3 +480,24 @@ def read(title: str, name: str = "", auto_id: str = "") -> str:
         except Exception:
             continue
     return control.element_info.name or ""
+
+
+# -- Linux --------------------------------------------------------------------------------------
+# The same API on AT-SPI and Nova's GNOME Shell extension (assistant/linux/desktop.py). Bound
+# here, after everything above is defined, so best_match / click_best / wait_value /
+# wait_title -- which look these names up at call time -- use the Linux primitives unchanged.
+if sys.platform.startswith("linux"):
+    from ..linux import desktop as _linux
+
+    list_windows = _linux.list_windows
+    find_window = _linux.find_window
+    focus = _linux.focus
+    minimize = _linux.minimize
+    list_controls = _linux.list_controls
+    find_control = _linux.find_control
+    click = _linux.click
+    type_text = _linux.type_text
+    send_keys = _linux.send_keys
+    press_vk = _linux.press_vk
+    read = _linux.read
+    _snapshot = _linux._snapshot   # automation/watch.py reads every control name through this

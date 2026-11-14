@@ -1,0 +1,5 @@
+idx label user background userpct bgpct
+0 {Scripted (no model)} 44 0 23.8 0.0
+1 {Free model only} 85 19 45.9 22.9
+2 {Free model, then paid agent} 51 49 27.6 59.0
+3 {Paid agent directly} 5 15 2.7 18.1

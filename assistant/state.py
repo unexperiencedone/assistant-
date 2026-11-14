@@ -58,6 +58,12 @@ class AppState:
             # Needs you: every decision waiting on the owner, rebuilt from its sources
             # (assistant/inbox.py). The canvas acts on an item through /api/inbox/act.
             "inbox": {"items": [], "count": 0},
+            # The question a job is waiting on (assistant/clarify): the panel beside the
+            # orb shows it, answered through /api/clarify/answer or by voice.
+            "clarify": {"question": None, "queued": 0},
+            # The owner's last sentence not taken as Nova's (assistant/addressing.py): the
+            # canvas shows it as a small chip for a few seconds, with "that was for you".
+            "unaddressed": {"text": "", "at": 0},
             # Nova summoned over another app (assistant/screen_context.py): what it read,
             # the question asked there, the answer and the numbered choices.
             "overlay": {"open": False, "rev": 0, "context": {}, "question": "", "answer": "", "choices": []},
@@ -206,6 +212,11 @@ class AppState:
                 self._set("usage", {"revision": d.get("revision", 0)})
             elif topic == "inbox":
                 self._set("inbox", {"items": d.get("items", []), "count": d.get("count", 0)})
+            elif topic == "heard":
+                if d.get("recoverable"):
+                    self._set("unaddressed", {"text": d.get("text", ""), "at": event.ts})
+            elif topic == "clarify":
+                self._set("clarify", {"question": d.get("question"), "queued": d.get("queued", 0)})
             elif topic == "overlay":
                 current = dict(self._values.get("overlay", {}))
                 current.update({k: v for k, v in d.items() if k in ("open", "rev", "context", "question", "answer", "choices")})

@@ -37,12 +37,18 @@ class GoalsService:
     def __init__(self, path: Path, bus: EventBus, settings: Any,
                  submit: Callable[..., None] | None = None,
                  busy: Callable[[], bool] | None = None,
-                 clock: Callable[[], float] = time.time) -> None:
+                 clock: Callable[[], float] = time.time,
+                 scripts: dict[str, Callable[[float], None]] | None = None) -> None:
         self.bus = bus
         self.settings = settings
         self.submit = submit
         self.busy = busy or (lambda: False)
         self.clock = clock
+        # A goal whose `brain` names a script runs that code instead of an agent turn:
+        # "mail" is assistant/mail, no model at all. A script that can't run says why
+        # itself; it never falls back to an agent (the Gmail connector a Claude turn would
+        # use signs out on its own, so that fallback mostly paid for a failure).
+        self.scripts = scripts or {}
         self.store = GoalStore(path)
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
@@ -95,12 +101,23 @@ class GoalsService:
         self.bus.log(f"Standing goal: {goal['text']}")
         since = goal.get("last_run") or (now - 86400.0)
         text = goal["text"].replace("{since}", str(int(since)))
+        script = self.scripts.get(goal.get("brain") or "")
+        if script is not None:
+            threading.Thread(target=self._run_script, args=(script, goal, since, text),
+                             name="goal-script", daemon=True).start()
+            return
         if self.submit is None:
             return
         if goal.get("brain"):
             self.submit(text, "goal", goal["brain"])
         else:
             self.submit(text, "goal")
+
+    def _run_script(self, script: Callable[[float], None], goal: dict[str, Any], since: float, text: str) -> None:
+        try:
+            script(since)
+        except Exception as error:   # a script must never take the goal loop down
+            self.bus.log(f"Standing goal script '{goal.get('brain')}' failed: {error}", "warn")
 
     def waking(self, now: float | None = None) -> bool:
         """Quiet hours. `quiet_from = quiet_to` means never quiet."""

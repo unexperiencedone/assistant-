@@ -33,7 +33,7 @@ log = logging.getLogger("nova.ladders")
 
 MAX_LADDERS = 2
 MIN_EVIDENCE = 2          # successes before a rung is recommended as the place to start
-CHAT_BACKENDS = ("groq", "openrouter")
+CHAT_BACKENDS = ("groq", "openrouter", "nvidia")
 _HOST = re.compile(r"https?://([a-z0-9.-]+)", re.I)
 _WINDOW = re.compile(r"\bui (?:click|type|keys|controls|read) \"([^\"]+)\"", re.I)
 

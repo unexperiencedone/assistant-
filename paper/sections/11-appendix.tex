@@ -1,0 +1,26 @@
+\section{Classification rules}
+\label{app:rules}
+
+\Cref{tab:rules} lists the rules the analysis script uses to tell Nova's own background work from the owner's requests. A turn is background work if its request text begins with one of these prefixes (ignoring case); the prefixes are fixed by the code that starts each job, so the match is exact rather than a judgement.
+
+\begin{table}[h]
+\centering\small
+\caption{\textbf{How background work is recognised}\,---\,each kind of job Nova starts by itself begins with fixed text, so a prefix match identifies it exactly; everything else counts as the owner's request.}
+\label{tab:rules}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.36\linewidth} X@{}}
+\toprule
+Request text begins with & The job \\
+\midrule
+\code{go through my gmail}, \code{go through gmail} & the hourly standing goal that checks email for anything important \\
+\code{learning:} & a promotion turn writing a proposed automation (\cref{sec:promotion}) \\
+\code{fixing:} & a repair turn patching an automation that failed a step \\
+\code{this is your own record} & the nightly journal entry \\
+\code{today's facts} & the facts behind the morning greeting \\
+\code{you are ghostwriting} & drafting a post for publishing \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Linking handoffs.} A turn on a subscription agent that was handed over by the free model (the ledger's \code{delegated} flag) is attached to the free-model turn whose timestamp matches it, trying the same second first and then up to two seconds either side. A free-model turn with at least one attached turn is one request of the class ``free model, then paid agent''. A handed-over turn with no match is a request of the class ``paid agent directly''. A scripted answer is one request per recorded answer.
+
+\paragraph{What the script reads.} The usage ledger, the scripted-answer ledger, the work history, the task counts, the browser measurements and the automation files, as listed in \cref{tab:sources}. It writes only counts, sums, medians and quantiles, as LaTeX macros and small plot tables.

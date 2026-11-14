@@ -1,4 +1,4 @@
-"""Discover installed applications on Windows.
+"""Discover installed applications (Windows here; Linux in assistant/linux/apps.py).
 
 `Get-StartApps` is the authoritative list: it covers classic Win32 programs and
 Microsoft Store apps, and every AppID it returns launches through
@@ -46,6 +46,11 @@ class AppEntry:
 
 
 def discover_apps() -> list[AppEntry]:
+    if sys.platform.startswith("linux"):
+        # .desktop entries through Gio, stored as app:<desktop id> (assistant/linux/apps.py).
+        from ..linux.apps import discover
+
+        return [AppEntry(a.name, a.target) for a in discover()]
     if sys.platform != "win32":
         return []
     found: dict[str, AppEntry] = {}

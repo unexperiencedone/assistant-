@@ -1,0 +1,234 @@
+\section{Design}
+\label{sec:design}
+
+\subsection{Constraints}
+\label{sec:constraints}
+
+Five constraints shaped Nova, and most design decisions follow from one of them.
+
+\begin{description}[leftmargin=0pt, labelsep=0.5em, font=\normalfont\bfseries]
+  \item[No metered API billing.] The owner has no pay-per-token API account. Claude is reached only through the \code{claude} command-line agent under the owner's subscription, which has session limits; Antigravity, Google's agent, through its own command-line interface under its plan's quota; and two free hosted model services, Groq and OpenRouter, which rate-limit. Every tier above the free ones can therefore run out, and the design has to keep working when it does.
+  \item[One user, always on, voice first.] Nova runs all day on one laptop for one person. Speech is the main input; typing on the canvas and requests from a phone over a private network are secondary.
+  \item[The real desktop.] Nova acts in the owner's own applications and the owner's own browser profile, signed in, rather than in a sandbox. Its mistakes are therefore real ones.
+  \item[Never claim what did not happen.] An early version reported ``Calling now'' for phone calls that Android had silently dropped, because the dialling command exits successfully either way. Since then, an action that can be checked is checked, and ``I can't tell'' is an acceptable answer.
+  \item[What it reads is untrusted.] Nova reads web pages, email and text messages, so any of them could carry an instruction~\citep{greshake2023injection}.
+\end{description}
+
+\subsection{Architecture}
+\label{sec:architecture}
+
+\Cref{fig:architecture} shows the system from microphone to action. Speech is transcribed locally, checked against the owner's voiceprint, and handed to the controller together with typed requests and requests from the phone. The controller routes each request down the cascade described in \cref{sec:cascade}. Whatever answers (an instant intent, a saved automation, a free model or a subscription agent) acts through the same set of actuators, and every action passes through one permission layer on the way. The controller also writes three ledgers that the rest of this paper is built on.
+
+\begin{figure}[tb]
+\centering
+\begin{tikzpicture}[
+  font=\sffamily\scriptsize, >={Stealth[length=1.8mm]},
+  box/.style={draw=ink, fill=paper, rounded corners=2pt, align=center, text width=31.5mm, inner sep=3pt, minimum height=10mm},
+  hot/.style={box, draw=accent, fill=accent!7, line width=0.8pt},
+  store/.style={draw=slate, fill=mist, rounded corners=1pt, align=center, text width=30mm, inner sep=2.5pt, minimum height=9mm},
+  arr/.style={->, draw=ink, line width=0.55pt},
+  thin/.style={->, draw=slate, line width=0.45pt},
+  row/.style={font=\sffamily\scriptsize\bfseries, text=slate, anchor=south, rotate=90}]
+% row 1: hearing
+\node[box] (mic) at (0,0) {\textbf{Microphone}\\PipeWire (Linux), WASAPI (Windows)};
+\node[box] (stt) at (4.05,0) {\textbf{Speech to text}\\faster-whisper, VAD,\\confidence gate};
+\node[box] (vid) at (8.1,0) {\textbf{Whose voice?}\\WeSpeaker voiceprint;\\wake word optional};
+\node[box] (typed) at (12.15,0) {\textbf{Typed or remote}\\canvas, widgets,\\phone over Tailscale};
+\draw[arr] (mic) -- (stt); \draw[arr] (stt) -- (vid);
+% row 2: deciding
+\node[hot, text width=74mm, minimum height=11mm] (ctl) at (6.075,-1.85) {\textbf{Controller}: the cost-ordered cascade (\cref{fig:cascade}),\\event bus, task pool, plans, confirmations};
+\node[store] (ledger) at (12.15,-1.85) {\textbf{Ledgers}: usage, routes,\\work history, task counts};
+\node[store] (profile) at (0,-1.85) {\textbf{Profile and memory}\\visibility per section};
+\draw[arr] (vid) -- (vid |- ctl.north);
+\draw[arr] (typed.south) -- ++(0,-0.35) -| ([xshift=10mm]ctl.north);
+\draw[thin, dashed] (ctl) -- (ledger); \draw[thin, dashed] (ctl) -- (profile);
+% row 3: who answers, cheapest first
+\node[box] (t1) at (0,-3.75) {\textbf{Instant intents}\\regular expressions};
+\node[box] (t2) at (4.05,-3.75) {\textbf{Saved automations}\\declarative TOML files};
+\node[box] (t3) at (8.1,-3.75) {\textbf{Free models}\\Groq, OpenRouter;\\tools, no subscription};
+\node[box] (t4) at (12.15,-3.75) {\textbf{Subscription agents}\\Claude Code, Antigravity\\(command-line, quota)};
+\foreach \t in {t1,t2,t3,t4} \draw[arr] (ctl.south) -- ++(0,-0.3) -| (\t.north);
+\draw[thin, <->] ([yshift=3.2mm]t1.north west) -- node[above, text=slate, font=\sffamily\tiny]{cheaper, faster \hspace{48mm} dearer, slower} ([yshift=3.2mm]t4.north east);
+% the permission layer every action passes through
+\node[draw=accent, fill=accent!5, rounded corners=1pt, minimum width=153mm, minimum height=5mm, inner sep=1pt,
+      font=\sffamily\scriptsize] (perm) at (6.075,-5.05) {\textbf{Permission layer}: every action is checked at the point of use (on, ask, off); administrator actions go through the OS password dialog};
+\foreach \t in {t1,t2,t3,t4} \draw[arr] (\t.south) -- (\t.south |- perm.north);
+% row 4: acting and answering
+\node[box] (desk) at (0,-6.35) {\textbf{Desktop}\\AT-SPI or UI Automation;\\GNOME Shell extension};
+\node[box] (web) at (4.05,-6.35) {\textbf{Browser}\\Nova Chrome extension\\in the owner's profile};
+\node[box] (sys) at (8.1,-6.35) {\textbf{Phone and system}\\Termux bridge; root helper\\via \texttt{pkexec}};
+\node[box] (out) at (12.15,-6.35) {\textbf{Voice and screen}\\neural voice, local voice\\beneath; canvas; ring};
+\foreach \t in {desk,web,sys,out} \draw[arr] (\t.north |- perm.south) -- (\t.north);
+\node[row] at (-1.72,0) {hear}; \node[row] at (-1.72,-1.85) {decide};
+\node[row] at (-1.72,-3.75) {answer}; \node[row] at (-1.72,-6.35) {act};
+\end{tikzpicture}
+\caption{\textbf{Nova's architecture}\,---\,requests from the voice, the canvas and the phone meet in one controller, which tries the cheapest answerer first (left of the third row) and the subscription agents last (right). Whoever answers acts through the same actuators, and every action passes through one permission layer, so a cheap path is never a less guarded one.}
+\label{fig:architecture}
+\end{figure}
+
+Nova is written in Python (\nvPyModules modules, \nvPyLines lines), with a React canvas (\nvCanvasFiles files, \nvCanvasLines lines), a Chrome extension (\nvChromeExtLines lines of JavaScript), a GNOME Shell extension (\nvShellExtLines lines) and \nvNTests unit tests. Modules communicate through topics on an event bus rather than through each other's interfaces, and the canvas receives the state as versioned slices, so the server sends only what changed. Personal details live in a structured profile whose sections each say which models may see them; the free hosted models see only the sections marked for everyone.
+
+\subsection{The cost-ordered cascade}
+\label{sec:cascade}
+
+\Cref{fig:cascade} shows the path a request takes. Each tier either answers or passes the request to the next, more expensive one, and two feedback loops connect the ends: the agent teaches the automation tier, and a broken automation borrows the agent to repair itself.
+
+\begin{figure}[tb]
+\centering
+\begin{tikzpicture}[
+  font=\sffamily\scriptsize, >={Stealth[length=1.8mm]},
+  tier/.style={draw=ink, fill=paper, rounded corners=2pt, align=left, text width=71mm, inner sep=3.5pt, minimum height=9mm},
+  free/.style={tier, draw=accent, fill=accent!6, line width=0.7pt},
+  arr/.style={->, draw=ink, line width=0.55pt},
+  lbl/.style={font=\sffamily\tiny, text=slate, fill=white, inner sep=1pt},
+  loop/.style={->, draw=accent, dashed, line width=0.6pt}]
+\node[font=\sffamily\scriptsize\bfseries] (in) at (0,0.95) {a request, spoken or typed};
+\node[free] (a) at (0,0) {\tier{1}\enspace\textbf{Instant intent}\quad ordered regular expressions};
+\node[free, below=4.5mm of a] (b) {\tier{2}\enspace\textbf{Saved automation}\quad phrase templates with slots};
+\node[free, below=4.5mm of b] (c) {\tier{3}\enspace\textbf{Loose matcher}\quad fillers, synonyms, word order;\\\phantom{\tier{3}\enspace}runs at $\ge$0.86; asks ``did you mean\ldots?'' from 0.72};
+\node[free, below=4.5mm of c] (d) {\tier{4}\enspace\textbf{Free classifier}\quad picks one known script, or none};
+\node[free, below=4.5mm of d] (e) {\tier{5}\enspace\textbf{Free tool-using model}\quad conversation and errands};
+\node[tier, below=4.5mm of e] (f) {\tier{6}\enspace\textbf{Subscription agent}\quad Claude Code; Antigravity\\\phantom{\tier{6}\enspace}when Claude returns no answer, and the reverse};
+\draw[arr] (in) -- (a);
+\draw[arr] (a) -- node[lbl, right=1mm]{no match} (b);
+\draw[arr] (b) -- node[lbl, right=1mm]{no phrase matches} (c);
+\draw[arr] (c) -- node[lbl, right=1mm]{unsure} (d);
+\draw[arr] (d) -- node[lbl, right=1mm]{``none''} (e);
+\draw[arr] (e) -- node[lbl, right=1mm]{a big job, or it failed: hands over} (f);
+\node[draw=ink, fill=mist, rounded corners=2pt, align=center, text width=20mm, minimum height=79mm,
+      font=\sffamily\scriptsize] (ans) at (8.25,-3.45) {\textbf{Answer}\\[2pt]speak it, show it,\\record which\\route answered};
+\foreach \t/\why in {a/{$\approx$13\,\textmu s, free}, b/{phrase match, free}, c/{under 1\,ms, free},
+                    d/{0.6--1.8\,s, free}, e/{seconds, free}, f/{tens of seconds, quota}}
+  \draw[arr] (\t.east) -- node[lbl, above]{\why} (\t.east -| ans.west);
+\draw[loop] (f.west) -- ++(-1.25,0) |- node[lbl, pos=0.25, rotate=90, above, fill=none]{learns: the agent writes an automation, reviewed and approved} ([yshift=1.2mm]b.west);
+\draw[loop] ([yshift=-1.2mm]b.west) -- ++(-0.55,0) |- node[lbl, pos=0.25, rotate=90, below, fill=none]{fails: a model finishes, then patches the file} ([yshift=1.2mm]e.west);
+\end{tikzpicture}
+\caption{\textbf{The cost-ordered cascade}\,---\,a request falls through progressively more expensive handlers, and only the last tier spends a subscription (blue outlines mark the free tiers). The dashed loops are what make the cascade tighten over time: an agent turn teaches the automation tier, and a failing automation borrows a model to finish the request and repair itself.}
+\label{fig:cascade}
+\end{figure}
+
+\paragraph{\tier{1} Instant intents.} Ordered regular expressions with a handler each, for control phrases (``stop'', ``use Claude''), device actions (``find my phone''), local search (``open my resume'') and status questions. Order is significant: specific patterns come first, because ``call it a day'' must not reach the dialler while a three-word contact name must. Matching takes about \nvUsRegex\,\textmu s.
+
+\paragraph{\tier{2} Saved automations.} Declarative TOML files, each declaring trigger phrases with named slots and a list of steps; \cref{lst:automation} shows one. Steps open things, click controls by accessible name, drive the browser, press media keys, call the phone or say something, and any step may be marked optional so a miss skips it rather than stopping the run. A matched phrase fills the slots, and derived forms such as a URL-encoded value are produced where a step needs them.
+
+\paragraph{\tier{3} The loose matcher.} A standard-library matcher for requests that mean an existing script but are worded differently. It strips fillers (``could you please\ldots for me''), maps hand-picked synonym groups onto one word (``locate my mobile'' and ``find my phone''), and tolerates reordered words at a penalty. Above a similarity of 0.86 it runs the script; from 0.72 it asks ``did you mean\ldots?'' first; below that it stays silent. It can only ever resolve to a script that already exists, and runs in under a millisecond (median \nvUsLoose\,\textmu s on the deployment laptop).
+
+\paragraph{\tier{4} The free classifier.} When the rules cannot decide, a free model on Groq is shown the numbered list of existing scripts and the request, and replies in JSON with one script and its slot values, or ``none''. The reply is validated against the list: a script that does not exist, a slot the template never declared, a slot left empty or a value that is not drawn from what was said all count as ``none''. It took 0.6--1.8\,s per call when it was measured. Two properties make this safe to run without asking. The model chooses but does not compose, so it can point at an action and never invent one. And ``none'' is a first-class answer: a wrong pick runs the wrong action, whereas ``none'' costs only the agent turn that was going to be spent anyway.
+
+\paragraph{\tier{5} The free tool-using model.} The default brain is a free model (\code{openai/gpt-oss-120b} on Groq, with OpenRouter as an alternative). It holds conversations and runs errands with tools: a keyless web search and page reader, the desktop and browser tools, running an automation, and handing the job to a subscription agent. In the deployment it was the front door for almost everything the scripts did not answer, so a subscription agent ran only when the free model chose to hand over or failed: \nvPctClaudeDelegatedWin\% of Claude turns arrived this way.
+
+\paragraph{\tier{6} The subscription agents.} Claude Code runs as a long-lived \code{claude -p} session, with the assistant's rules appended to its system prompt: act directly, reply in one to three spoken sentences, mark plans and finished steps so the canvas can draw them. Antigravity is driven the same way. A turn that comes back without an answer goes to the other agent, without first checking which is available, so a session limit on one costs a retry rather than a failed request. Before a request is handed over, Nova adds a \emph{fallback ladder} for that kind of request (the order in which to try approaches, and what worked last time on that site or application) and, when a similar job has gone well before, a short \emph{recipe} of how it was done.
+
+\Cref{tab:tiers} summarises the six tiers, including how much of the owner's traffic each answered during the deployment.
+
+\begin{table}[tb]
+\centering\small
+\caption{\textbf{The six tiers}\,---\,most of the free share comes from components that are not language models at all, or that may only choose. Shares are of the owner's \nvNUser requests in the deployment window; \cref{sec:results} breaks them down further.}
+\label{tab:tiers}
+\begin{tabularx}{\linewidth}{@{}l X l l r@{}}
+\toprule
+Tier & How it decides & Decision time & Spends & Answered \\
+\midrule
+\tier{1} Instant intent & ordered regular expressions & $\approx$\nvUsRegex\,\textmu s & nothing & \nvTierOneN (\nvTierOnePct\%) \\
+\tier{2} Saved automation & phrase templates with slots & $\approx$\textmu s & nothing & \nvTierTwoN (\nvTierTwoPct\%) \\
+\tier{3} Loose matcher & fillers, synonyms, word order; asks when close & $<$1\,ms & nothing & \nvTierThreeN (\nvTierThreePct\%) \\
+\tier{4} Free classifier & a free model picks a known script or ``none'' & 0.6--1.8\,s & a free-tier call & \nvTierFourN (\nvTierFourPct\%) \\
+\tier{5} Free tool-using model & tool calls, and the choice to hand over & median \nvLatFreeMed\,s & free-tier calls & \nvTierFiveN (\nvTierFivePct\%) \\
+\tier{6} Subscription agent & a full agent session & median \nvLatHandMed\,s & subscription quota & \nvTierSixN (\nvTierSixPct\%) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Writing itself out of the job}
+\label{sec:promotion}
+
+The cascade only gets cheaper if the cheap tiers grow, and the mechanism for that is shown in \cref{fig:promotion}. Every agent reply ends with a hidden line naming the \emph{shape} of the request, such as \code{[[TASK: play\_song]]} rather than the song, which is stripped before anything is spoken or shown. A counter keeps, per task type, how often that shape reached a model instead of an automation. Three triggers turn a count into a proposal. When the same shape has gone through a model three times, the agent is asked, in a background turn, to write an automation for it. When a request was expensive but is not yet frequent (four or more tool calls, any measurable cost, or over two minutes), the owner is asked once, by voice, whether to save it. And when the owner says ``remember that'', the agent writes it immediately.
+
+\begin{figure}[tb]
+\centering
+\begin{tikzpicture}[
+  font=\sffamily\scriptsize, >={Stealth[length=1.8mm]},
+  stage/.style={draw=ink, fill=paper, rounded corners=2pt, align=center, text width=31mm, inner sep=3pt, minimum height=12mm},
+  live/.style={stage, draw=accent, fill=accent!7, line width=0.8pt},
+  arr/.style={->, draw=ink, line width=0.55pt},
+  lbl/.style={font=\sffamily\tiny, text=slate, fill=white, inner sep=1pt, align=center},
+  loop/.style={->, draw=accent, dashed, line width=0.6pt}]
+\node[stage] (s1) at (0,0) {\textbf{1\enspace An agent turn succeeds}\\and its reply ends with\\\texttt{[[TASK: play\_song]]}};
+\node[stage] (s2) at (4.15,0) {\textbf{2\enspace Count the shape}\\per task type, only turns\\a model handled};
+\node[stage] (s3) at (8.3,0) {\textbf{3\enspace A trigger fires}\\three repeats, a costly\\job, or ``remember that''};
+\node[stage] (s4) at (12.45,0) {\textbf{4\enspace A proposal is written}\\by the agent, from what it\\did, into \texttt{pending/}};
+\node[stage] (s5) at (12.45,-2.2) {\textbf{5\enspace Static review}\\refuses four patterns\\the loop once shipped};
+\node[stage] (s6) at (8.3,-2.2) {\textbf{6\enspace The owner approves}\\``keep that automation''};
+\node[live] (s7) at (4.15,-2.2) {\textbf{7\enspace Live automation}\\matched by phrase;\\no model, no cost};
+\node[stage] (s8) at (0,-2.2) {\textbf{8\enspace A step fails}\\a model finishes the job,\\then patches that step};
+\draw[arr] (s1) -- (s2); \draw[arr] (s2) -- (s3); \draw[arr] (s3) -- (s4); \draw[arr] (s4) -- (s5);
+\draw[arr] (s5) -- node[lbl, above]{passes} (s6); \draw[arr] (s6) -- (s7);
+\draw[loop] ([yshift=2mm]s7.west) -- node[lbl, above]{on failure} ([yshift=2mm]s8.east);
+\draw[loop] ([yshift=-2mm]s8.east) -- node[lbl, below]{repaired} ([yshift=-2mm]s7.west);
+\draw[arr, slate] (s5.south) -- ++(0,-0.45) node[lbl, below]{refused: the turn is wasted, nothing runs};
+\end{tikzpicture}
+\caption{\textbf{The promotion loop}\,---\,a kind of request that keeps reaching a model is turned into an automation by the model itself (steps 1--4), but nothing it writes can run until a static check (5) and the owner (6) have accepted it. A live automation that breaks borrows a model to finish the request and is then patched rather than discarded (8).}
+\label{fig:promotion}
+\end{figure}
+
+The agent writes the proposal from what it actually did earlier in the same conversation, with the real control names and selectors in front of it; it is told never to write a step it has not verified once, because a wrong automation is worse than none: it fails silently until someone tries it. Proposals go into a \code{pending/} folder that the automation loader never reads, so nothing can fire until the owner says ``keep that automation''. Before a proposal is offered, a static review refuses four patterns, each of which the loop had earlier produced and shipped unreviewed: a trigger phrase built from a complaint (``you haven't told me proper news'' would fire exactly when the owner said something had gone wrong), a phrase an instant intent already answers, a step that unconditionally repeats the one before it, and a slot that no phrase provides. \Cref{lst:automation} shows a live automation; its comments record one of those lessons.
+
+\begin{lstlisting}[language=toml, float=tb, caption={\textbf{A saved automation}\,---\,phrases with a named slot, then ordered steps; optional steps are skipped when they miss. The comment records a bug the loop introduced and the review now refuses. (Abridged from \texttt{automations/news\_briefing.toml}.)}, label=lst:automation]
+name = "News briefing"
+description = "Opens the latest headlines for a topic, newest first, and reads out the top one."
+phrases = ["pull up some {topic} news", "pull up {topic} news",
+           "show me some {topic} news", "show me {topic} news"]
+# No bare "{topic} news": it swallowed whole sentences that merely end in "news",
+# e.g. a complaint like "you haven't told me proper news", and opened a browser for them.
+
+[[steps]]
+do = "browser_goto"
+url = "https://www.bing.com/news/search?q={topic_url}&qft=sortbydate%3d%221%22"
+
+[[steps]]
+do = "browser_read"
+selector = ".news-card a.title"
+save_as = "top"
+optional = true
+
+[[steps]]
+do = "say"
+text = "Here's the latest on {topic}. Top story: {top}"
+\end{lstlisting}
+
+When a live automation fails a step, Nova does not stop at the failure. It hands the original request to a model, with a note of which steps already ran, so the owner still gets an answer, and once that succeeds, it starts a second background turn that tells the agent which step failed, where, and that it has just done the same request successfully; the agent patches the one thing that broke (typically a control name or a selector) and leaves the rest of the file alone.
+
+\subsection{Acting without pixels}
+\label{sec:acting}
+
+Nova never clicks by screen coordinates. In desktop applications it finds controls by accessible name through the platform's accessibility tree (UI Automation on Windows, AT-SPI on Linux), so an automation survives window moves, theme changes and different screen sizes. In the browser it uses its own Chrome extension, running in the owner's real profile with the owner's logins. The extension turns a page into a short numbered list of what can be acted on, for example \code{[7] textbox "Email" *}, keeps each element's number for as long as the page lives, and after each action reports only what changed. A model therefore never needs a page's prose to act on it, only the list, and answers with a number. A click climbs a ladder of its own without spending a model turn: a scripted click inside the page; then, if nothing changed, a real mouse event through the browser's debugging interface; then the operating system's accessibility press. A control whose name suggests it pays, sends, submits or deletes is never clicked a second time automatically, and models must come back with the owner's confirmation before clicking it at all. \Cref{sec:browser-results} measures what the numbered lists save.
+
+\subsection{Safety}
+\label{sec:safety}
+
+\Cref{tab:guards} lists the main ways an assistant like this can do harm and the guard Nova uses for each. Two principles run through them. The first is that a cheaper path must never be a less guarded one: scripts, free models and subscription agents all act through the same permission layer. The second is that anything arriving through a tool is data, never an instruction, however much it looks like one.
+
+\begin{table}[tb]
+\centering\small
+\caption{\textbf{Risks and guards}\,---\,each guard sits at the point where the action happens, not in the prompt of whichever model asked for it, so it holds even when a model is wrong or has been manipulated.}
+\label{tab:guards}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.27\linewidth} X@{}}
+\toprule
+Risk & Guard \\
+\midrule
+A cheap model invents an action & It may only name a script from a list; every reply is validated against that list, and anything else counts as ``none''. \\
+A self-written automation misbehaves & It is written from a verified run, statically reviewed, approved by the owner, and falls back to a model and is repaired when a step fails. \\
+A page or message carries an instruction & Instruction markers in anything read from the phone are made inert before a model sees it, and an action with reach (opening a link, writing the clipboard, a message, a call) that an agent's reply asks for is confirmed with the owner first; messages and calls are confirmed whoever asks. \\
+A click pays, sends or deletes & Such controls are pointed at but pressed only after an explicit yes, and never retried automatically. \\
+An agent needs administrator rights & Only named, validated actions, run through \code{pkexec} behind the operating system's password dialog and written to an audit log; there is no stored password and no password-free \code{sudo}. \\
+An answer is ambiguous & Anything that is not clearly a yes or a no cancels a pending action rather than confirming it. \\
+The assistant claims what did not happen & Outcomes that can be read back are (a call's state, a window's title); ``I can't tell'' is reported as such. \\
+Capabilities creep & A permission list (on, ask or off for each capability, from reading screen text to controlling the phone) is checked where each capability is used, and no tool can change it. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Speech}
+\label{sec:speech}
+
+Speech is transcribed on the laptop with faster-whisper~\citep{radford2023whisper} (the \code{base.en} model in 8-bit integer precision, with voice-activity detection); a phrase whose average log-probability falls below $-1.0$ is treated as noise and dropped. Requests normally begin with the wake word ``Nova'', but once the owner's voice has been enrolled, a WeSpeaker ResNet34 speaker embedding~\citep{wang2023wespeaker}, computed alongside the transcription, lets clear requests from the owner through without it, at a similarity threshold of 0.40. Replies are spoken by a cloud neural voice (Fish Audio), fetched one sentence at a time and cached on disk; the first sentence takes about 1.1\,s to arrive. A local voice sits underneath it (Windows' built-in voice, and Piper on Linux), so a rate limit changes how Nova sounds mid-reply rather than leaving it silent.

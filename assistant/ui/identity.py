@@ -1,4 +1,5 @@
 """Who Nova is to Windows: the name and icon on its taskbar button and its notifications.
+(Linux: the same job is assistant/linux/identity.py, a Wayland app id and a .desktop file.)
 
 Run from source, Nova is python.exe to Windows, so the taskbar groups it as "Python
 3.11" with Python's logo. Windows asks two things instead of the executable:
@@ -26,6 +27,10 @@ SHORTCUT_NAME = "Nova.lnk"
 
 def set_app_id() -> bool:
     """Before any window: from here on this process is Nova to the taskbar."""
+    if sys.platform.startswith("linux"):
+        from ..linux.identity import set_app_id as linux_app_id
+
+        return linux_app_id()   # the Wayland app id, matched to nova.desktop
     if sys.platform != "win32":
         return False
     try:
@@ -54,6 +59,10 @@ def shortcut_path() -> Path:
 
 def ensure_shortcut() -> bool:
     """Write the Start Menu shortcut if it is missing or out of date. Cheap when current."""
+    if sys.platform.startswith("linux"):
+        from ..linux.identity import ensure_desktop
+
+        return ensure_desktop()   # ~/.local/share/applications/nova.desktop
     if sys.platform != "win32":
         return False
     try:

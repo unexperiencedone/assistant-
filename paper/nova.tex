@@ -1,0 +1,112 @@
+% Writing Itself Out of the Job -- the Nova paper.
+%
+% Build:    cd paper && latexmk -pdf nova.tex
+% Numbers:  every measured value is a macro from generated/numbers.tex, written by
+%           analysis/extract.py from Nova's own logs (run it from the repository root
+%           with Nova's virtualenv). Re-run it and rebuild to update the paper.
+% Template: a neutral preprint layout, accepted by arXiv and by most journals at first
+%           submission. README.md says how to move it onto a publisher's class.
+\documentclass[11pt,a4paper]{article}
+
+% -- type --------------------------------------------------------------------------------
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{mathptmx}
+\usepackage{tgtermes}
+\usepackage[scale=0.9]{tgheros}
+\renewcommand{\ttdefault}{lmtt}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{microtype}
+\linespread{1.08}
+\setlength{\parskip}{0pt}
+\usepackage{xspace}
+\xspaceaddexceptions{\% \,}
+
+% -- colour: one ink, light fills, a single accent for the path that matters -------------
+\usepackage{xcolor}
+\definecolor{ink}{HTML}{1E293B}
+\definecolor{paper}{HTML}{F8FAFC}
+\definecolor{mist}{HTML}{F1F5F9}
+\definecolor{accent}{HTML}{2563EB}
+\definecolor{accentdeep}{HTML}{1D4ED8}
+\definecolor{accentsoft}{HTML}{93C5FD}
+\definecolor{slate}{HTML}{64748B}
+\definecolor{slatesoft}{HTML}{CBD5E1}
+
+% -- tables, figures, code ---------------------------------------------------------------
+\usepackage{graphicx}
+\usepackage{booktabs,tabularx,multirow,array}
+\usepackage{amsmath,amssymb}
+\usepackage[group-separator={,}]{siunitx}
+\usepackage[shortlabels]{enumitem}
+\setlist{itemsep=2pt,topsep=4pt}
+\usepackage[font=small,labelfont=bf,labelsep=colon,margin=0pt,skip=6pt]{caption}
+\usepackage{subcaption}
+\usepackage{flafter}   % a figure never comes before the paragraph that introduces it
+\usepackage{listings}
+\lstdefinelanguage{toml}{
+  morecomment=[l]{\#}, morestring=[b]", sensitive=true,
+  morekeywords={name,description,phrases,do,label,url,timeout,selector,save_as,optional,text}}
+\lstset{basicstyle=\ttfamily\footnotesize, columns=fullflexible, keepspaces=true,
+  commentstyle=\color{slate}\itshape, stringstyle=\color{accentdeep}, keywordstyle=\color{ink}\bfseries,
+  frame=lines, rulecolor=\color{slatesoft}, framesep=4pt, xleftmargin=6pt, xrightmargin=6pt,
+  aboveskip=8pt, belowskip=6pt, breaklines=true, showstringspaces=false}
+\renewcommand{\lstlistingname}{Listing}
+
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,shapes.geometric,fit,calc,backgrounds}
+% Node text is set ragged and never hyphenated: a broken word in a diagram reads as a typo.
+\tikzset{every node/.append style={execute at begin node={\hyphenpenalty=10000\exhyphenpenalty=10000}}}
+\usepackage{pgfplots}
+\usepackage{pgfplotstable}
+\pgfplotsset{compat=1.18,
+  every axis/.append style={font=\sffamily\footnotesize, axis line style={ink}, tick style={ink},
+    label style={font=\sffamily\footnotesize}, legend style={font=\sffamily\scriptsize, draw=slatesoft}},
+  tick label style={font=\sffamily\scriptsize}}
+
+% -- references and links -------------------------------------------------------------------
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[colorlinks,linkcolor=accentdeep,citecolor=accentdeep,urlcolor=accentdeep]{hyperref}
+\usepackage[nameinlink,capitalise,noabbrev]{cleveref}
+\usepackage{xurl}
+\crefname{lstlisting}{Listing}{Listings}
+
+% -- the measured numbers ----------------------------------------------------------------------
+\input{generated/numbers}
+\newcommand{\usd}[1]{US\$#1}
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\tier}[1]{\textsf{\small T#1}}
+
+\hypersetup{pdftitle={Writing Itself Out of the Job},
+  pdfauthor={Aakshant Kumar},
+  pdfkeywords={voice assistant, LLM agents, cost-aware routing, end-user automation, autobiographical design, Wayland}}
+
+\title{\textbf{Writing Itself Out of the Job}\\[4pt]
+  \large Design and Autobiographical Deployment of a Cost-Ordered,\\ Self-Automating Desktop Voice Assistant}
+\author{Aakshant Kumar\\[2pt]
+  \small Kaiketsu Tech\\
+  \small\href{mailto:kumaraakshant2005@gmail.com}{\texttt{kumaraakshant2005@gmail.com}}}
+\date{\small Preprint, November 2026}
+
+\begin{document}
+\maketitle
+
+\input{sections/00-abstract}
+\input{sections/01-introduction}
+\input{sections/02-related}
+\input{sections/03-design}
+\input{sections/04-wayland}
+\input{sections/05-method}
+\input{sections/06-results}
+\input{sections/07-measurement}
+\input{sections/08-discussion}
+\input{sections/09-conclusion}
+\input{sections/10-declarations}
+
+\bibliographystyle{abbrvnat}
+\bibliography{references}
+
+\appendix
+\input{sections/11-appendix}
+
+\end{document}

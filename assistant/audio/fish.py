@@ -35,6 +35,7 @@ import json
 import os
 import re
 import struct
+import sys
 import time
 import urllib.request
 from pathlib import Path
@@ -78,6 +79,15 @@ class FishSpeaker(Speaker):
 
     # -- setup -------------------------------------------------------------------------
     def _open(self) -> None:
+        self._local = None
+        if sys.platform != "win32":
+            # Linux: Piper (or speech-dispatcher) finishes what Fish drops, as SAPI does on Windows.
+            from ..linux.voices import make_local_voice
+            from ..paths import APP_DIR
+
+            self._local = make_local_voice(self.settings, APP_DIR / "data")
+            self._open_rest()
+            return
         import comtypes
         import comtypes.client
 
@@ -95,7 +105,9 @@ class FishSpeaker(Speaker):
                     break
         self._voice.Rate = max(-10, min(10, self.settings.rate))
         self._voice.Volume = max(0, min(100, self.settings.volume))
+        self._open_rest()
 
+    def _open_rest(self) -> None:
         # Opened here, on the worker thread, so the first spoken line does not pay the
         # second and a half that opening a stream costs.
         if self.api_key:
@@ -108,6 +120,10 @@ class FishSpeaker(Speaker):
                 self._cache_dir.mkdir(parents=True, exist_ok=True)
             except OSError:
                 self._cache_dir = None
+
+    @property
+    def performs_tags(self) -> bool:   # tags are only worth adding when Fish will speak
+        return bool(self.api_key)
 
     @property
     def api_key(self) -> str:
@@ -143,6 +159,7 @@ class FishSpeaker(Speaker):
         from the outside -- which is exactly the question that matters when the voice
         sounds wrong. A silent degradation is the worst kind.
         """
+        self.last_engine, self.last_how = engine, how
         self.bus.publish("voice", engine=engine, how=how)
 
     def _stream(self, text: str, cache_to: Path | None) -> bool:
@@ -220,6 +237,8 @@ class FishSpeaker(Speaker):
         if write is None:
             self._warn("no sound output device")
             return False
+        if hasattr(owner, "begin"):
+            owner.begin()   # Linux's pw-play pipe: time this line so the mic waits it out
         leftover = b""
         heard = False
         try:
@@ -237,6 +256,8 @@ class FishSpeaker(Speaker):
                     heard = True
             if leftover and not self._interrupt.is_set():
                 write(leftover + b"\x00" * (FRAME - len(leftover)))
+            if hasattr(owner, "wait_played"):
+                owner.wait_played(self._interrupt)
         except Exception as error:
             # A device that has gone away -- unplugged, or switched in Windows -- is let
             # go of, so the next line opens a fresh one instead of failing forever
@@ -250,6 +271,9 @@ class FishSpeaker(Speaker):
         """SAPI, with the tags removed so they are not read out as words."""
         spoken = strip_tags(text)
         if not spoken:
+            return
+        if self._local is not None:
+            self._local.speak(spoken, self._interrupt)
             return
         self._voice.Speak(spoken, SapiSpeaker.ASYNC | SapiSpeaker.NOT_XML)
         while not self._voice.WaitUntilDone(0):
@@ -322,6 +346,12 @@ class FishSpeaker(Speaker):
 
 def _open_output():
     """A sound card to write PCM into: (stream, write, owner). write is None if none."""
+    if sys.platform.startswith("linux"):
+        from ..linux.audio import PcmPlayer, available
+
+        if available():
+            player = PcmPlayer(RATE, CHANNELS)
+            return player, player.write, player
     try:
         import sounddevice
 
@@ -342,6 +372,9 @@ def _open_output():
 
 def _close_output(stream, owner) -> None:
     if stream is None:
+        return
+    if hasattr(stream, "wait_played"):   # Linux PcmPlayer
+        stream.stop()
         return
     try:
         stream.stop()

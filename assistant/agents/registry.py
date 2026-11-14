@@ -6,7 +6,8 @@ from ..config import Settings
 from .antigravity_cli import AntigravityCliAgent
 from .base import AgentBackend
 from .claude_cli import ClaudeCliAgent
-from .chat_api import GroqAgent, OpenRouterAgent
+from .opencode_cli import OpencodeCliAgent
+from .chat_api import GroqAgent, NvidiaAgent, OpenRouterAgent
 from .rules import session_instructions
 
 # Words a speech recognizer might produce for each backend.
@@ -24,6 +25,16 @@ ALIASES = {
     "free model": "openrouter",
     "free models": "openrouter",
     "open-router": "openrouter",
+    "nvidia": "nvidia",
+    "nvidea": "nvidia",
+    "envidia": "nvidia",
+    "en video": "nvidia",
+    "nemotron": "nvidia",
+    "nemo tron": "nvidia",
+    "nemetron": "nvidia",
+    "opencode": "opencode",
+    "open code": "opencode",
+    "open-code": "opencode",
     "claude": "claude",
     "cloud": "claude",
     "clod": "claude",
@@ -47,7 +58,14 @@ class AgentRegistry:
             "antigravity": AntigravityCliAgent(settings.agents.antigravity, workspace, cont, instructions),
             "openrouter": OpenRouterAgent(settings.agents.openrouter, workspace, cont, settings.assistant.name),
             "groq": GroqAgent(settings.agents.groq, workspace, cont, settings.assistant.name),
+            "nvidia": NvidiaAgent(settings.agents.nvidia, workspace, cont, settings.assistant.name),
+            "opencode": OpencodeCliAgent(settings.agents.opencode, workspace, cont, instructions),
         }
+        # A free brain that is down hands its turn to another free brain before Claude.
+        nvidia = self.backends["nvidia"]
+        fallback = self.backends.get(getattr(settings.agents.nvidia, "fallback", "") or "")
+        if fallback is not None and fallback is not nvidia and hasattr(fallback, "spawn"):
+            nvidia.fallback_agent = fallback
         self.current_name = settings.agents.default if settings.agents.default in self.backends else "claude"
         if not self.current.is_available():
             fallback = next((n for n, b in self.backends.items() if b.is_available()), None)
@@ -69,7 +87,7 @@ class AgentRegistry:
         return {name: backend.is_available() for name, backend in self.backends.items()}
 
     def attach_tools(self, context) -> None:
-        """Give model-based agents (Groq, OpenRouter) Nova's local abilities."""
+        """Give model-based agents (Groq, OpenRouter, NVIDIA) Nova's local abilities."""
         for backend in self.backends.values():
             if hasattr(backend, "context"):
                 backend.context = context

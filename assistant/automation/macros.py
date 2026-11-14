@@ -21,6 +21,7 @@ earlier `save_as` results, and `{name_url}` (URL-encoded) variants.
 from __future__ import annotations
 
 import re
+import sys
 import threading
 import time
 import tomllib
@@ -33,6 +34,10 @@ from typing import Any, Callable
 
 from ..events import EventBus
 
+import logging
+
+log = logging.getLogger("nova.macros")
+
 STEP_LABELS = {
     "open": "Open {app}{target}",
     "wait_window": "Wait for the {title} window",
@@ -44,6 +49,7 @@ STEP_LABELS = {
     "wait_value": "Wait for '{name}' to show '{contains}'",
     "title": "Note what {window} is showing",
     "wait_title": "Check {window} changed",
+    "minimize": "Minimize {window}",
     "type": "Type '{text}'",
     "keys": "Press {keys}",
     "read": "Read {name}{auto_id} from {window}",
@@ -57,11 +63,20 @@ STEP_LABELS = {
     "browser_wait": "Wait for '{text}{selector}' on the page",
     "browser_read": "Read '{text}{selector}' from the page",
     "media": "Media key: {key}",
+    "expect_window": "Check {window} is {state}",
+    "expect_media": "Check the player is {expect}",
 }
 # Windows virtual-key codes. pywinauto's send_keys doesn't know the media keys, so these go through press_vk.
-MEDIA_KEYS = {"play_pause": 0xB3, "next": 0xB0, "previous": 0xB1, "stop": 0xB2,
+MEDIA_KEYS = {"play_pause": 0xB3, "next": 0xB0, "previous": 0xB1, "stop": 0xB2, "play": 0xB3, "pause": 0xB3,
               "volume_up": 0xAF, "volume_down": 0xAE, "mute": 0xAD}
+# Which media player each song automation plays on, for the files written before the
+# `player` key existed. "chromium" is how Chrome's tabs name themselves on MPRIS.
+PLAYERS = {"play_song": "spotify", "play_on_youtube": "chromium", "play_on_yt_music": "chromium"}
 _FILLER = re.compile(r"^(?:please\s+|can you\s+|could you\s+|hey\s+|ok(?:ay)?\s+|run\s+(?:the\s+)?|do\s+(?:the\s+)?)+", re.I)
+
+
+from ..normalise import normalise   # the clean-up every matcher shares
+from .outcome import ACTS, FAILED, UNVERIFIED, VERIFIED, Outcome, done_in_words, honest, is_check, media_settled, media_state
 
 
 class MacroError(RuntimeError):
@@ -86,21 +101,31 @@ class Macro:
     # Another automation (its file name, without .toml) that gets the same request when
     # this one fails: Spotify that doesn't start playing hands the song to YT Music.
     fallback: str = ""
+    # What "finished" looks like, in words, for an agent that has to take over
+    # ("Spotify's title shows a track name"). Optional: the check steps are named otherwise.
+    done: str = ""
+    # Run without taking the screen: pages load in a background tab, and whatever window
+    # was in front is put back in front afterwards ("play a song" should not take over the
+    # screen, owner, 2026-11-14).
+    background: bool = False
+    # The media player this automation plays on ("spotify", "chromium" for YouTube and YT
+    # Music in Chrome). Every other player that is playing is paused first.
+    player: str = ""
     _patterns: list[re.Pattern[str]] = field(default_factory=list, repr=False)
 
     def __post_init__(self) -> None:
         for phrase in self.phrases + [self.name, self.path.stem.replace("_", " ")]:
-            parts = re.split(r"(\{\w+\})", _normalize(phrase))
+            parts = re.split(r"(\{\w+\})", _normalize(normalise(phrase).text))
             regex = "".join(f"(?P<{p[1:-1]}>.+?)" if re.fullmatch(r"\{\w+\}", p) else re.escape(p) for p in parts)
             self._patterns.append(re.compile(rf"^{regex}(?:\s+(?:automation|macro|script|routine))?$", re.I))
 
     def match(self, utterance: str) -> dict[str, str] | None:
-        text = _FILLER.sub("", _normalize(utterance))
+        text = _FILLER.sub("", _normalize(normalise(utterance).text))
         for pattern in self._patterns:
             m = pattern.match(text)
             if m:
                 values = {k: self._clean(v) for k, v in m.groupdict().items()}
-                if all(values.values()):
+                if all(values.values()) and not any(_only_filler(v) for v in values.values()):
                     return values
         return None
 
@@ -117,6 +142,71 @@ class Macro:
         label = " ".join(template.format_map(fields).replace("''", "").split())
         # Values saved by earlier steps don't exist yet when the plan is drawn.
         return re.sub(r"\{(\w+)\}", lambda m: m.group(1).replace("_", " "), label)
+
+
+# Words that fill a slot without naming anything. "pull up some news" matched "pull up
+# {topic} news" with the topic "some"; "hide yourself" matched "hide {app}" with the app
+# "yourself" (golden set, 2026-11-14). A value made only of these is no value.
+_FILLER_VALUES = {"some", "any", "the", "a", "an", "me", "it", "this", "that", "them", "yourself", "itself",
+                  "something", "anything", "one"}
+
+
+def _only_filler(value: str) -> bool:
+    return bool(value) and all(word.lower() in _FILLER_VALUES for word in value.split())
+
+
+def _front_window() -> dict | None:
+    """The window in front now (Linux, GNOME Shell), to put back when a background run ends."""
+    if not sys.platform.startswith("linux"):
+        return None
+    try:
+        from ..linux import shell
+
+        return shell.focused()
+    except Exception:
+        return None
+
+
+def _restore_front(front: dict) -> None:
+    try:
+        from ..linux import shell
+
+        now = shell.focused() or {}
+        if front.get("id") and now.get("id") != front.get("id"):
+            shell.activate(int(front["id"]))
+    except Exception:
+        pass
+
+
+def _minimized(win: Any) -> bool:
+    if getattr(win, "shell_id", None):
+        from ..linux import shell
+
+        return any(int(w.get("id") or 0) == int(win.shell_id) and w.get("minimized") for w in shell.windows())
+    value = getattr(win, "is_minimized", None)
+    try:
+        return bool(value()) if callable(value) else bool(value)
+    except Exception:
+        return False
+
+
+def _focused(win: Any) -> bool:
+    if getattr(win, "shell_id", None):
+        # Linux: GNOME Shell knows which window is in front (linux/shell.py).
+        from ..linux import shell
+
+        front = shell.focused() or {}
+        return int(front.get("id") or 0) == int(win.shell_id)
+    for attr in ("has_focus", "is_active", "focused"):
+        value = getattr(win, attr, None)
+        if callable(value):
+            try:
+                return bool(value())
+            except Exception:
+                return False
+        if value is not None:
+            return bool(value)
+    return False
 
 
 def _normalize(text: str) -> str:
@@ -139,7 +229,9 @@ def load_macros(folder: Path) -> list[Macro]:
                 raise MacroError(f"unknown step types {unknown}")
             macros.append(Macro(data.get("name", path.stem), data.get("description", ""),
                                 list(data.get("phrases", [])), steps, path,
-                                list(data.get("ignore_words", [])), str(data.get("fallback", ""))))
+                                list(data.get("ignore_words", [])), str(data.get("fallback", "")),
+                                str(data.get("done", "")), bool(data.get("background", False)),
+                                str(data.get("player", ""))))
         except (OSError, tomllib.TOMLDecodeError, MacroError) as exc:
             print(f"[automations] skipping {path.name}: {exc}")
     return macros
@@ -164,6 +256,8 @@ class MacroRunner:
         # "cannot switch to a different thread (which happens to have exited)".
         self._worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="automation")
         self._worker_ident: int | None = None
+        self._background = False    # the automation running now asked not to take the screen
+        self._media_before: dict[str, str] = {}   # the player when the run began, for expect_media
 
     @property
     def running(self) -> bool:
@@ -196,6 +290,8 @@ class MacroRunner:
     def run(self, macro: Macro, params: dict[str, str], utterance: str = "") -> tuple[bool, str]:
         return self._on_worker(self._run, macro, params, utterance)
 
+    last_outcome: Outcome | None = None   # how the last run ended (assistant/automation/outcome.py)
+
     def _run(self, macro: Macro, params: dict[str, str], utterance: str = "",
              fell_from: str = "") -> tuple[bool, str]:
         self._worker_ident = threading.get_ident()
@@ -206,11 +302,27 @@ class MacroRunner:
         labels = [macro.describe(step, values) for step in macro.steps]
         self.bus.publish("route", utterance=utterance or macro.name, route="macro", name=macro.name, steps=labels)
         started = time.time()
+        self._media_before = media_state() if any(s.get("do") == "expect_media" for s in macro.steps) else {}
+        self._one_player(macro)
+        self._background = macro.background
+        front = _front_window() if macro.background else None
         browser = None  # chosen at the first browser step, then kept for the whole run
         said = ""
+        completed: list[str] = []
+        last_act = ""            # the label of the last step that changed something
+        last_act_step: dict[str, Any] | None = None
+        checked = False          # a check passed since that step
         try:
             for index, step in enumerate(macro.steps):
                 self.bus.publish("macro_step", index=index, status="running", detail="")
+                if step["do"] == "say" and last_act and not checked:
+                    # A success line after an action nobody looked at would claim what was
+                    # not seen: say the honest version instead (outcome.py).
+                    line = honest(last_act_step)
+                    self.say(line)
+                    said = line
+                    self.bus.publish("macro_step", index=index, status="done", detail=f"not confirmed: {line}")
+                    continue
                 try:
                     if step["do"].startswith("browser_") and browser is None:
                         browser = self._pick_browser()
@@ -221,34 +333,64 @@ class MacroRunner:
                         self.bus.publish("macro_step", index=index, status="done", detail=f"skipped: {message}")
                         continue
                     self.bus.publish("macro_step", index=index, status="failed", detail=message)
-                    summary = f"{macro.name} stopped at step {index + 1}: {message}"
+                    outcome = Outcome(FAILED, macro.name, index + 1, labels[index], message, dict(params),
+                                      completed, said, done_in_words(macro))
+                    summary = outcome.summary(time.time() - started)
                     backup = self._fallback(macro) if not fell_from else None
                     if backup is not None:
                         # No announcement: the request quietly goes to the other automation,
                         # and only if that fails too does anyone hear about it.
                         self.bus.log(f"{summary}; trying {backup.name} instead", "warn")
                         return self._run(backup, params, utterance, fell_from=macro.name)
-                    # Structured fields (name/path/step/error) let Controller fall back to the
-                    # agent for this one request, then ask it to patch the automation file.
-                    self.bus.publish("macro_done", ok=False, text=summary, name=macro.name,
-                                     path=str(macro.path), step=index + 1, error=message)
+                    self.last_outcome = outcome
+                    # Structured fields let Controller hand the request to an agent that carries
+                    # on from here, then ask it to patch the automation file.
+                    self.bus.publish("macro_done", ok=False, state=FAILED, text=summary, name=macro.name,
+                                     path=str(macro.path), step=index + 1, error=message, label=labels[index],
+                                     completed=list(completed), values=dict(values), done=outcome.done)
                     self.bus.log(summary, "warn")
                     self.say(f"{macro.name} failed at step {index + 1}. The canvas shows why.")
                     return False, summary
                 self.bus.publish("macro_step", index=index, status="done", detail=detail)
+                completed.append(f"{labels[index]}: {detail}" if detail else labels[index])
+                if step["do"] in ACTS:
+                    last_act, checked = labels[index], is_check(step)   # media with expect checks itself
+                    last_act_step = {k: _render(v, values) if isinstance(v, str) else v for k, v in step.items()}
+                elif is_check(step):
+                    checked = True
                 if step["do"] == "say":
                     said = detail
-            summary = f"{macro.name} finished in {time.time() - started:.1f}s."
-            # What it ended up saying is the proof of what happened ("Playing Pritam - Tera
-            # Deedar Hua"). Without it, a model that ran this as a tool went looking for a
-            # "Spotify" window, found none -- the title is the song -- and played it again.
-            if said:
-                summary += f' It said: "{said}". That is done; don\'t repeat it.'
-            self.bus.publish("macro_done", ok=True, text=summary, name=macro.name)
+            state = VERIFIED if checked or not last_act else UNVERIFIED
+            outcome = Outcome(state, macro.name, values=dict(values), completed=completed, said=said,
+                              done=done_in_words(macro))
+            self.last_outcome = outcome
+            summary = outcome.summary(time.time() - started)
+            if state == UNVERIFIED:
+                self.bus.log(f"{macro.name}: ran, but no step checked the result after '{last_act}'", "warn")
+            self.bus.publish("macro_done", ok=True, state=state, text=summary, name=macro.name,
+                             completed=list(completed), values=dict(values))
             return True, summary
         finally:
+            if front is not None:
+                _restore_front(front)
+            self._background = False
             if self._browser is not None:
                 self._browser.release()  # keep the connection for the next automation
+
+    @staticmethod
+    def _one_player(macro: Macro) -> None:
+        """Two songs at once is never wanted: before a song starts on one player, any
+        other that is playing is paused (owner, 2026-11-14). Works for the live files
+        that predate the `player` key through PLAYERS."""
+        player = macro.player or PLAYERS.get(macro.path.stem, "")
+        if not player or not sys.platform.startswith("linux"):
+            return
+        try:
+            from ..linux import media
+
+            media.pause_others(player)
+        except Exception as exc:     # never stop a song for this
+            log.debug("couldn't pause the other players: %s", exc)
 
     @staticmethod
     def _fallback(macro: Macro) -> Macro | None:
@@ -325,7 +467,9 @@ class MacroRunner:
                 raise MacroError(f"couldn't find a {s.get('kind', 'folder')} called {s['query']}")
             name = s.get("save_as", "found")
             values[name] = path
-            values[f"{name}_name"] = Path(path).name
+            from ..paths import any_path
+
+            values[f"{name}_name"] = any_path(path).name
             return path
         if kind == "open" and s.get("program"):
             # A program with arguments ("antigravity-ide -n <folder>"); never a shell, so a
@@ -336,7 +480,9 @@ class MacroRunner:
             program = os.path.expandvars(s["program"])
             args = [_render(str(a), values) for a in s.get("args", [])]
             flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
-            subprocess.Popen([program, *args], creationflags=flags, stdin=subprocess.DEVNULL,
+            from ..paths import child_env
+
+            subprocess.Popen([program, *args], creationflags=flags, stdin=subprocess.DEVNULL, env=child_env(),
                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             return f"started {Path(program).stem} {' '.join(args)}"
         if kind == "open":
@@ -370,6 +516,12 @@ class MacroRunner:
             return win.window_text()
         if kind == "focus":
             return desktop.focus(s["window"]).window_text()
+        if kind == "minimize":
+            # The compositor's own minimize on Linux (Wayland has no keystroke trick for it);
+            # pywinauto's on Windows.
+            if not desktop.minimize(s["window"]):
+                raise MacroError(f"couldn't minimize {s['window']}")
+            return f"minimized {s['window']}"
         if kind == "click":
             label = desktop.click(s["window"], s.get("name", ""), s.get("auto_id", ""), s.get("control_type", ""),
                                   int(s.get("index", 0)), timeout, bool(s.get("exact", False)))
@@ -401,6 +553,8 @@ class MacroRunner:
             return ""
         if kind == "read":
             value = desktop.read(s["window"], s.get("name", ""), s.get("auto_id", ""))
+            if s.get("contains") and str(s["contains"]).lower() not in value.lower():
+                raise MacroError(f"{s.get('name') or 'it'} shows '{value[:60]}', not '{s['contains']}'")
             return self._save(s, values, value)
         if kind == "wait":
             time.sleep(float(s.get("seconds", 1)))
@@ -411,11 +565,38 @@ class MacroRunner:
         if kind == "media":
             if s["key"] not in MEDIA_KEYS:
                 raise MacroError(f"unknown media key {s['key']}; use {', '.join(MEDIA_KEYS)}")
-            desktop.press_vk(MEDIA_KEYS[s["key"]])
+            before = media_state() if s.get("expect") else {}
+            if s.get("player") and sys.platform.startswith("linux"):
+                # One named player (chromium, spotify), not whichever MPRIS ranks first: a
+                # song loaded in a background tab is started this way without taking focus.
+                from ..linux import media as mpris
+
+                name = next((n for n in mpris.players() if str(s["player"]).lower() in n.lower()), "")
+                if not name or not mpris.send(s["key"], player=name):
+                    raise MacroError(f"no {s['player']} player answered")
+            else:
+                desktop.press_vk(MEDIA_KEYS[s["key"]])
+            if s.get("expect"):
+                # Proof the player did it, from the player itself (MPRIS), within 3 s.
+                try:
+                    return media_settled(str(s["expect"]), before, float(s.get("timeout", 3)))
+                except RuntimeError as exc:
+                    raise MacroError(str(exc)) from exc
             return ""
+        if kind == "expect_media":
+            # Proof from the player itself, against what it showed when this run began.
+            try:
+                value = media_settled(str(s.get("expect", "started")), self._media_before, float(s.get("timeout", 8)))
+            except RuntimeError as exc:
+                raise MacroError(str(exc)) from exc
+            return self._save(s, values, value)
+        if kind == "expect_window":
+            return self._expect_window(s["window"], str(s.get("state", "open")), timeout)
         target = {k: s[k] for k in ("text", "selector", "role", "name", "label", "placeholder") if s.get(k)}
         if kind == "browser_goto":
-            return browser.goto(s["url"], bool(s.get("new_tab", False)))
+            background = bool(s.get("background", self._background))
+            return browser.goto(s["url"], bool(s.get("new_tab", False)), background=background,
+                                reuse_host=bool(s.get("reuse_host", False)))
         if kind == "browser_click":
             if s.get("trusted") and hasattr(browser, "act_click"):
                 # A real mouse click through the debugger: a page only starts audio or
@@ -435,8 +616,34 @@ class MacroRunner:
             browser.wait_for(timeout=timeout, **target)
             return ""
         if kind == "browser_read":
-            return self._save(s, values, browser.read(timeout=timeout, **target))
+            value = browser.read(timeout=timeout, **target)
+            if s.get("contains") and str(s["contains"]).lower() not in value.lower():
+                raise MacroError(f"the page shows '{value[:60]}', not '{s['contains']}'")
+            return self._save(s, values, value)
         raise MacroError(f"unknown step {kind}")
+
+    @staticmethod
+    def _expect_window(window: str, state: str, timeout: float) -> str:
+        """A window open, closed or in front, polled until `timeout`."""
+        from . import desktop
+
+        deadline = time.time() + timeout
+        while True:
+            try:
+                win = desktop.find_window(window, timeout=0)
+            except Exception:
+                win = None
+            if state == "closed" and win is None:
+                return f"{window} is closed"
+            if state == "open" and win is not None:
+                return f"{window} is open"
+            if state == "focused" and win is not None and _focused(win):
+                return f"{window} is in front"
+            if state == "minimized" and win is not None and _minimized(win):
+                return f"{window} is minimized"
+            if time.time() >= deadline:
+                raise MacroError(f"{window} is not {state}")
+            time.sleep(0.25)
 
     def _save(self, step: dict[str, Any], values: dict[str, str], value: str) -> str:
         if step.get("save_as"):

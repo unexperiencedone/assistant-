@@ -10,6 +10,22 @@ from ..events import EventBus
 from .macros import Macro, MacroRunner, load_macros
 
 
+def best_match(macros: list[Macro], utterance: str) -> tuple[Macro, dict[str, str]] | None:
+    """The automation whose phrase says the most of the sentence in its own words; the
+    earlier file on a tie. Filename order alone decided before, so "play in order" went to
+    play_song's "play {query}" and searched for a song called "in order" instead of
+    turning shuffle off (golden set, 2026-11-14)."""
+    best: tuple[int, Macro, dict[str, str]] | None = None
+    for macro in macros:
+        params = macro.match(utterance)
+        if params is None:
+            continue
+        literal = len(utterance.split()) - sum(len(v.split()) for v in params.values())
+        if best is None or literal > best[0]:
+            best = (literal, macro, params)
+    return (best[1], best[2]) if best else None
+
+
 class AutomationService:
     def __init__(self, folder: Path, bus: EventBus, open_app: Callable[[str], bool], say: Callable[[str], None],
                  phone: Any = None, watches: Any = None) -> None:
@@ -35,11 +51,7 @@ class AutomationService:
         return self._macros
 
     def match(self, utterance: str) -> tuple[Macro, dict[str, str]] | None:
-        for macro in self.macros:
-            params = macro.match(utterance)
-            if params is not None:
-                return macro, params
-        return None
+        return best_match(self.macros, utterance)
 
     def corpus(self) -> list[tuple[str, str, str]]:
         """Every phrase every automation answers to, for the loose matcher."""

@@ -1,18 +1,42 @@
+# Nova's Python dependencies. Windows 11 and Ubuntu (GNOME, Wayland) are both supported;
+# docs/linux.md explains the Linux differences.
+#
+# Linux: make the venv with the system Python and its GNOME bindings visible (gi, dbus,
+# Atspi and WebKitGTK come from Ubuntu's packages, not pip):
+#   python3 -m venv --system-site-packages .venv && .venv/bin/pip install -r requirements.txt
+#   .venv/bin/python main.py linux setup
+# CPU-only PyTorch for AfterThought's embeddings (no GPU here; the default build is CUDA):
+#   .venv/bin/pip install torch --index-url https://download.pytorch.org/whl/cpu
+
 SpeechRecognition>=3.10
-PyAudio>=0.2.14
 faster-whisper>=1.0
 numpy>=1.24
-pyttsx3>=2.90
-comtypes>=1.2; sys_platform == "win32"
 rich>=13.7
 fastapi>=0.110
 uvicorn>=0.27
 websockets>=12
 pywebview>=6.0
-pystray>=0.19
 Pillow>=10
-pywinauto>=0.6.8; sys_platform == "win32"
 playwright>=1.40
+requests>=2.31                 # the YouTube Data API arm
+onnxruntime>=1.17              # voice ID (WeSpeaker) and Piper
+sentence-transformers>=3.0     # AfterThought's MiniLM embeddings (falls back to hashing without it)
+audioop-lts>=0.2; python_version >= "3.13"   # audioop left the standard library in 3.13
+
+# Windows only
+PyAudio>=0.2.14; sys_platform == "win32"     # Linux reads the microphone from PipeWire instead
+pyttsx3>=2.90; sys_platform == "win32"
+comtypes>=1.2; sys_platform == "win32"
+pywinauto>=0.6.8; sys_platform == "win32"
+pystray>=0.19; sys_platform == "win32"       # Linux draws its tray over D-Bus (assistant/linux/tray.py)
+pywin32>=306; sys_platform == "win32"        # Word COM, the Start Menu shortcut
+
+# Linux only
+piper-tts>=1.3; sys_platform == "linux"      # the local voice under Fish (SAPI's place)
+python-docx>=1.1; sys_platform == "linux"    # Word documents without Word
+
+# Tests only
+# httpx>=0.27
 
 # Only for building the .exe:
 # pyinstaller>=6.0

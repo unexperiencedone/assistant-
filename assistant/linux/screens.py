@@ -1,0 +1,109 @@
+"""Monitors, the window in front's rectangle, the current selection, and a still.
+
+    monitors()        each screen as (left, top, width, height), primary first
+    foreground_rects  (window box, its monitor's box) for the window in front
+    selection()       {"selection", "rects"} or {"focus_rect"}, as screen_context expects
+    grab(path, box)   a JPEG of one monitor, through the shell extension
+
+Coordinates are GNOME's logical pixels throughout (a 200% laptop screen of 2880x1800
+is 1440x900 here), which is also what the overlay window is placed in, so there is no
+DPI juggling to do: the Windows code needed physical_pixels() because Windows mixes both.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+from . import a11y, shell
+
+
+def monitors() -> list[tuple[int, int, int, int]]:
+    rows = shell.monitors()
+    if rows:
+        rows = sorted(rows, key=lambda m: (not m.get("primary"), m.get("x", 0), m.get("y", 0)))
+        return [(int(m["x"]), int(m["y"]), int(m["width"]), int(m["height"])) for m in rows]
+    return _gdk_monitors()
+
+
+def _gdk_monitors() -> list[tuple[int, int, int, int]]:
+    """Without the extension: GDK can list the outputs even on Wayland."""
+    try:
+        import gi
+
+        gi.require_version("Gdk", "3.0")
+        from gi.repository import Gdk
+
+        display = Gdk.Display.get_default() or Gdk.Display.open(None)
+        if display is None:
+            return []
+        found = []
+        for i in range(display.get_n_monitors()):
+            monitor = display.get_monitor(i)
+            g = monitor.get_geometry()
+            found.append((monitor.is_primary(), (g.x, g.y, g.width, g.height)))
+        found.sort(key=lambda m: (not m[0], m[1][0], m[1][1]))
+        return [box for _primary, box in found]
+    except Exception:
+        return []
+
+
+def foreground_rects() -> tuple[list[int] | None, list[int] | None]:
+    front = shell.focused()
+    screens = shell.monitors()
+    if front:
+        window = [int(front.get(k, 0)) for k in ("x", "y", "width", "height")]
+        index = int(front.get("monitor", 0))
+        screen = next(([int(m[k]) for k in ("x", "y", "width", "height")]
+                       for m in screens if int(m.get("index", -1)) == index), None)
+        return window, screen
+    # No extension: AT-SPI's box for the active window (often unknown on Wayland), and
+    # the primary monitor, which is right on a one-screen laptop.
+    found = a11y.active_frame()
+    window = a11y.extents(found[1]) if found else None
+    every = monitors()
+    return window, (list(every[0]) if every else None)
+
+
+def selection(limit: int = 4000) -> dict[str, Any] | None:
+    """What is selected in the focused app: AT-SPI's Text selection first, then the
+    PRIMARY selection (what middle-click would paste), which every Linux app maintains."""
+    found: dict[str, Any] = {}
+    element = a11y.focused_element()
+    if element is not None:
+        box = a11y.extents(element)
+        if box:
+            found["focus_rect"] = box
+        for _ in range(6):
+            text, rects = a11y.selection_of(element)
+            if text.strip():
+                found.update(selection=text[:limit], rects=rects)
+                return found
+            with a11y.LOCK:
+                try:
+                    element = element.get_parent()
+                except Exception:
+                    break
+            if element is None:
+                break
+    primary = shell.clipboard("primary")
+    if primary and primary.strip():
+        found["selection"] = primary[:limit]
+    return found or None
+
+
+def grab(path: Path, box: list[int], out: dict[str, str]) -> None:
+    """A still of one monitor as JPEG (the overlay draws on it)."""
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        png = path.with_suffix(".png")
+        if not shell.screenshot(str(png), box):
+            return
+        from PIL import Image
+
+        with Image.open(png) as image:
+            image.convert("RGB").save(path, "JPEG", quality=85)
+        png.unlink(missing_ok=True)
+        out["path"] = str(path)
+    except Exception:
+        pass

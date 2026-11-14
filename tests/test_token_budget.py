@@ -176,11 +176,13 @@ class GrowthAcrossRounds(unittest.TestCase):
             sizes.append(sum(len(str(m.get("content") or "")) for m in messages))
             return {"role": "assistant", "content": "",
                     "tool_calls": [{"id": str(len(sizes)), "function": {"name": "list_windows",
-                                                                       "arguments": "{}"}}]}
+                                                                       "arguments": f'{{"n": {len(sizes)}}}'}}]}
 
         fast._chat = endless
         original = tool_registry.call
-        tool_registry.call = lambda *a, **k: "W" * 20_000
+        # A different call and result each round: ten rounds of real progress, so the stall
+        # watch (agents/stall.py) lets all of them run and only the budgets are measured.
+        tool_registry.call = lambda *a, **k: f"{len(sizes)} " + "W" * 20_000
         try:
             fast.run("keep going", lambda e: None, threading.Event())
         finally:

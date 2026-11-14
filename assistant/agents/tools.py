@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
@@ -49,6 +50,10 @@ class ToolContext:
     profile: Any = None               # assistant.profile.ProfileService -- for the owner's name
     assistant_name: str = "Nova"      # so an outbound draft can be checked for signing as Nova
     browser: bool = False             # drive the real browser (config [browser] enabled)
+    notifications: Any = None         # assistant.linux.notifications.NotificationWatcher (Linux)
+    reports: dict = field(default_factory=dict)  # title -> (saved .md, when): a quick rewrite replaces it
+    researcher: Callable[[str], str] | None = None  # assistant.research: the checked research pipeline
+    clarify: Any = None               # assistant.clarify.ClarifyService: ask the owner a question
 
 
 def _text(value: Any) -> str:
@@ -183,6 +188,69 @@ def write_word(ctx: ToolContext, title: str, markdown: str) -> str:
     return f"Wrote and opened '{title}' in Word, saved at {path}."
 
 
+def read_file(ctx: ToolContext, path: str, start: int = 0, limit: int = 6000) -> str:
+    """Read a local document as text, a page of characters at a time (automation/documents.py
+    holds the guard: home folder only, never a secret file). `start` continues."""
+    from ..automation.documents import DocumentError, text_of
+
+    try:
+        target, text = text_of(path)
+    except DocumentError as exc:
+        return str(exc)
+    start = max(0, int(start or 0))
+    limit = max(500, min(int(limit or 6000), 12000))
+    chunk = text[start:start + limit]
+    more = len(text) - (start + len(chunk))
+    tail = f"\n... {more} more characters: call read_file again with start={start + len(chunk)}." if more > 0 else ""
+    return f"{target} ({len(text)} characters)\n\n{chunk}{tail}"
+
+
+def ask_user(ctx: ToolContext, question: str, options: list | None = None, risky: bool = False,
+             multi: bool = False) -> str:
+    """Ask the owner one question and wait for the answer (voice, the panel, or a key)."""
+    if ctx.clarify is None:
+        return "There is no way to ask the user from here; make the most reasonable choice and say which."
+    try:
+        asked, answer = ctx.clarify.ask(question, [str(o) for o in (options or [])], risky=bool(risky),
+                                        multi=bool(multi), source="agent")
+    except ValueError as error:
+        return f"Couldn't ask that: {error}. Give two to four options."
+    return answer.for_model(asked)
+
+
+def research_report(ctx: ToolContext, request: str) -> str:
+    """Research a topic and write the report through the fixed, fact-checked pipeline."""
+    if ctx.researcher is None:
+        return "The research pipeline isn't set up here."
+    try:
+        return ctx.researcher(request)
+    except Exception as exc:          # a crash in a step must still come back as a reason
+        return f"Research failed: {exc}"
+
+
+def write_report(ctx: ToolContext, title: str, markdown: str) -> str:
+    """Save a research report as Markdown plus a rendered page (tables, diagrams) and open it."""
+    from ..automation.report import write_report as save
+
+    import time
+
+    # A model fixing its own report a minute later is revising it, not writing a second
+    # one: the same title within ten minutes overwrites the files it saved.
+    earlier = ctx.reports.get(title)
+    replace = earlier[0] if earlier and time.time() - earlier[1] < 600 else None
+    try:
+        md_path, html_path, notes = save(markdown, title, replace=replace)
+    except Exception as exc:
+        return f"Report failed: {exc}"
+    ctx.reports[title] = (md_path, time.time())
+    done = f"Saved and opened '{title}': {html_path} (Markdown source: {md_path})."
+    if notes:
+        # Advice, not a refusal: the report is already saved. A model that wants to fix
+        # these calls write_report again; one that doesn't still has a usable report.
+        done += " Against the document standard: " + " ".join(notes[:6])
+    return done
+
+
 def web_search(ctx: ToolContext, query: str, count: int = 5) -> str:
     """Search the web. The snippets are often the whole answer, so this is usually enough."""
     rows = web.search(query, count=max(1, min(int(count or 5), 8)))
@@ -196,6 +264,46 @@ def read_page(ctx: ToolContext, url: str, limit: int = 2500) -> str:
     """Read one web page as text. Only when the search snippets weren't enough."""
     title, text = web.read(url, limit=max(200, min(int(limit or 2500), 6000)))
     return f"{title}\n\n{text}" if title else text
+
+
+def system_status(ctx: ToolContext, processes: bool = True) -> str:
+    """This laptop's health from the kernel: battery, network, disk, memory, load, and the
+    busiest programs. Read-only, no model, under a second (assistant/linux/system_status.py)."""
+    import sys
+
+    if not sys.platform.startswith("linux"):
+        return "System status is only wired up on Linux."
+    from ..linux import system_status as status
+
+    found = status.report(include_processes=bool(processes))
+    return json.dumps({"summary": status.spoken(found), **found})
+
+
+def recent_notifications(ctx: ToolContext, minutes: int = 240) -> str:
+    """The notifications apps showed lately (minus the owner's excluded apps), newest last."""
+    if ctx.notifications is None:
+        return "I'm not watching notifications on this machine."
+    rows = ctx.notifications.recent(float(minutes or 240), 40)
+    if not rows:
+        return "No notifications in that time."
+    import time as _time
+
+    return "\n".join(f"{_time.strftime('%H:%M', _time.localtime(r['at']))} {r['app']}: {r['title']} — {r['body']}"
+                     for r in rows)
+
+
+def now_playing(ctx: ToolContext) -> str:
+    """What is playing (Spotify, a Chrome tab...) through MPRIS."""
+    import sys
+
+    if not sys.platform.startswith("linux"):
+        return "Not available on this system."
+    from ..linux import media
+
+    found = media.now_playing()
+    if not found:
+        return "Nothing is playing."
+    return json.dumps(found)
 
 
 def nova_status(ctx: ToolContext) -> str:
@@ -550,6 +658,8 @@ def recall_memory(ctx: ToolContext, query: str, limit: int = 4) -> str:
     """What the user did, read or decided before, from AfterThought's on-device memory."""
     if ctx.afterthought is None:
         return "AfterThought is turned off."
+    from datetime import datetime   # was missing: every recall raised NameError (seen live 2026-11-13)
+
     hits = ctx.afterthought.recall(query, max(1, min(int(limit or 4), 8)))
     if not hits:
         return f"No memory about {query!r}."
@@ -627,6 +737,15 @@ TOOLS: dict[str, tuple[Callable[..., str], dict]] = {
     "find_duplicates": (find_duplicates, _schema(
         "find_duplicates", "Report duplicate files in a folder. Never deletes anything.",
         {"folder": STRING, "min_size_kb": {"type": "integer"}}, ["folder"])),
+    "system_status": (system_status, _schema(
+        "system_status", "This laptop's health right now: battery, network, disk, memory, CPU load and temperature, "
+        "and which programs use the most CPU and memory. Use it for 'why is my laptop slow', battery, wifi, disk space.",
+        {"processes": {"type": "boolean"}}, [])),
+    "recent_notifications": (recent_notifications, _schema(
+        "recent_notifications", "Notifications the desktop showed lately (mail, chat, calendar...), for 'what did I miss'.",
+        {"minutes": {"type": "integer"}}, [])),
+    "now_playing": (now_playing, _schema(
+        "now_playing", "What song or video is playing right now, and in which app.", {}, [])),
     "list_windows": (list_windows, _schema(
         "list_windows", "List titles of open windows, optionally filtered.", {"filter": STRING}, [])),
     "list_controls": (list_controls, _schema(
@@ -655,6 +774,23 @@ TOOLS: dict[str, tuple[Callable[..., str], dict]] = {
         "run_automation", "Run a saved automation by one of its trigger phrases.", {"phrase": STRING}, ["phrase"])),
     "write_word": (write_word, _schema(
         "write_word", "Write and open a Word document. Content is Markdown.",
+        {"title": STRING, "markdown": STRING}, ["title", "markdown"])),
+    "read_file": (read_file, _schema(
+        "read_file", "Read a local document (PDF, .docx, text) as text. Read-only; long files page by start.",
+        {"path": STRING, "start": {"type": "integer"}, "limit": {"type": "integer"}}, ["path"])),
+    "ask_user": (ask_user, _schema(
+        "ask_user", "Ask the user one question and wait for the answer. Only when you are blocked on a decision "
+        "that is genuinely theirs and you can't resolve it from the request or a sensible default. Give 2 to 4 "
+        "mutually exclusive options as 'Label: one-line description', your recommended one FIRST. Set risky when "
+        "a choice sends, deletes or spends something.",
+        {"question": STRING, "options": {"type": "array", "items": STRING},
+         "risky": {"type": "boolean"}, "multi": {"type": "boolean"}}, ["question", "options"])),
+    "research_report": (research_report, _schema(
+        "research_report", "Research a topic and write a fact-checked report (plans, reads sources and local "
+        "files, drafts, checks every claim, saves and opens it). Pass the user's whole request.",
+        {"request": STRING}, ["request"])),
+    "write_report": (write_report, _schema(
+        "write_report", "Save a researched report (Markdown with tables and mermaid diagrams) and open it.",
         {"title": STRING, "markdown": STRING}, ["title", "markdown"])),
     "web_search": (web_search, _schema(
         "web_search", "Search the web for anything current or unknown. Snippets usually answer it.",
@@ -758,6 +894,7 @@ TOOLS: dict[str, tuple[Callable[..., str], dict]] = {
 # looking something up, finding something on the machine, saying what it is doing, and
 # handing the job on when it cannot finish.
 CORE = {
+    "ask_user",
     "web_search", "read_page", "nova_status", "find_items", "open_item",
     "delegate_to_agy", "delegate_to_claude", "read_skill", "list_skills",
 }
@@ -792,10 +929,20 @@ WHEN_MENTIONED: dict[str, tuple[str, ...]] = {
     "run_steps": ("and then", "also", "at the same time", "both", "several", "steps", "parallel"),
     "start_task": ("background", "while", "meanwhile", "in the background", "carry on"),
     "write_word": ("word", "document", "docx", "article", "report", "write up", "whitepaper"),
+    "read_file": ("file", "pdf", "docx", "document", "resume", "read the", "analyse", "analyze", "analysis",
+                  ".txt", ".md", "notes", "folder", "report"),
+    "research_report": ("report", "research", "write up", "whitepaper", "compile", "deep dive",
+                        "investigate", "study", "analysis", "analyse", "analyze", "look into"),
+    "write_report": ("report", "research", "write up", "whitepaper", "compile", "deep dive",
+                     "investigate", "study", "analysis", "analyse", "analyze", "look into"),
     "find_duplicates": ("duplicate", "duplicates", "copies", "space"),
     "list_automations": ("automation", "automations", "macro", "shortcut", "saved"),
     "run_automation": ("automation", "macro", "shortcut", "run the"),
     "list_windows": ("window", "windows", "app", "open apps"),
+    "system_status": ("laptop", "computer", "slow", "battery", "cpu", "memory", "ram", "disk", "space", "wifi",
+                      "network", "internet", "hot", "fan", "lag", "system"),
+    "recent_notifications": ("notification", "notifications", "miss", "missed", "came in", "message", "mail"),
+    "now_playing": ("playing", "song", "track", "music", "spotify", "listening"),
     "list_controls": ("window", "button", "control", "click", "app", "field"),
     "click_control": ("window", "button", "control", "click", "app"),
     "type_in_app": ("window", "type", "app", "into"),
@@ -840,6 +987,8 @@ def schemas(ctx: ToolContext) -> list[dict]:
         # attached it would answer "I'm idle" to everything, which is worse than absent.
         if name == "nova_status" and ctx.runner is None and ctx.watcher is None:
             continue
+        if name == "recent_notifications" and ctx.notifications is None:
+            continue
         if name in ("start_task", "run_steps") and ctx.orchestrator is None:
             continue
         if name.endswith("_plan") and ctx.plan is None:
@@ -847,6 +996,10 @@ def schemas(ctx: ToolContext) -> list[dict]:
         if name.startswith("browse_") and not ctx.browser:
             continue
         if name == "draft_outreach" and ctx.publisher is None:
+            continue
+        if name == "research_report" and ctx.researcher is None:
+            continue
+        if name == "ask_user" and ctx.clarify is None:
             continue
         if name.endswith("_recording") and ctx.capture is None:
             continue
@@ -888,7 +1041,15 @@ def call(ctx: ToolContext, name: str, arguments: dict[str, Any]) -> str:
     entry = TOOLS.get(name)
     if not entry:
         return f"Unknown tool '{name}'."
-    func = entry[0]
+    func, schema = entry
+    # A model once called list_automations with an argument named "" and the call failed
+    # with "unexpected keyword argument ''" (service log, 2026-11). Keys the schema does not
+    # declare, and empty ones, are dropped and logged, never passed on.
+    declared = set(((schema.get("function") or {}).get("parameters") or {}).get("properties") or {})
+    dropped = [key for key in (arguments or {}) if not key or key not in declared]
+    if dropped:
+        log.info("dropped arguments %s from a %s call", dropped, name)
+        arguments = {k: v for k, v in arguments.items() if k and k in declared}
     detail = describe_call(name, arguments)
     if name in CHANGES_THINGS:
         log.warning("model action: %s(%s)", name, detail)
