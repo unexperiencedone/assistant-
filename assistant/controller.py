@@ -542,7 +542,17 @@ class Controller(CaptureCommands, PointingCommands):
         from .commands.parse import Frame
 
         slots = {**catalogue.implied(executor), **{k: v for k, v in (args or {}).items() if k in action.slots and v}}
-        self.frames.recent.ran(Frame(action.name, slots, 1.0, "phrase"), action.entity_kinds())
+        frame = Frame(action.name, slots, 1.0, "phrase")
+        self.frames.recent.ran(frame, action.entity_kinds())
+        self._played(frame)
+
+    def _played(self, frame) -> None:
+        """A song or artist asked for goes into Whisper's hint next start (commands/hotwords.py)."""
+        base = getattr(self.settings, "base_dir", None)
+        if frame.action == "media.play" and frame.slots.get("query") and base is not None:
+            from .commands.hotwords import remember_played
+
+            remember_played(Path(base) / "data" / "played.json", frame.slots["query"])
 
     def _frames_by_model(self) -> bool:
         settings = getattr(self.settings, "commands", None)
@@ -581,12 +591,45 @@ class Controller(CaptureCommands, PointingCommands):
         return keypool.pool(getattr(groq, "api_key_env", "") or "").pick("background")
 
     def _ask_about(self, guess, text: str) -> bool:
-        """Close, but not close enough to act on unasked."""
+        """Close, but not close enough to act on unasked. Returns False (and asks nothing)
+        when the guess shares fewer than two content words with what was said.
+
+        The question names what the script does, never the words heard: the log has
+        'Did you mean "call of that open website on chrome"?', which echoed a mishearing
+        back as if it were a command (A7)."""
+        said = {w for w in matching.tokens(text) if len(w) > 2}
+        phrase = {w for w in matching.tokens(re.sub(r"\{\w+\}", " ", guess.phrase)) if len(w) > 2}
+        shared = said & (phrase | {w for v in guess.args.values() for w in matching.tokens(str(v))})
+        if len(shared) < 2:
+            return False
         self._pending_guess = (guess, text)
         self.bus.publish("route", utterance=text, route="loose-ask", name=guess.name)
-        spoken = guess.phrase.format(**guess.args) if guess.args else guess.phrase
-        self.say(f'Did you mean "{spoken}"?')
+        self.say(f"Did you mean: {self._guess_meaning(guess)}?")
         return True
+
+    def _guess_meaning(self, guess) -> str:
+        """ "Opens Google Finance in Chrome." -> "open Google Finance in Chrome"."""
+        description = ""
+        if guess.route == "automation" and self.automations:
+            macro = self.automations.by_name(guess.name)
+            description = macro.description if macro else ""
+        else:
+            catalogue = self._catalogue()
+            action = catalogue.by_executor(f"intent:{guess.name}") if catalogue is not None else None
+            description = action.describe(guess.args) if action else ""
+        description = re.split(r"(?<=[.!?])\s", description.strip(), maxsplit=1)[0].rstrip(".!? ")
+        description = re.sub(r"\{(\w+)\}", lambda m: str(guess.args.get(m.group(1), "it")), description)
+        if not description:
+            return guess.name.replace("_", " ")
+        first, _, rest = description.partition(" ")
+        verb = first.lower()
+        if verb.endswith("ies"):
+            verb = verb[:-3] + "y"
+        elif re.search(r"(?:ch|sh|ss|x)es$", verb):
+            verb = verb[:-2]
+        elif verb.endswith("s") and not verb.endswith("ss"):
+            verb = verb[:-1]
+        return f"{verb} {rest}".strip()
 
     def _classify_later(self, text: str, corpus: list, fallback) -> None:
         """Ask Groq off the work loop, then either run a script or hand it to the agent."""
@@ -603,9 +646,8 @@ class Controller(CaptureCommands, PointingCommands):
                                  name=picked.name, score=round(picked.score, 2))
                 if self._run_guess(picked, text):
                     return
-            if fallback is not None:
+            if fallback is not None and self._ask_about(fallback, text):
                 # The model declined, but the rules had something worth asking about.
-                self._ask_about(fallback, text)
                 return
             self.dispatch(text, command=text)   # dispatch publishes the route
 

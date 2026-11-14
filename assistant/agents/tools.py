@@ -1041,7 +1041,15 @@ def call(ctx: ToolContext, name: str, arguments: dict[str, Any]) -> str:
     entry = TOOLS.get(name)
     if not entry:
         return f"Unknown tool '{name}'."
-    func = entry[0]
+    func, schema = entry
+    # A model once called list_automations with an argument named "" and the call failed
+    # with "unexpected keyword argument ''" (service log, 2026-11). Keys the schema does not
+    # declare, and empty ones, are dropped and logged, never passed on.
+    declared = set(((schema.get("function") or {}).get("parameters") or {}).get("properties") or {})
+    dropped = [key for key in (arguments or {}) if not key or key not in declared]
+    if dropped:
+        log.info("dropped arguments %s from a %s call", dropped, name)
+        arguments = {k: v for k, v in arguments.items() if k and k in declared}
     detail = describe_call(name, arguments)
     if name in CHANGES_THINGS:
         log.warning("model action: %s(%s)", name, detail)

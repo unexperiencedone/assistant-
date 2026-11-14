@@ -21,6 +21,44 @@ Entry format:
 
 ---
 
+## 2026-11-14 — A7: four small interpretation fixes
+
+**Status:** shipped. Roadmap package A7.
+
+**Was it broken?** Yes, all four, from the service log.
+
+1. *The loose matcher echoed a mishearing:* 'Did you mean "call of that open website on
+   chrome"?'. `_ask_about` now says what the script does, from its description with the
+   slots filled ("Did you mean: open Google Finance in Chrome?"), and does not ask at all
+   when the guess shares fewer than two content words with what was said; the request
+   then goes on as if there had been no guess.
+2. *A tool call with an empty argument name failed:* "Wrong arguments for
+   list_automations: got an unexpected keyword argument ''". `tools.call` drops empty
+   keys and keys the tool's schema does not declare, and logs what it dropped.
+3. *Two greetings:* "Hey Aakshant, good early morning…" at 01:09 and "Morning Aakshant,
+   hope you're up…" at 01:41 on 2026-11-11 were two Nova processes, each greeting as if
+   it were the first. Every restart greeted. `TodayService.greeted()` /
+   `greeting_said()` keep `{greeted_day, greeted_part}` in `data/today_state.json`, and
+   `App._say_greeting` stays quiet in a part of the day already greeted. A new part of
+   the day, or a new day, greets again.
+4. *Whisper hears names wrong* ("Karanojla", "Big Heiley", "Tera Didarva"). Its hint is
+   now the profile's names, then the catalogue's Hindi closing verbs, the 30 most-used
+   apps from the index, the last 30 songs and artists asked for (`data/played.json`,
+   written whenever `media.play` runs), then English verbs, cut at 700 characters
+   (`assistant/commands/hotwords.py`).
+
+**Evidence.** `tests/test_interpretation_fixes.py`, 7 tests, including the 01:09/01:41
+pair as a test case. Suite at 1142. After the restart, `data/today_state.json` holds
+`greeted_day = 2026-11-14`, `greeted_part = morning`.
+
+**Undo.** Revert the commit; `data/played.json` can be moved to the Trash.
+
+**Open.** The hint's effect on transcription has not been measured. Seen while
+checking item 3: the greeting written at 10:07 ran shell commands that read
+`assistant/today/greeting.py` before answering. `App._compose` is meant to be one
+tool-free turn on a free model, so whichever brain took it had tools. That is outside
+A7 and belongs with B5 (one brain chain for errands).
+
 ## 2026-11-14 — A6: the golden utterance set, and the bugs it found on day one
 
 **Status:** shipped. Roadmap package A6. Offline target met; the live model check is
@@ -43,10 +81,11 @@ history or one word away from it:
 
 **Decision.**
 
-- `tests/data/utterances.jsonl`, 327 lines: 147 of the owner's wordings from
+- `tests/data/utterances.jsonl`, 327 lines: 139 of the owner's wordings from
   `data/history.db` (phone numbers replaced with 555 numbers, other people's names
   left out), every automation's phrases, 26 Hinglish lines, the 120 per-family
-  rewordings, 34 lines for the live model, 5 side-conversation lines.
+  rewordings, 21 lines written for the live model (34 model lines with the history ones), 5
+  side-conversation lines.
 - `assistant/commands/evaluate.py` reads a sentence offline in the controller's order;
   `tests/test_golden_utterances.py` holds strict and rules lines to 95%, allows at most
   one agent or conversation line to be taken as a command, and runs the

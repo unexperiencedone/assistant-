@@ -111,6 +111,7 @@ class FrameRunner:
         if handled:
             self.recent.ran(frame, action.entity_kinds())
             self.c._remember_command(text)
+            self.c._played(frame)
         return handled
 
     # -- follow-ups and compound commands (followup.py) ------------------------------------

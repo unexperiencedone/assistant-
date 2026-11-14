@@ -23,6 +23,11 @@ from ..events import EventBus
 from . import ical, sources
 
 
+def part_of_day(now: datetime) -> str:
+    return ("early morning" if now.hour < 6 else "morning" if now.hour < 12 else
+            "afternoon" if now.hour < 17 else "evening" if now.hour < 21 else "night")
+
+
 class TodayService:
     def __init__(self, settings: Any, cache_path: Path, state_path: Path, bus: EventBus,
                  briefing_path: Path | None = None, clock: Callable[[], float] = time.time) -> None:
@@ -202,8 +207,7 @@ class TodayService:
             }
         return {
             "now": now.strftime("%A %d %B %Y, %I:%M %p").replace(" 0", " "),
-            "part_of_day": ("early morning" if now.hour < 6 else "morning" if now.hour < 12 else
-                            "afternoon" if now.hour < 17 else "evening" if now.hour < 21 else "night"),
+            "part_of_day": part_of_day(now),
             "place": getattr(self.settings, "place", ""),
             "weather": weather,
             "markets": [f"{q['name']} {q['price']:,.2f} ({q['change']}, as of {q['at']})"
@@ -216,6 +220,18 @@ class TodayService:
     # -- greeting memory --------------------------------------------------------------
     def state(self) -> dict[str, Any]:
         return self._load(self.state_path)
+
+    def greeted(self, now: datetime | None = None) -> bool:
+        """Was the owner already greeted in this part of today? A restart said "Hey
+        Aakshant, good early morning" and, 32 minutes later, "Morning Aakshant, hope you're
+        up" (service log, 2026-11-11): two processes, each greeting as if it were the first."""
+        now = now or datetime.now()
+        state = self.state()
+        return state.get("greeted_day") == now.date().isoformat() and state.get("greeted_part") == part_of_day(now)
+
+    def greeting_said(self, now: datetime | None = None) -> None:
+        now = now or datetime.now()
+        self.remember(greeted_day=now.date().isoformat(), greeted_part=part_of_day(now))
 
     def remember(self, **changes: Any) -> None:
         state = self._load(self.state_path)

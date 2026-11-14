@@ -795,7 +795,23 @@ class VoiceAssistant:
     def _apply_profile(self, profile) -> None:
         self.registry.apply_profile(profile, self.journal.context() if self.journal else "")
         if self.transcriber is not None and hasattr(self.transcriber, "hotwords"):
-            self.transcriber.hotwords = profile.hotwords(self.settings.assistant.wake_word) or None
+            self.transcriber.hotwords = self._hotwords() or None
+
+    def _hotwords(self) -> str:
+        """Whisper's hint: the profile's names, then command verbs, apps and recent songs."""
+        from .commands import hotwords
+
+        base = self.profile.hotwords(self.settings.assistant.wake_word)
+        try:
+            apps = [hit.name for hit in self.local_system.top("app", 30)] if self.local_system else []
+        except Exception:
+            apps = []
+        catalogue = self.controller._catalogue() if getattr(self, "controller", None) else None
+        return hotwords.combine(base, hotwords.extra_words(catalogue, apps, hotwords.played(self.played_path)))
+
+    @property
+    def played_path(self) -> Path:
+        return self.settings.base_dir / "data" / "played.json"
 
     def _greet(self, reason: str = "start") -> None:
         """Say hello the way a person would: today's weather, news, markets and plans,
@@ -816,6 +832,11 @@ class VoiceAssistant:
     def _say_greeting(self, reason: str) -> None:
         if not self._greeting.acquire(blocking=False):
             return   # one greeting at a time: startup and a window restore can race
+        if self.today and self.settings.today.greet and self.today.greeted():
+            # Restarted, or shown again, in the same part of the day: one hello is enough.
+            self.bus.log("already greeted this part of the day; staying quiet")
+            self._greeting.release()
+            return
         try:
             text, mail = self._compose_greeting()
             waiting = len(self.controller.waiting)
@@ -859,6 +880,7 @@ class VoiceAssistant:
             text = greeting.fallback(facts, user, schedule, mail)
         self.today.remember(greeted_at=time.time(), recent=(recent + [text])[-6:],
                             **({"mail_day": today} if mail else {}))
+        self.today.greeting_said(now)
         return text, mail
 
     def _compose(self, instructions: str, prompt: str) -> str:
@@ -1036,7 +1058,7 @@ class VoiceAssistant:
         from .audio.transcriber import make_transcriber
 
         transcriber = make_transcriber(self.settings.speech, self.bus,
-                                       hotwords=self.profile.hotwords(self.settings.assistant.wake_word) or None)
+                                       hotwords=self._hotwords() or None)
         self.transcriber = transcriber
         self.mic = MicrophoneListener(self.settings.speech, transcriber, self.speaker, self.bus,
                                       on_utterance=lambda t: self.submit(t, "voice"), voice=self.voice_id)
