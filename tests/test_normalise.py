@@ -54,6 +54,11 @@ class TheTable(unittest.TestCase):
         self.assertEqual(normalise("text 555 saying Hi Mom, landing at 6 please").cased,
                          "text 555 saying Hi Mom, landing at 6")
 
+    def test_a_sentence_heard_twice_is_kept_once(self):
+        heard = "Open YouTube and play something random Nova, Open YouTube and play something random"
+        self.assertEqual(normalise(heard, "nova").text, "open youtube and play something random")
+        self.assertEqual(normalise("no no no", "nova").text, "no no no")
+
     def test_it_is_idempotent(self):
         for heard, _ in PAIRS:
             once = normalise(heard, "nova")

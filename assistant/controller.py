@@ -390,11 +390,18 @@ class Controller(CaptureCommands, PointingCommands):
                                     getattr(self.settings.assistant, "wake_aliases", ()))
         said = self.normalised.cased
 
+        # What this means because of what came just before: "play it again", "no, I meant
+        # youtube", "pause the music and open github.com" (assistant/commands/followup.py).
+        # Before the phrases, which would search for a song called "it again".
+        if self._follow_up(said, text):
+            return
+
         # Scripted automations first: user-defined phrases, instant, no Claude usage.
         found = self.automations.match(said) if self.automations else None
         if found:
             macro, params = found
             self.bus.publish("route", utterance=text, route="automation", name=macro.name)
+            self._saw_command(f"automation:{macro.path.stem}", params)
             if not self.automations.start(macro, params, text):
                 self.say("Another automation is still running.")
             else:
@@ -450,10 +457,12 @@ class Controller(CaptureCommands, PointingCommands):
             self.bus.publish("route", utterance=text, route="local", name=intent.name)
             if self.local and self.local.handle(intent.name, intent.args):
                 self._remember_command(text)
+                self._saw_command(f"local:{intent.name}", intent.args)
             else:
                 self.dispatch(text, command=text, brain=brain)
         elif intent:
             self.bus.publish("route", utterance=text, route="intent", name=intent.name)
+            self._saw_command(f"intent:{intent.name}", intent.args)
             self._handle_intent(intent, text)
             if intent.name not in URGENT_INTENTS:
                 self._remember_command(text)
@@ -511,6 +520,27 @@ class Controller(CaptureCommands, PointingCommands):
         from .commands.parse import parse
 
         return parse(text, catalogue, self.command_sites())
+
+    def _follow_up(self, said: str, text: str) -> bool:
+        catalogue = self._catalogue()
+        if catalogue is None:
+            return False
+        from .commands.followup import follow_up
+
+        found = follow_up(said, catalogue, self.frames.recent, self.command_sites())
+        return bool(found and self.frames.run_follow_up(found, text))
+
+    def _saw_command(self, executor: str, args: dict) -> None:
+        """A strict phrase ran: remember it as the frame it stands for, so "play it again"
+        and "close it" work after it too."""
+        catalogue = self._catalogue()
+        action = catalogue.by_executor(executor) if catalogue is not None else None
+        if action is None:
+            return
+        from .commands.parse import Frame
+
+        slots = {k: v for k, v in (args or {}).items() if k in action.slots and v}
+        self.frames.recent.ran(Frame(action.name, slots, 1.0, "phrase"), action.entity_kinds())
 
     def _frames_by_model(self) -> bool:
         settings = getattr(self.settings, "commands", None)
@@ -789,6 +819,9 @@ class Controller(CaptureCommands, PointingCommands):
         dispatch(), which the runner already guards with its own lock."""
         data = event.data
         ctx, self._pending_macro = self._pending_macro, None
+        if self._frame_runner is not None:
+            # A compound command's next part was waiting on this one (commands/followup.py).
+            self._frame_runner.macro_done(bool(data.get("ok", True)), str(data.get("error") or ""))
         if data.get("ok", True) or not ctx or not self.settings.promotion.enabled:
             return
         macro_name = ctx["macro_name"]

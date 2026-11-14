@@ -191,7 +191,7 @@ Table 1 is the whole plan. Do them in this order unless a dependency says otherw
 | A2 | One normaliser for every matcher | — | S | **done** 2026-11-14 |
 | A3 | Command frames: actions and slots, not phrases | A2 | L | **done** 2026-11-14; week of routes open |
 | A4 | Slot resolvers and defaults instead of open questions | A3 | M | **done** 2026-11-14 |
-| A5 | Follow-ups, corrections and compound commands | A3 | M | todo |
+| A5 | Follow-ups, corrections and compound commands | A3 | M | **done** 2026-11-14 |
 | A6 | The golden utterance set | A2 | M | todo |
 | A7 | Small interpretation fixes | — | S | todo |
 | B1 | Every automation proves it finished | — | M | todo |

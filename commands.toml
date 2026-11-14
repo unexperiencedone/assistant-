@@ -65,7 +65,8 @@ aliases = ["media_playback_control"]
 say = "Next song"
 verbs = ["next", "skip", "play the next", "go to the next", "change"]
 objects = ["song", "track", "one", "this", "this song", "this one", "it", "the song"]
-forms = ["agla gaana", "agla gaana chalao", "next song please", "skip ahead"]
+forms = ["agla gaana", "agla gaana chalao", "next song please", "skip ahead", "another one", "play another one",
+         "another song", "play another song", "something else", "play something else"]
 run = "automation:next_track"
 examples = ["skip this song", "next one", "agla gaana", "change the song"]
 
@@ -133,21 +134,36 @@ examples = ["what song is this", "who sings this", "ye kaunsa gaana hai"]
 say = "Open {target}"
 verbs = ["open", "launch", "fire up", "start up", "bring up", "run"]
 verbs_after = ["kholo", "khol do", "open karo"]
-slots.target = { type = "app", required = true }
+slots.target = { type = "app", required = true, max_words = 4 }
 run = "local:open_item"
 examples = ["fire up spotify", "launch the calculator", "spotify kholo"]
+
+[apps.close]
+say = "Close {app}"
+verbs = ["close", "quit", "shut", "exit", "kill"]
+verbs_after = ["band karo", "band kar do"]
+slots.app = { type = "app", required = true, max_words = 4 }
+run = "local:close_window"
+examples = ["close spotify", "quit the calculator", "chrome band karo"]
+
+[apps.switch]
+say = "Switch to {app}"
+verbs = ["switch to", "go to", "show me", "focus", "focus on", "jump to"]
+slots.app = { type = "app", required = true, max_words = 4 }
+run = "local:focus_window"
+examples = ["switch to spotify", "jump to the terminal"]
 
 [apps.minimise]
 say = "Minimise {app}"
 verbs = ["minimise", "minimize", "hide", "shrink"]
-slots.app = { type = "app", required = true }
+slots.app = { type = "app", required = true, max_words = 4 }
 run = "automation:minimize_window"
 examples = ["minimise chrome", "minimize spotify"]
 aliases = ["minimize_window"]
 
 [nova.show_window]
 say = "Show the {which}"
-verbs = ["show", "open", "bring up", "bring back"]
+verbs = ["show", "show me", "open", "bring up", "bring back"]
 slots.which = { type = "choice", required = true, values = ["mini monitor", "task panel", "orb", "widgets"], synonyms = { "mini monitor" = ["monitor"], "task panel" = ["panel", "tasks"], orb = ["nova button", "button"] } }
 run = "intent:window_show"
 examples = ["bring up the task panel", "show the orb"]

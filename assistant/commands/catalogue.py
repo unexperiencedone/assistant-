@@ -96,6 +96,16 @@ class Action:
                 return slot
         return None
 
+    def entity_kinds(self) -> dict[str, str]:
+        """Which slots name a thing a follow-up can point back to with "it"."""
+        kinds = {}
+        for name, slot in self.slots.items():
+            if slot.type in ("app", "site", "path", "person"):
+                kinds[name] = slot.type
+            elif self.family == "media" and name == "query":
+                kinds[name] = "track"
+        return kinds
+
     def choice_slot(self) -> Slot | None:
         for slot in self.slots.values():
             if slot.type == "choice":
@@ -135,6 +145,14 @@ class Catalogue:
             if task_type in (action.name, action.task_type) or task_type in action.aliases:
                 return action.task_type
         return task_type
+
+    def by_executor(self, target: str) -> Action | None:
+        """The action a strict phrase's automation or intent stands for, so a follow-up
+        ("play it again") also works after a command that never went through frames."""
+        for action in self.actions.values():
+            if action.run == target or target in (t for table in action.run_by.values() for t in table.values()):
+                return action
+        return None
 
     def families(self) -> dict[str, list[Action]]:
         out: dict[str, list[Action]] = {}

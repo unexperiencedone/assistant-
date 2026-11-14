@@ -14,6 +14,7 @@ through the same intent handlers that ask first, and the agent path is unchanged
 from __future__ import annotations
 
 import inspect
+import re
 import sys
 import threading
 import urllib.parse
@@ -108,9 +109,46 @@ class FrameRunner:
                            source=frame.source, executor=target)
         handled = getattr(self, f"_{kind}")(name, action, frame, text)
         if handled:
-            self.recent.ran(frame)
+            self.recent.ran(frame, action.entity_kinds())
             self.c._remember_command(text)
         return handled
+
+    # -- follow-ups and compound commands (followup.py) ------------------------------------
+    def run_follow_up(self, follow, text: str) -> bool:
+        """Undo what a correction replaces, then run the frames in order. A frame that
+        started an automation holds the rest until that automation reports done."""
+        for frame in follow.undo:
+            action = self.catalogue.get(frame.action)
+            if action is not None:
+                self._execute(action, frame, text)
+        self.c.bus.publish("route", utterance=text, route="frame", name=follow.kind)
+        return self._run_in_order(list(follow.frames), text)
+
+    def _run_in_order(self, frames: list, text: str) -> bool:
+        while frames:
+            frame = frames.pop(0)
+            started = self.c._pending_macro
+            if not self.run(frame, text):
+                if frames:
+                    self.c.say("I stopped there: I couldn't do the first part.")
+                return True
+            if frames and self.c._pending_macro is not None and self.c._pending_macro is not started:
+                self._after_macro = (frames, text)    # the rest waits for macro_done
+                return True
+        return True
+
+    _after_macro: tuple[list, str] | None = None
+
+    def macro_done(self, ok: bool, error: str = "") -> None:
+        """Called by the controller when an automation finishes: run what was waiting on it."""
+        waiting, self._after_macro = self._after_macro, None
+        if not waiting:
+            return
+        frames, text = waiting
+        if not ok:
+            self.c.say(f"I stopped before the rest, because that part didn't work{': ' + error if error else ''}.")
+            return
+        self._run_in_order(frames, text)
 
     # -- executors ---------------------------------------------------------------------
     def _automation(self, stem: str, action: Action, frame: Frame, text: str) -> bool:
@@ -148,7 +186,7 @@ class FrameRunner:
 
     def _agent(self, action: Action, frame: Frame, text: str) -> bool:
         # dispatch publishes the route, naming the brain that took the turn.
-        self.recent.ran(frame)
+        self.recent.ran(frame, action.entity_kinds())
         self.c.dispatch(text, command=text, label=action.describe(frame.slots)[:60])
         return True
 
@@ -240,4 +278,45 @@ class FrameRunner:
 
         launch(f"settings:{page}")
         self.c.say(f"Opening {slots['page']} settings.")
+        return True
+
+    # -- windows, through Nova's GNOME Shell extension (linux/shell.py) --------------------
+    def _window_for(self, app: str) -> dict | None:
+        if not sys.platform.startswith("linux"):
+            return None
+        from ..linux import shell
+
+        name = " ".join(app.lower().split())
+        name = re.sub(r"^(?:the|my)\s+", "", name)
+        if not name:
+            return None
+        found = [w for w in shell.windows()
+                 if name in f"{w.get('title', '')} {w.get('wm_class', '')} {w.get('app_id', '')}".lower()
+                 and "nova" not in str(w.get("wm_class", "")).lower()]
+        # The one in front first, then the one shown, then any.
+        found.sort(key=lambda w: (not w.get("focused"), bool(w.get("minimized"))))
+        return found[0] if found else None
+
+    def _local_close_window(self, slots: dict[str, str], text: str) -> bool:
+        app = slots.get("app", "")
+        window = self._window_for(app)
+        if window is None:
+            return False          # nothing open by that name: an agent can look further
+        from ..linux import shell
+
+        if shell.close(int(window["id"])):
+            self.c.say(f"Closed {app}.")
+        else:
+            self.c.say(f"I couldn't close {app}.")
+        return True
+
+    def _local_focus_window(self, slots: dict[str, str], text: str) -> bool:
+        app = slots.get("app", "")
+        window = self._window_for(app)
+        if window is None:
+            return False
+        from ..linux import shell
+
+        if not shell.activate(int(window["id"])):
+            self.c.say(f"I couldn't bring up {app}.")
         return True

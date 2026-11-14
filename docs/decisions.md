@@ -21,6 +21,53 @@ Entry format:
 
 ---
 
+## 2026-11-14 — A5: follow-ups, corrections and compound commands
+
+**Status:** shipped. Roadmap package A5.
+
+**Was it broken?** Yes. "Play it again" reached the strict `play {query}` phrase and
+searched Spotify for a song called "it again". "No, I meant YouTube" was a new request
+with no idea what it corrected. "Pause the music and open github.com" went to an agent
+whole, or worse, matched `play {query}` greedily when it started with "play".
+
+**Decision.** `assistant/commands/followup.py`, tried in `Controller.handle` before the
+strict matchers:
+
+- *References:* "it", "that", "this one", "him", "the same" are replaced by the last app,
+  site, file, track or person named in the last 10 minutes, and the sentence is parsed
+  again; "do that again" and "again" repeat the last command. Strict phrases now record
+  the frame they stand for (`Catalogue.by_executor`), so this works after "play tum hi
+  ho" said the old way too.
+- *Corrections:* "no I meant / I said / not that / actually / change it to / instead"
+  within 20 s of a command. X is parsed as a whole command first, then as the choice it
+  spells, then as the main text value. A reaction ("actually, that's great"), anything
+  over four words, or a pointing word is not a correction. A wrongly opened app is
+  closed before the right one opens; nothing else has an undo, and the new command
+  supersedes the old one.
+- *Compound commands:* split on "and then", "then", "and" only when every part parses
+  by rules, none needs an agent, and no free value is over six words. A part that started
+  an automation holds the next one until `macro_done`; a failure stops the rest and says
+  so.
+- New actions `apps.close` and `apps.switch`, through the GNOME Shell extension's
+  `Close` and `Activate`; `media.next` takes "another one" and "something else".
+- The shared normaliser keeps one copy of a sentence Whisper heard twice ("X, Nova, X"),
+  which the history replay showed splitting into three commands.
+
+**Evidence.** `tests/test_followups.py` (15 tests, each behaviour with a negative: a
+correction after 60 s is new, "salt and pepper" is not split, a part needing an agent
+keeps the sentence whole, a failed first part stops the second). A replay of the 565
+distinct past requests split exactly one, the doubled YouTube sentence, and it now splits
+into the right two parts. Suite at 1131.
+
+**Alternatives rejected.** *Treat "no, X" alone as a correction.* "No, the other one" is
+the file-picking intent, and "no" opens too many ordinary replies. *"Not X, Y" as a
+correction form.* "Not bad at all" would have replayed the last song as "at all".
+
+**Undo.** Revert the commit.
+
+**Open.** Not tried by voice. Ordinal answers ("the second one") still go through
+`clarify.interpret`, unchanged, and A4's questions use it.
+
 ## 2026-11-14 — A4: values filled the way a person would, one question with options at most
 
 **Status:** shipped. Roadmap package A4.

@@ -61,10 +61,38 @@ class RecentValues:
         self._seen: dict[tuple[str, str], list[str]] = {}
         self._clock = clock
         self._lock = threading.Lock()
+        # For follow-ups (followup.py): the last frame of any action, and the last thing of
+        # each kind that was named ("it" after "open spotify" is spotify).
+        self.last_frame: Frame | None = None
+        self.last_frame_at = 0.0
+        self._entities: dict[str, tuple[str, float]] = {}
 
-    def ran(self, frame: Frame) -> None:
+    def entity(self, kind: str, value: str) -> None:
+        if value:
+            with self._lock:
+                self._entities[kind] = (value, self._clock())
+
+    def entities(self, within: float = RECENT_SECONDS) -> list[tuple[str, str]]:
+        """(kind, value), most recent first, from the last `within` seconds."""
+        with self._lock:
+            now = self._clock()
+            fresh = [(k, v, at) for k, (v, at) in self._entities.items() if now - at <= within]
+        return [(k, v) for k, v, _at in sorted(fresh, key=lambda t: -t[2])]
+
+    def last_any(self, within: float = RECENT_SECONDS) -> Frame | None:
+        with self._lock:
+            if self.last_frame is None or self._clock() - self.last_frame_at > within:
+                return None
+            return self.last_frame
+
+    def ran(self, frame: Frame, kinds: dict[str, str] | None = None) -> None:
+        """`kinds` maps a slot to the kind of thing it named (app, site, path, person, track)."""
         with self._lock:
             self._last[frame.action] = _Recent(dict(frame.slots), self._clock())
+            self.last_frame, self.last_frame_at = frame, self._clock()
+            for slot, kind in (kinds or {}).items():
+                if frame.slots.get(slot):
+                    self._entities[kind] = (frame.slots[slot], self._clock())
             for name, value in frame.slots.items():
                 seen = self._seen.setdefault((frame.action, name), [])
                 if value in seen:

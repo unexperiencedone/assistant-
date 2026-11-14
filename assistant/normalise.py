@@ -66,6 +66,19 @@ def _wake(text: str, wake_word: str, aliases) -> tuple[str, list[str]]:
     return text, removed
 
 
+def _said_twice(text: str, wake_word: str = "") -> str:
+    """Whisper sometimes hears a sentence twice: "Open YouTube and play something random
+    Nova, Open YouTube and play something random" (history, 2026-11). Keep one copy."""
+    words = text.split()
+    plain = [re.sub(r"[^\w']", "", w.lower()) for w in words]
+    names = {(wake_word or "nova").lower()}
+    for half in range(3, len(words) // 2 + 1):
+        first, rest = plain[:half], [w for w in plain[half:] if w not in names]
+        if rest == first:
+            return " ".join(words[:half]).rstrip(" ,.;:")
+    return text
+
+
 def normalise(text: str, wake_word: str = "", aliases=(), politeness: bool = True) -> Normalised:
     raw = text or ""
     said = " ".join(raw.split())
@@ -91,6 +104,7 @@ def normalise(text: str, wake_word: str = "", aliases=(), politeness: bool = Tru
     if not said.strip():
         said = _EDGE_PUNCT.sub("", " ".join(raw.split())) or raw.strip()
         removed = []
+    said = _said_twice(said, wake_word)
     cased = " ".join(said.split())
     text_form = " ".join(_INNER_PUNCT.sub(" ", cased.lower()).split())
     return Normalised(text_form, cased, tuple(w for w in removed if w), raw)
