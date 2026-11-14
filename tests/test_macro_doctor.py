@@ -181,6 +181,7 @@ class KeepingAFix(unittest.TestCase):
             self.assertEqual(proposal.summary, "Adds a check.")
             ok, said = staging.approve(Path(folder), "minimize_window")
             self.assertTrue(ok, said)
+            self.assertTrue(Path(folder, "minimize_window.toml").read_text().startswith("# Kept by the owner on"))
 
     def test_a_new_file_with_the_same_phrase_is_still_refused(self):
         from assistant.automation import staging

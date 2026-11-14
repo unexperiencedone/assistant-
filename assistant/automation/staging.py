@@ -113,8 +113,13 @@ def approve(automations: Path, name: str = "",
                        f"{chosen.problems[0]} Say drop it, or fix it yourself first.")
     target = Path(automations) / f"{chosen.name}.toml"
     replaced = target.exists()
+    # Once kept it is live: the header must stop saying it isn't.
+    import time
+
+    text = re.sub(r"^# PROPOSAL, not live \(.*?\)\.?", f"# Kept by the owner on {time.strftime('%Y-%m-%d')}, from a proposal.",
+                  chosen.text, count=1, flags=re.S | re.M)
     try:
-        target.write_text(chosen.text, encoding="utf-8")
+        target.write_text(text, encoding="utf-8")
         chosen.path.unlink()
     except OSError as error:
         return False, f"I couldn't move it into place ({type(error).__name__})."
