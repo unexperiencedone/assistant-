@@ -1,3 +1,9 @@
+# PROPOSAL, not live (automations/pending/ never fires until the owner says "keep that
+# automation"). Roadmap B2, 2026-11-14: the wait for the headlines and the read of the top
+# one are no longer optional, so the spoken "Top story: ..." is always something read off
+# the page; if Bing changes its layout the run fails and hands over, rather than saying an
+# empty top story.
+# Verified live: verified, 2026-11-14 (doctor --pending --live, 3.2 s, read the top Bing headline).
 name = "News briefing"
 description = "Opens the latest headlines for a topic, newest first, and reads out the top one."
 # The spoken-only headline briefing is already an instant intent (news_briefing in
@@ -23,14 +29,12 @@ do = "browser_wait"
 label = "Wait for the headlines"
 selector = ".news-card a.title"
 timeout = 25
-optional = true
 
 [[steps]]
 do = "browser_read"
 label = "Read the top headline"
 selector = ".news-card a.title"
 save_as = "top"
-optional = true
 
 [[steps]]
 do = "say"
