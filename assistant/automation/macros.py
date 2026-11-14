@@ -21,6 +21,7 @@ earlier `save_as` results, and `{name_url}` (URL-encoded) variants.
 from __future__ import annotations
 
 import re
+import sys
 import threading
 import time
 import tomllib
@@ -32,6 +33,10 @@ from typing import Any
 from typing import Any, Callable
 
 from ..events import EventBus
+
+import logging
+
+log = logging.getLogger("nova.macros")
 
 STEP_LABELS = {
     "open": "Open {app}{target}",
@@ -59,10 +64,14 @@ STEP_LABELS = {
     "browser_read": "Read '{text}{selector}' from the page",
     "media": "Media key: {key}",
     "expect_window": "Check {window} is {state}",
+    "expect_media": "Check the player is {expect}",
 }
 # Windows virtual-key codes. pywinauto's send_keys doesn't know the media keys, so these go through press_vk.
-MEDIA_KEYS = {"play_pause": 0xB3, "next": 0xB0, "previous": 0xB1, "stop": 0xB2,
+MEDIA_KEYS = {"play_pause": 0xB3, "next": 0xB0, "previous": 0xB1, "stop": 0xB2, "play": 0xB3, "pause": 0xB3,
               "volume_up": 0xAF, "volume_down": 0xAE, "mute": 0xAD}
+# Which media player each song automation plays on, for the files written before the
+# `player` key existed. "chromium" is how Chrome's tabs name themselves on MPRIS.
+PLAYERS = {"play_song": "spotify", "play_on_youtube": "chromium", "play_on_yt_music": "chromium"}
 _FILLER = re.compile(r"^(?:please\s+|can you\s+|could you\s+|hey\s+|ok(?:ay)?\s+|run\s+(?:the\s+)?|do\s+(?:the\s+)?)+", re.I)
 
 
@@ -95,6 +104,13 @@ class Macro:
     # What "finished" looks like, in words, for an agent that has to take over
     # ("Spotify's title shows a track name"). Optional: the check steps are named otherwise.
     done: str = ""
+    # Run without taking the screen: pages load in a background tab, and whatever window
+    # was in front is put back in front afterwards ("play a song" should not take over the
+    # screen, owner, 2026-11-14).
+    background: bool = False
+    # The media player this automation plays on ("spotify", "chromium" for YouTube and YT
+    # Music in Chrome). Every other player that is playing is paused first.
+    player: str = ""
     _patterns: list[re.Pattern[str]] = field(default_factory=list, repr=False)
 
     def __post_init__(self) -> None:
@@ -139,6 +155,41 @@ def _only_filler(value: str) -> bool:
     return bool(value) and all(word.lower() in _FILLER_VALUES for word in value.split())
 
 
+def _front_window() -> dict | None:
+    """The window in front now (Linux, GNOME Shell), to put back when a background run ends."""
+    if not sys.platform.startswith("linux"):
+        return None
+    try:
+        from ..linux import shell
+
+        return shell.focused()
+    except Exception:
+        return None
+
+
+def _restore_front(front: dict) -> None:
+    try:
+        from ..linux import shell
+
+        now = shell.focused() or {}
+        if front.get("id") and now.get("id") != front.get("id"):
+            shell.activate(int(front["id"]))
+    except Exception:
+        pass
+
+
+def _minimized(win: Any) -> bool:
+    if getattr(win, "shell_id", None):
+        from ..linux import shell
+
+        return any(int(w.get("id") or 0) == int(win.shell_id) and w.get("minimized") for w in shell.windows())
+    value = getattr(win, "is_minimized", None)
+    try:
+        return bool(value()) if callable(value) else bool(value)
+    except Exception:
+        return False
+
+
 def _focused(win: Any) -> bool:
     if getattr(win, "shell_id", None):
         # Linux: GNOME Shell knows which window is in front (linux/shell.py).
@@ -179,7 +230,8 @@ def load_macros(folder: Path) -> list[Macro]:
             macros.append(Macro(data.get("name", path.stem), data.get("description", ""),
                                 list(data.get("phrases", [])), steps, path,
                                 list(data.get("ignore_words", [])), str(data.get("fallback", "")),
-                                str(data.get("done", ""))))
+                                str(data.get("done", "")), bool(data.get("background", False)),
+                                str(data.get("player", ""))))
         except (OSError, tomllib.TOMLDecodeError, MacroError) as exc:
             print(f"[automations] skipping {path.name}: {exc}")
     return macros
@@ -204,6 +256,8 @@ class MacroRunner:
         # "cannot switch to a different thread (which happens to have exited)".
         self._worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="automation")
         self._worker_ident: int | None = None
+        self._background = False    # the automation running now asked not to take the screen
+        self._media_before: dict[str, str] = {}   # the player when the run began, for expect_media
 
     @property
     def running(self) -> bool:
@@ -248,6 +302,10 @@ class MacroRunner:
         labels = [macro.describe(step, values) for step in macro.steps]
         self.bus.publish("route", utterance=utterance or macro.name, route="macro", name=macro.name, steps=labels)
         started = time.time()
+        self._media_before = media_state() if any(s.get("do") == "expect_media" for s in macro.steps) else {}
+        self._one_player(macro)
+        self._background = macro.background
+        front = _front_window() if macro.background else None
         browser = None  # chosen at the first browser step, then kept for the whole run
         said = ""
         completed: list[str] = []
@@ -313,8 +371,26 @@ class MacroRunner:
                              completed=list(completed), values=dict(values))
             return True, summary
         finally:
+            if front is not None:
+                _restore_front(front)
+            self._background = False
             if self._browser is not None:
                 self._browser.release()  # keep the connection for the next automation
+
+    @staticmethod
+    def _one_player(macro: Macro) -> None:
+        """Two songs at once is never wanted: before a song starts on one player, any
+        other that is playing is paused (owner, 2026-11-14). Works for the live files
+        that predate the `player` key through PLAYERS."""
+        player = macro.player or PLAYERS.get(macro.path.stem, "")
+        if not player or not sys.platform.startswith("linux"):
+            return
+        try:
+            from ..linux import media
+
+            media.pause_others(player)
+        except Exception as exc:     # never stop a song for this
+            log.debug("couldn't pause the other players: %s", exc)
 
     @staticmethod
     def _fallback(macro: Macro) -> Macro | None:
@@ -404,7 +480,9 @@ class MacroRunner:
             program = os.path.expandvars(s["program"])
             args = [_render(str(a), values) for a in s.get("args", [])]
             flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
-            subprocess.Popen([program, *args], creationflags=flags, stdin=subprocess.DEVNULL,
+            from ..paths import child_env
+
+            subprocess.Popen([program, *args], creationflags=flags, stdin=subprocess.DEVNULL, env=child_env(),
                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             return f"started {Path(program).stem} {' '.join(args)}"
         if kind == "open":
@@ -488,7 +566,16 @@ class MacroRunner:
             if s["key"] not in MEDIA_KEYS:
                 raise MacroError(f"unknown media key {s['key']}; use {', '.join(MEDIA_KEYS)}")
             before = media_state() if s.get("expect") else {}
-            desktop.press_vk(MEDIA_KEYS[s["key"]])
+            if s.get("player") and sys.platform.startswith("linux"):
+                # One named player (chromium, spotify), not whichever MPRIS ranks first: a
+                # song loaded in a background tab is started this way without taking focus.
+                from ..linux import media as mpris
+
+                name = next((n for n in mpris.players() if str(s["player"]).lower() in n.lower()), "")
+                if not name or not mpris.send(s["key"], player=name):
+                    raise MacroError(f"no {s['player']} player answered")
+            else:
+                desktop.press_vk(MEDIA_KEYS[s["key"]])
             if s.get("expect"):
                 # Proof the player did it, from the player itself (MPRIS), within 3 s.
                 try:
@@ -496,11 +583,20 @@ class MacroRunner:
                 except RuntimeError as exc:
                     raise MacroError(str(exc)) from exc
             return ""
+        if kind == "expect_media":
+            # Proof from the player itself, against what it showed when this run began.
+            try:
+                value = media_settled(str(s.get("expect", "started")), self._media_before, float(s.get("timeout", 8)))
+            except RuntimeError as exc:
+                raise MacroError(str(exc)) from exc
+            return self._save(s, values, value)
         if kind == "expect_window":
             return self._expect_window(s["window"], str(s.get("state", "open")), timeout)
         target = {k: s[k] for k in ("text", "selector", "role", "name", "label", "placeholder") if s.get(k)}
         if kind == "browser_goto":
-            return browser.goto(s["url"], bool(s.get("new_tab", False)))
+            background = bool(s.get("background", self._background))
+            return browser.goto(s["url"], bool(s.get("new_tab", False)), background=background,
+                                reuse_host=bool(s.get("reuse_host", False)))
         if kind == "browser_click":
             if s.get("trusted") and hasattr(browser, "act_click"):
                 # A real mouse click through the debugger: a page only starts audio or
@@ -543,6 +639,8 @@ class MacroRunner:
                 return f"{window} is open"
             if state == "focused" and win is not None and _focused(win):
                 return f"{window} is in front"
+            if state == "minimized" and win is not None and _minimized(win):
+                return f"{window} is minimized"
             if time.time() >= deadline:
                 raise MacroError(f"{window} is not {state}")
             time.sleep(0.25)

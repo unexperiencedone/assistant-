@@ -74,6 +74,13 @@ def frames() -> Iterator[tuple[Any, Any]]:
     for app in applications():
         with LOCK:
             try:
+                # libatspi caches an application's windows and only updates the list from
+                # events a main loop would deliver; nothing here runs one. An app looked at
+                # the moment it started (no window yet) kept "no windows" for good: GNOME
+                # Calculator, opened by an automation, "has no accessibility tree"
+                # (2026-11-14). An empty list is asked again rather than trusted.
+                if app.get_child_count() == 0:
+                    app.clear_cache()
                 children = [app.get_child_at_index(i) for i in range(min(app.get_child_count(), 40))]
             except Exception:
                 continue

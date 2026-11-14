@@ -43,6 +43,10 @@ def is_check(step: dict[str, Any]) -> bool:
         return bool(step.get("contains") or step.get("save_as"))
     if kind == "media":
         return bool(step.get("expect"))
+    if kind == "expect_media":
+        return True
+    if kind == "phone":
+        return True       # the bridge answers with the phone's own result, or raises
     return False
 
 
@@ -133,7 +137,7 @@ def media_state() -> dict[str, str]:
 
 
 def media_settled(expect: str, before: dict[str, str], timeout: float = 3.0) -> str:
-    """Wait for the player to reach `expect` (playing | paused | changed). Returns what it
+    """Wait for the player to reach `expect` (playing | paused | changed | toggled). Returns what it
     shows; raises RuntimeError when it never does. Off Linux there is no way to look, so it
     reports that instead of pretending."""
     if not sys.platform.startswith("linux"):
@@ -149,6 +153,13 @@ def media_settled(expect: str, before: dict[str, str], timeout: float = 3.0) -> 
             return "paused"
         if expect == "changed" and now.get("title") and now.get("title") != before.get("title"):
             return f"now {now.get('title', '')}".strip()
+        # A new song: playing, and not what was playing (or paused) when the run began.
+        if expect == "started" and status == "playing" and (
+                now.get("title") != before.get("title") or before.get("status", "").lower() != "playing"):
+            return now.get("title", "") or "playing"
+        # The play/pause key: whichever way it went, it went ("pause music" when paused plays).
+        if expect == "toggled" and status and status != before.get("status", "").lower():
+            return status
         time.sleep(0.25)
     shown = now.get("status") or "nothing"
     raise RuntimeError(f"the player did not become {expect} (it shows {shown})")

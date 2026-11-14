@@ -256,6 +256,11 @@ def macro_main(argv: list[str]) -> int:
     sub = parser.add_subparsers(dest="cmd", required=True)
     sub.add_parser("list")
     p = sub.add_parser("run"); p.add_argument("phrase", help="a trigger phrase or the automation's name")
+    sub.add_parser("doctor", help="is each automation fit to run here? [name] [--live] [--pending]")
+    if argv and argv[0] == "doctor":
+        from .doctor import main as doctor_main
+
+        return doctor_main(argv[1:], automations_dir())
     args = parser.parse_args(argv)
 
     macros = load_macros(automations_dir())

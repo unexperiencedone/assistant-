@@ -1,0 +1,15 @@
+# PROPOSAL, not live (automations/pending/ never fires until the owner says "keep that
+# automation"). Roadmap B2, 2026-11-14: the same automation, plus a check that the player
+# really did it (MPRIS, within 3 s), so it can end "verified" instead of "unverified".
+# The key is a toggle, so the check is that the player's state changed either way.
+# B3 replaces this file with explicit pause and resume (media_transport.toml).
+# Verified live: verified, 2026-11-14 (nova macro doctor media_keys --pending --live, twice: the
+# player went to Playing and back to Paused).
+name = "Pause or resume music"
+description = "Presses the play/pause media key, which controls Spotify or whatever is playing."
+phrases = ["pause music", "resume music", "pause the music", "play music", "play the music", "stop music", "stop the music", "stop the song", "stop song", "play pause", "use it to play the music", "pause spotify", "resume spotify", "spotify pause", "pause the song", "resume the song", "resume the music", "start the music", "start music", "start the song", "play some music", "play a song", "play something"]
+
+[[steps]]
+do = "media"
+key = "play_pause"
+expect = "toggled"

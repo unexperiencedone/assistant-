@@ -1,0 +1,41 @@
+# PROPOSAL, not live (automations/pending/ never fires until the owner says "keep that
+# automation"). Roadmap B2, 2026-11-14: the same two minimize attempts, then a check that
+# the window really is minimized (expect_window, through GNOME Shell), so the run can end
+# verified instead of unverified.
+# Verified live: verified, 2026-11-14 (doctor --pending --live on a GNOME Calculator window).
+name = "Minimize a window"
+description = "Minimizes an app's window, leaving whatever it's doing running."
+# Two focus attempts, then one Win+Down, so the app is found whether it names its window
+# after itself (Chrome, Notepad) or after what it's playing (Spotify: window = exe:spotify).
+# Both are optional, so the one that misses is skipped instead of stopping the run.
+phrases = [
+    "minimize {app}",
+    "minimise {app}",
+    "minimize the {app} window",
+    "minimise the {app} window",
+    "minimize {app} window",
+    "hide {app}",
+    "put {app} away",
+    "get {app} out of the way",
+]
+
+# Linux: the compositor minimizes it (Nova's GNOME Shell extension). On Windows this was
+# focus + Win+Down twice; Wayland has no keystroke that does it from outside the app.
+[[steps]]
+do = "minimize"
+label = "Minimize {app} by its program"
+window = "exe:{app}"
+optional = true
+
+[[steps]]
+do = "minimize"
+label = "Minimize {app} by its window title"
+window = "{app}"
+optional = true
+
+[[steps]]
+do = "expect_window"
+label = "Check {app} is minimized"
+window = "exe:{app}"
+state = "minimized"
+timeout = 3

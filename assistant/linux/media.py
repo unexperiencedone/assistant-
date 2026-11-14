@@ -94,6 +94,28 @@ def open_uri(uri: str, player_hint: str = "spotify") -> bool:
     return False
 
 
+def pause_others(keep: str) -> list[str]:
+    """Pause every player that is playing except the one `keep` names ("spotify", or
+    "chromium" for YouTube and YT Music in Chrome). Two songs at once is never wanted:
+    playing on YouTube stops Spotify, and the other way round (owner, 2026-11-14)."""
+    from .. import permissions
+
+    if not permissions.allowed("media"):
+        return []
+    paused = []
+    for name in players():
+        if keep and keep.lower() in name.lower():
+            continue
+        try:
+            if status(name).lower() != "playing":
+                continue
+            bus.call(name, PATH, PLAYER, "Pause", timeout_ms=1500)
+            paused.append(name)
+        except bus.BusError:
+            continue
+    return paused
+
+
 def volume(action: str, step: str = "5%") -> bool:
     if not shutil.which("wpctl"):
         return False

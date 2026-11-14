@@ -361,4 +361,6 @@ def launch(target: str) -> None:
 
         linux_launch(target)   # app:<id>, settings:<panel>, files, folders, URLs, app links
     else:
-        subprocess.Popen(["xdg-open", target])
+        from ..paths import child_env
+
+        subprocess.Popen(["xdg-open", target], env=child_env())

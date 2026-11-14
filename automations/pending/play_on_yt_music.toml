@@ -1,0 +1,73 @@
+# PROPOSAL, not live (automations/pending/ never fires until the owner says "keep that
+# automation"). Roadmap B2, 2026-11-14, and the owner's two rules of the same day:
+#   1. play in the background, without bringing the screen to the front;
+#   2. never two players at once: any other player that is playing (Spotify) is paused.
+# Chrome starts sound only for a real click in a tab that is showing, so Chrome still
+# comes up for the moment of the click; then the window that was in front is put back
+# (`background = true`). Tried first and dropped, 2026-11-14: loading the song in a hidden
+# tab and pressing Play through Chrome's media controls (MPRIS). Chrome sends that to
+# whichever tab last had media, and it restarted a paused YouTube lecture instead.
+# The check is Chrome's media session reporting Playing with a new title (expect_media
+# "started"), compared with what it showed when the run began. The live file reads
+# "ytmusic-player-bar .title", which YT Music's current page no longer shows, so it
+# reported failure even when the song played (2026-11-14) and an agent was called in.
+# Verified live, 2026-11-14 (nova macro doctor play_on_yt_music --pending --live): with
+# reuse_host, 3 of 4 runs verified in about 5 s ("Sanson Ki Mala", "Pastel Plains"); one
+# ended "failed" (nothing started), which hands the request to the fallback chain. The
+# terminal in front was put back in front each time; the owner's YouTube tabs untouched. Known limit: on YT Music's free tier an
+# advert can play first, and its title is what gets announced.
+name = "YT Music"
+description = "Plays {query} on YouTube Music in your Chrome, in the background: searches for it, plays the top result, and pauses any other player."
+phrases = [
+  "play {query} on youtube music",
+  "play {query} on yt music",
+  "play {query} in youtube music",
+  "youtube music play {query}",
+  "yt music play {query}",
+]
+ignore_words = ["music", "song", "songs", "track", "the", "some", "a"]
+background = true
+player = "chromium"
+done = "Chrome's media session is Playing a different title than before"
+
+[[steps]]
+do = "browser_goto"
+label = "Search YT Music for {query}"
+url = "https://music.youtube.com/search?q={query_url}"
+background = false     # the tab must be the one showing when the click comes
+reuse_host = true      # the YT Music tab already open, never whichever tab Nova used last
+
+[[steps]]
+do = "browser_wait"
+label = "Wait for the results"
+selector = "ytmusic-card-shelf-renderer ytmusic-play-button-renderer, ytmusic-shelf-renderer ytmusic-play-button-renderer"
+timeout = 15
+
+[[steps]]
+do = "focus"
+label = "Bring Chrome up for the click"
+window = "exe:chrome"
+optional = true
+
+[[steps]]
+do = "browser_click"
+label = "Play the top result"
+selector = "ytmusic-card-shelf-renderer ytmusic-play-button-renderer, ytmusic-shelf-renderer ytmusic-play-button-renderer"
+trusted = true
+timeout = 10
+
+[[steps]]
+do = "wait"
+seconds = 2
+
+[[steps]]
+do = "expect_media"
+label = "Check a new song is playing"
+expect = "started"
+save_as = "playing"
+timeout = 8
+
+[[steps]]
+do = "say"
+text = "Playing {playing} on YT Music."
+optional = true

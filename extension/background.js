@@ -264,12 +264,25 @@ const METHODS = {
     return page(t.id, 'snapshot');
   },
 
-  async open({ url, new_tab = false, limit }) {
+  // background: the page loads in a new tab without Chrome coming to the front ("play a
+  // song" should not take the screen, 2026-11-14). Never an existing tab: that could be the
+  // lecture the owner paused. reuse_host: the owner's own tab for this site (YT Music's),
+  // so a song does not open a second copy of the app; shown unless background is set.
+  async open({ url, new_tab = false, limit, background = false, reuse_host = false }) {
     if (!/^https?:\/\//.test(url || '')) throw new Error('Give a full http or https URL.');
     let tab = null;
-    if (!new_tab) { try { tab = await currentTab({}); } catch (_) { /* none yet */ } }
-    tab = tab ? await chrome.tabs.update(tab.id, { url, active: true }) : await chrome.tabs.create({ url, active: true });
-    await chrome.windows.update(tab.windowId, { focused: true });
+    if (reuse_host) {
+      const host = new URL(url).host;
+      tab = (await chrome.tabs.query({})).find((t) => { try { return new URL(t.url).host === host; } catch (_) { return false; } }) || null;
+      tab = tab ? await chrome.tabs.update(tab.id, { url, active: !background }) : await chrome.tabs.create({ url, active: !background });
+      if (!background) await chrome.windows.update(tab.windowId, { focused: true });
+    } else if (background) {
+      tab = await chrome.tabs.create({ url, active: false });
+    } else {
+      if (!new_tab) { try { tab = await currentTab({}); } catch (_) { /* none yet */ } }
+      tab = tab ? await chrome.tabs.update(tab.id, { url, active: true }) : await chrome.tabs.create({ url, active: true });
+      await chrome.windows.update(tab.windowId, { focused: true });
+    }
     await chrome.storage.session.set({ tabId: tab.id });
     await sleep(300);  // let the navigation start, so "complete" means the new page
     await loaded(tab.id);

@@ -80,8 +80,10 @@ def discover() -> list[App]:
 
 def _detached(args: list[str]) -> None:
     """Started in its own session with nothing inherited, so closing Nova closes none of it."""
+    from ..paths import child_env
+
     subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                     stderr=subprocess.DEVNULL, start_new_session=True, close_fds=True)
+                     stderr=subprocess.DEVNULL, start_new_session=True, close_fds=True, env=child_env())
 
 
 # Chromium and Electron apps Nova clicks inside. They publish their controls to AT-SPI only
@@ -129,10 +131,15 @@ def launch_app(app_id: str, uris: list[str] | None = None) -> None:
                 # The same command the dock would run, plus the flag that makes it automatable.
                 info = Gio.AppInfo.create_from_commandline(with_a11y_flag(info.get_commandline()),
                                                            info.get_name(), Gio.AppInfoCreateFlags.SUPPORTS_URIS)
+            from ..paths import self_only_env
+
+            context = Gio.AppLaunchContext()
+            for name in [*self_only_env(), "NOVA_SELF_ONLY_ENV"]:
+                context.unsetenv(name)      # Nova's own settings, not the app's (paths.child_env)
             if uris:
-                info.launch_uris(uris, None)
+                info.launch_uris(uris, context)
             else:
-                info.launch([], None)
+                info.launch([], context)
             return
     except Exception as error:
         log.debug("Gio couldn't launch %s: %s", app_id, error)

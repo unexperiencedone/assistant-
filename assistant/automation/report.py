@@ -182,7 +182,9 @@ def write_report(markdown: str, title: str, open_it: bool = True, folder: Path |
     html_path.write_text(to_html(markdown, title), encoding="utf-8")
     if open_it and not replace:
         try:
-            subprocess.Popen(["xdg-open", str(html_path)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            from ..paths import child_env
+
+            subprocess.Popen(["xdg-open", str(html_path)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=child_env(),
                              start_new_session=True)
         except OSError:
             pass        # saved is what matters; the path goes back to the user either way

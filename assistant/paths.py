@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -43,6 +44,21 @@ def machine() -> dict[str, str]:
                 "shell": "bash"}
     return {"pc": "Windows PC", "ui": "UI Automation by control name", "accessibility": "Windows accessibility",
             "word": "Microsoft Word", "shell": "PowerShell"}
+
+
+def child_env() -> dict[str, str]:
+    """The environment for a program Nova starts: Nova's own, minus the settings that are
+    only for Nova (main.py turns GTK's accessibility bridge off for Nova's window). An app
+    that inherited them started with no accessibility tree, so Nova could not click in it."""
+    env = dict(os.environ)
+    for name in filter(None, env.pop("NOVA_SELF_ONLY_ENV", "").split(",")):
+        env.pop(name, None)
+    return env
+
+
+def self_only_env() -> list[str]:
+    """The variable names `child_env` takes out."""
+    return [n for n in os.environ.get("NOVA_SELF_ONLY_ENV", "").split(",") if n]
 
 
 def resource_path(*parts: str) -> Path:

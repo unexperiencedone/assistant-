@@ -131,6 +131,7 @@ def list_windows(filter_text: str = "") -> list[tuple[str, int]]:
 
 
 WINDOW_CACHE_SIZE = 32
+TREE_GRACE = 3.0   # seconds a new window may take to publish its accessibility tree
 _window_cache: OrderedDict[str, Window] = OrderedDict()
 
 
@@ -249,6 +250,12 @@ def _snapshot(win: Window) -> list[_Element]:
     global _truncated_walk
     _permit("app_control", "Reading and clicking controls in other apps")
     frame = win.accessible
+    # A GTK app shows its window a moment before it publishes the tree: GNOME Calculator,
+    # started by an automation, failed its first click this way (2026-11-14).
+    deadline = time.time() + TREE_GRACE
+    while frame is None and time.time() < deadline:
+        time.sleep(0.2)
+        frame = win.accessible
     if frame is None:
         raise AutomationError(
             f"'{win.title}' has no accessibility tree. Electron and Chromium apps publish one "
@@ -473,4 +480,30 @@ def press_vk(code: int) -> None:
 
 def read(title: str, name: str = "", auto_id: str = "") -> str:
     control = find_control(title, name, auto_id)
-    return a11y.text_of(control.raw) or control.name
+    return a11y.text_of(control.raw) or control.name or _labels_under(control.raw)
+
+
+def _labels_under(accessible, depth: int = 3) -> str:
+    """A row with no text of its own shows its children's labels: GNOME Calculator's
+    history entry is a list item holding "5+3", "=" and "8" (2026-11-14)."""
+    words: list[str] = []
+
+    def walk(node, level: int) -> None:
+        if level > depth or len(words) > 40:
+            return
+        try:
+            count = node.get_child_count()
+        except Exception:
+            return
+        for index in range(min(count, 40)):
+            try:
+                child = node.get_child_at_index(index)
+                label = child.get_name() or a11y.text_of(child)
+            except Exception:
+                continue
+            if label:
+                words.append(label)
+            walk(child, level + 1)
+
+    walk(accessible, 1)
+    return " ".join(words)

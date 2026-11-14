@@ -37,8 +37,13 @@ if sys.platform.startswith("linux"):
     # connection from the main thread, and libatspi is not thread-safe: the overlay's first
     # probe aborted the process ("dbind-ERROR: Couldn't connect to accessibility bus").
     # Nothing needs to read Nova's own windows that way, so GTK's bridge stays out.
-    os.environ.setdefault("NO_AT_BRIDGE", "1")
-    os.environ.setdefault("GTK_A11Y", "none")
+    # Only for Nova itself: every app Nova starts must get these back off, or it starts
+    # with accessibility switched off and Nova cannot click inside it (assistant/paths.py
+    # child_env; GNOME Calculator opened by an automation had no tree, 2026-11-14).
+    _hidden = [name for name, value in (("NO_AT_BRIDGE", "1"), ("GTK_A11Y", "none")) if name not in os.environ]
+    for _name, _value in (("NO_AT_BRIDGE", "1"), ("GTK_A11Y", "none")):
+        os.environ.setdefault(_name, _value)
+    os.environ["NOVA_SELF_ONLY_ENV"] = ",".join(_hidden)
     # Started at login by systemd, or from the app grid, Nova gets the session's PATH,
     # which lacks ~/.local/bin until a login shell adds it: `claude` lives there, so every
     # Claude turn failed with "I can't find the Claude Code command 'claude'".

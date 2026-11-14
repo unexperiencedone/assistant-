@@ -132,7 +132,7 @@ class Browser:
         self._playwright = self._browser = self._page = None
 
     # -- actions --------------------------------------------------------------------------
-    def goto(self, url: str, new_tab: bool = False) -> str:
+    def goto(self, url: str, new_tab: bool = False, background: bool = False, reuse_host: bool = False) -> str:   # background: a separate browser never takes the owner's screen anyway
         if new_tab and self._page is not None:
             self._page = self._page.context.new_page()
         page = self.page

@@ -195,7 +195,7 @@ Table 1 is the whole plan. Do them in this order unless a dependency says otherw
 | A6 | The golden utterance set | A2 | M | **done** 2026-11-14 offline (261/261); live eval waits on Groq's daily cap |
 | A7 | Small interpretation fixes | — | S | **done** 2026-11-14 |
 | B1 | Every automation proves it finished | — | M | **done** 2026-11-14 |
-| B2 | Linux audit of all 20 automations, `nova macro doctor` | B1 | M | todo |
+| B2 | Linux audit of all 20 automations, `nova macro doctor` | B1 | M | **done** 2026-11-14; 9 proposals wait for "keep" |
 | B3 | General automations replace one-off ones | A3, B1 | M | todo |
 | B4 | Agent turns must finish too | — | S | todo |
 | B5 | One brain chain for errands | — | S | todo |

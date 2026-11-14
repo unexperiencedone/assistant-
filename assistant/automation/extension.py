@@ -23,6 +23,7 @@ import asyncio
 import concurrent.futures
 import itertools
 import json
+from pathlib import Path
 import logging
 import re
 import threading
@@ -172,6 +173,68 @@ class ExtensionBridge:
 BRIDGE = ExtensionBridge()
 
 
+class RemoteBridge:
+    """The running Nova's extension, from another process (`nova macro doctor --live`).
+
+    The extension holds one WebSocket, to the service. A shell command that runs an
+    automation would otherwise fall back to a separate Playwright browser, which is not
+    the owner's Chrome, so a check passing there proves nothing. This sends each call to
+    the service's /api/ext, the way `nova web` does."""
+
+    driver = "extension"
+    on_call = None
+    on_measure = None
+
+    def __init__(self) -> None:
+        import os
+
+        from ..config import load_settings
+        from ..ui import auth
+
+        settings = load_settings()
+        token_path = Path(os.path.expandvars(settings.ui.token_file)).expanduser()
+        self._token = auth.read(token_path if token_path.is_absolute() else settings.base_dir / token_path)
+        self._url = f"http://127.0.0.1:{settings.ui.web_port}/api/ext"
+        self._header = auth.HEADER_NAME
+        self.info: dict[str, Any] = {}
+        self.calls = 0
+        self.last = ""
+
+    def _post(self, body: dict[str, Any] | None, timeout: float) -> dict[str, Any]:
+        import urllib.error
+        import urllib.request
+
+        data = json.dumps(body).encode() if body is not None else None
+        request = urllib.request.Request(self._url, data=data, method="POST" if data else "GET",
+                                         headers={self._header: self._token, "Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(request, timeout=timeout) as response:
+                return json.loads(response.read() or b"{}")
+        except urllib.error.HTTPError as exc:
+            return json.loads(exc.read() or b"{}")
+
+    @property
+    def connected(self) -> bool:
+        try:
+            return bool(self._post(None, 5).get("connected"))
+        except (OSError, ValueError):
+            return False
+
+    def usable(self) -> bool:
+        return self.connected
+
+    def call(self, method: str, params: dict[str, Any] | None = None, timeout: float = 45) -> dict[str, Any]:
+        self.calls += 1
+        self.last = method
+        try:
+            body = self._post({"method": method, "params": params or {}}, timeout + 5)
+        except (OSError, ValueError) as exc:
+            raise ExtensionError(f"Nova isn't reachable ({exc}).") from exc
+        if not body.get("ok"):
+            raise ExtensionError(str(body.get("error") or "the extension failed"))
+        return body.get("result") or {}
+
+
 def describe(params: dict[str, Any]) -> str:
     """A few words for the feed: the URL, the ref, or the words it went by."""
     if params.get("url"):
@@ -226,8 +289,9 @@ class ExtensionBrowser:
         return result
 
     # -- browser.Browser's interface (automations use these) ------------------------
-    def goto(self, url: str, new_tab: bool = False) -> str:
-        page = self._call("open", url=url, new_tab=new_tab).get("page", "")
+    def goto(self, url: str, new_tab: bool = False, background: bool = False, reuse_host: bool = False) -> str:
+        page = self._call("open", url=url, new_tab=new_tab, background=background,
+                          reuse_host=reuse_host).get("page", "")
         return page.split("\n", 1)[0]
 
     def click(self, timeout: float = 10, **target: str) -> None:

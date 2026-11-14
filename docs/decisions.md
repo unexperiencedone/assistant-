@@ -21,6 +21,82 @@ Entry format:
 
 ---
 
+## 2026-11-14 — B2: the Linux audit of the automations, `nova macro doctor`, and two rules for music
+
+**Status:** shipped (code); nine proposals in `automations/pending/` wait for the owner's
+"keep that automation". Roadmap package B2.
+
+**Was it broken?** Yes, in five places found by running the automations on this machine.
+
+1. *Every GTK app Nova launched had accessibility switched off.* `main.py` sets
+   `GTK_A11Y=none` and `NO_AT_BRIDGE=1` for Nova's own window, and every child process
+   inherited them, so Nova could not click inside an app it had just opened (GNOME
+   Calculator: "has no accessibility tree"). `paths.child_env` and a Gio launch context
+   now take them back off; `main.py` records which ones it set, so values the owner set
+   himself are kept.
+2. *An app looked at the moment it started stayed invisible.* libatspi caches an
+   application's windows and updates the list only from events a main loop would deliver.
+   `a11y.frames` asks again when an app reports no windows, and a new window gets 3 s to
+   publish its tree.
+3. *YT Music reported failure when it worked.* Its check reads `ytmusic-player-bar
+   .title`, which YT Music's page no longer shows, so the song played and an agent was
+   called in to "finish" it.
+4. *The calculator demo used Windows control names* ("Five", "Plus", "Equals",
+   "CalculatorResults"). GNOME Calculator has `calc_5_button` and friends, and shows the
+   sum as a history row whose labels read "5+3 = 8"; the Linux `read` now falls back to a
+   row's child labels.
+5. *Spotify's search link does nothing on Linux* (already known; the pending fix had
+   never run). It ran today: "tum hi ho" played Arijit Singh – Tum Hi Ho (Remix), verified.
+
+**Decision.**
+
+- `nova macro doctor [name] [--live] [--pending]` (`assistant/automation/doctor.py`):
+  static checks (review rules, unknown steps, Windows paths, Spotify search links,
+  missing programs, keys that do not parse, a fallback that does not exist, no check
+  after the last action), control lookup in running apps, and a live run that reports
+  the B1 outcome. Anything that acts on the phone, or types a prompt or message into
+  another app and presses Enter, is never run live. A shell process reaches the owner's
+  Chrome through the running Nova (`extension.RemoteBridge`, the way `nova web` does),
+  not a separate Playwright browser.
+- New checks: `expect_media` (the player is playing a new title, compared with the run's
+  start), `media` with `expect = "toggled"`, `expect_window` with `state = "minimized"`,
+  and a `phone` step counts as its own check (the bridge answers or raises). `media` takes
+  `player` and the explicit keys `play` and `pause`.
+- The owner's two rules, given during the audit: **play without taking the screen**, and
+  **never two players at once**. `player = "spotify" | "chromium"` pauses every other
+  player that is playing before a song starts; the three live song files get it through
+  `macros.PLAYERS` until their proposals are kept, so this rule is live now.
+  `background = true` opens pages in a new background tab and puts the window that was
+  in front back afterwards. Chrome starts sound only for a real click in a tab that is
+  showing, so YT Music and YouTube still bring Chrome up for that moment.
+- The extension's `open` gained `background` (always a new tab, never an existing one)
+  and `reuse_host` (the owner's own tab for that site). Reloaded in Chrome through its
+  own `reload` method.
+- `automations/README.md` rewritten for Linux: AT-SPI, the extension, the key syntax,
+  the outcome contract, the new keys and the doctor.
+
+**Evidence, live, 2026-11-14.** Verified: open_website, wikipedia_search (6.6 s),
+news_briefing (3.2 s), and the proposals media_keys, next_track, previous_track (MPRIS),
+calculator_demo ("5+3 = 8"), minimize_window, play_song (8.5 s with a title),
+play_on_yt_music (3 of 4 runs, about 5 s), play_on_youtube (23 s). Skipped by design:
+antigravity_prompt, prompt_claude_app, phone_goodnight. `tests/test_macro_doctor.py`, 12
+tests. Suite at 1163. The doctor reports 0 static problems across the 9 proposals; the
+live folder still shows 15, which the proposals and B3 clear once kept.
+
+**Tried and dropped.** *Starting a song in a hidden tab through Chrome's media controls
+(MPRIS Play).* Chrome sends it to the tab that last had media, and it restarted the
+owner's paused YouTube lecture; it was paused again at once. *Reusing a tab on the same
+site for background pages.* For YouTube that tab was the owner's lecture.
+
+**Undo.** Revert the commit; drop proposals with "drop that automation".
+
+**Open.** Adverts: on the free tiers of YouTube and YT Music the first title can be an
+advert, and that is what gets announced ("Desk Racer V10"). Spotify's `click_best` falls
+back to the first result for genres and moods ("lofi beats" played a Bollywood song).
+YT Music failed one run in four. The six Spotify repeat and shuffle files are left for
+B3, which replaces them with one file that checks the button's state; on Linux repeat is
+a checkbox named "Enable repeat" and shuffle is "Disable Shuffle for <track>".
+
 ## 2026-11-14 — B1: every automation ends verified, unverified or failed
 
 **Status:** shipped. Roadmap package B1.
