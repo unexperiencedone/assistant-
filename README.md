@@ -933,6 +933,16 @@ checks — use with care. To always allow specific tools, add entries like
 | [`docs/document_standards.md`](docs/document_standards.md) | How written documents and diagrams are produced |
 | [`docs/business_pipeline.md`](docs/business_pipeline.md) | A designed-but-unbuilt outreach pipeline |
 
+## Licence
+
+Nova's source is published to be read and studied, not sold. It is licensed under the
+[PolyForm Noncommercial License 1.0.0](LICENSE.md): you may read, run, change and share it
+for any noncommercial purpose (personal study, research, teaching, hobby projects), but not
+use it commercially. For commercial use, ask the author.
+
+The licence covers this code only. It does not stop anyone from building a similar product
+from their own code.
+
 <div align="center">
 <br>
 <sub>Built to get quieter, cheaper and more useful the longer it runs.</sub>
