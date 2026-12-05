@@ -21,6 +21,37 @@ Entry format:
 
 ---
 
+## 2026-12-05 — Replies are said for the ear; Part L (speech, talk, AfterThought) in the roadmap
+
+**Status:** on `advancing_nova`.
+
+**Was it broken?** Yes. The owner: "hearing commands is not good … sometimes it starts
+reading the output from start to finish". In `data/delivery.jsonl`, 25 of 113 spoken
+items in a week ran over 60 words. The two longest (303, 252) read a whole script
+aloud. AfterThought: 349 suggestions, 60 spoken, 2 answered; 74 were the window
+already in front.
+
+**Decision:** `assistant/speakable.py for_the_ear`, applied in `spoken_reply` before
+anything is said:
+- an inline command becomes "that command";
+- a path becomes its file name, a link its site;
+- constants like @DEFAULT_AUDIO_SINK@ go;
+- raw output lines (mostly digits and symbols, the terminal's "[exit 0] (cwd …)") are
+  dropped.
+
+The canvas still shows all of it. The rest of the work is roadmap Part L with exact
+steps: narration, greetings, one voice (L1); talk rules and a post-model guard (L2);
+the six AfterThought fixes with the numbers above (L3).
+
+**Evidence:** `tests/test_speakable.py` (6); `tests/test_spoken_reply.py` unchanged
+and passing.
+
+**Undo:** remove the `for_the_ear` line in `controller.spoken_reply`.
+
+**Open:** L1 steps 1–4, L2, L3.
+
+---
+
 ## 2026-12-05 — A question is said in one line; the panel keeps the whole command
 
 **Status:** on `advancing_nova`.

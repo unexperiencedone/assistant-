@@ -35,6 +35,7 @@ from .persona import delivery
 from .persona import guard as persona_guard
 from .classify import classify
 from .intents import example_corpus as intent_examples
+from .speakable import for_the_ear
 from .phone import PhoneError, bridge as phone_bridge
 from .planning import Plan
 from .planning.plan import PLAN_BLOCK, strip_markup
@@ -2132,6 +2133,7 @@ def spoken_reply(text: str, max_sentences: int = MAX_SPOKEN_SENTENCES,
     tests/test_spoken_reply.py) and the gap is said out loud rather than spliced over.
     """
     text = re.sub(r"```.*?```", " ", strip_markup(text), flags=re.S)
+    text = for_the_ear(text)      # no commands, paths, links or raw output read aloud (speakable.py)
     text = re.sub(r"[*`#]+", "", text)
     lines = [ln.strip(" -*#>") for ln in text.splitlines() if ln.strip()]
     whole = " ".join(lines).strip()

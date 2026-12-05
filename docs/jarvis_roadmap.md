@@ -230,9 +230,12 @@ Table 1 is the whole plan. Do them in this order unless a dependency says otherw
 | K1 | OCR targets for pointing | — | M | todo |
 | K2 | Icon controls by a vision model | K1 | M | todo |
 | K3 | Verify after pressing | K1 | S | todo |
+| L1 | Nothing unspeakable is spoken | — | S | in progress (questions and replies done 2026-12-05; narration, briefings open) |
+| L2 | Talk that sounds like a person | L1 | M | todo |
+| L3 | AfterThought that is worth hearing | — | M | todo |
 
 *Table 1: Work packages in order — A and B fix what fails daily, C makes conversation
-feel right, I makes a conversation arrive at the right request, D and E make Nova proactive, F lets it work alone, G is upkeep, H is who Nova says made it, J gives every brain a terminal and answers what happened yesterday, K lets Nova point where accessibility can't see.*
+feel right, I makes a conversation arrive at the right request, D and E make Nova proactive, F lets it work alone, G is upkeep, H is who Nova says made it, J gives every brain a terminal and answers what happened yesterday, K lets Nova point where accessibility can't see, L makes what Nova says worth listening to.*
 
 Sizes: S is under half a day for a capable agent, M about a day, L several sessions
 (split it and commit each part).
@@ -1973,6 +1976,144 @@ changed". Feed the result to the ladders (docs/ladders.md) so a site or app wher
 pressing fails learns to try the next rung.
 
 **Done when.** A press on a disabled button is reported as unchanged instead of "Done".
+
+---
+
+## Part L — What Nova says out loud
+
+**Branch:** `advancing_nova`.
+
+**Why, in numbers (2026-11-29 to 2026-12-05, from `data/delivery.jsonl`,
+`data/afterthought.db` and the journal).**
+
+| Measure | Value |
+|---|---|
+| Things spoken | 113 |
+| Over 60 words | 25; the longest 303 and 252 words, both a permission question reading a whole Python script aloud |
+| Voice switched mid-conversation (cloud voice failed, local voice took over) | 4 |
+| AfterThought suggestions | 349, of which 60 spoken |
+| Answered "useful" / "not useful" | 1 / 1 (347 never answered) |
+| Suggested the window already in front (titles equal once the spinner glyph is stripped) | 74 (21 %) |
+| Similarity ≥ 0.95, a copy rather than a connection | 25 |
+
+*Table L1: The evidence. Owner, 2026-12-05: "hearing commands is not good … sometimes
+it starts reading the output from start to finish, which is of no use".*
+
+The rule for the whole part: **the canvas shows everything; the voice says one
+person-sized thing.** A command, a path, a script, a table or a log line is never
+spoken. Nova says what it did or found, in words, and the screen has the rest.
+
+### L1. Nothing unspeakable is spoken
+
+**Done (2026-12-05).**
+- Permission questions are one line ("May I delete notes.txt? Yes or no?",
+  `driver/summary.py`, `Question.said`).
+- Every other spoken question is its first sentence, at most about 140 characters
+  (`clarify/question.py one_breath`).
+- Replies go through `assistant/speakable.py`. Inline commands become "that command",
+  paths become their file name, links their site, constants go, and raw output lines
+  are dropped.
+
+**Do (open), exactly:**
+1. **Narration.** `controller` speaks `[[DOING: …]]` milestones (`assistant/progress.py`).
+   Pass each through `speakable.for_the_ear` and drop one that is a command after it
+   ("running wpctl…"). File: `progress.py`, where the phase text is made.
+2. **Tool results never reach the speaker.** `chat_api.run` emits each tool's result as
+   an `AgentEvent("text")` (chat_api.py, the loop over `calls`). Check in
+   `agent_runner._work` that only the *final* text is spoken. Add a test that runs
+   a fake backend emitting a tool-result text event and asserts `say` was not called
+   with it.
+3. **Briefings and greetings.** The greeting runs 74–76 words ("Hey Aakshant, good
+   evening. It's 22 °C … AQI of 222 …"). Cap it at 2 sentences and 40 words. Say
+   "22 degrees", not "22 °C" (a unit table in `speakable.py`: °C, %, km/h, ₹, AQI). The
+   rest goes on the Briefing panel. File: `today/greeting.py`.
+4. **One voice.** When the cloud voice fails, retry it once (`audio/tts.py`) before
+   falling back to the local one. If the fallback is used, keep it for the rest of
+   that reply and the next 2 minutes, so a reply never changes voice mid-sentence.
+
+**Tests.** `tests/test_speakable.py` (done). Add: a narration line holding a command;
+a greeting under 40 words; a reply that would change voice mid-way stays on one.
+
+**Done when.** A week of `delivery.jsonl` shows nothing over 80 words except a reply
+the owner asked to have read out ("read it to me"), and no reply that changes voice.
+
+### L2. Talk that sounds like a person
+
+**Do, exactly:**
+1. **Measure first.** Add `nova voice-check --talk`: 10 fixed prompts through the talk
+   brain (small talk, "what do you think about…", a disagreement, bad news, a joke).
+   For each reply, record:
+   - word count;
+   - sentences;
+   - questions asked back;
+   - markdown or list marks;
+   - stock assistant phrases ("Great question", "I'd be happy to", "As an AI",
+     "Certainly!", "Let me know if").
+   Write the result to `data/drift.json` beside the existing probes
+   (`persona/drift.py`).
+2. **Rules the talk prompt gets** (`conversation.py` / `ChatAgent.talk`):
+   - one to three sentences;
+   - no lists;
+   - at most one question back, and only when it moves the conversation;
+   - contractions;
+   - an opinion when asked for one;
+   - never repeat the owner's words back as a summary.
+3. **A guard after the model, not just a prompt.** `persona/guard.py` gains:
+   - strip the stock phrases at the start or end of a reply;
+   - a reply that is a list is joined into sentences;
+   - over 3 sentences in talk mode keeps the first two and the last.
+4. **Answers to tasks** (`controller.on_agent_finished`): lead with the outcome
+   ("Done, volume's at 60."), then one reason or caveat if there is one. Never narrate
+   the steps taken unless asked "how".
+
+**Tests.** The guard on fixed bad replies (each stock phrase, a 5-item list, a 6-sentence
+reply). voice-check's numbers before and after, kept in the decision entry.
+
+**Done when.** voice-check `--talk` shows no stock phrases, no lists, a median of 2
+sentences, and the owner, after a day, doesn't call it unnatural.
+
+### L3. AfterThought that is worth hearing
+
+**Do, exactly** (all in `assistant/afterthought/service.py` `_trigger` and `_suggest`
+unless named):
+1. **Never the window in front.** Compare `(app, normalised title)`, where normalising
+   strips leading non-letters (✳ ⠂ ⠐ ● •), trailing " — App name", and case. Skip a
+   memory from the same window *at any age*, not only the last 30 minutes. Today the
+   check is exact-title and 30-minute: 74 of 349 suggestions failed it.
+2. **A copy is not a connection.** Skip similarity ≥ 0.95 (25 of 349).
+3. **Nothing without content.** Skip a memory whose text is only its title, or whose
+   focus sentence equals its source name ("Main stage: Main stage", "New Tab ↔ Google
+   Gemini").
+4. **Not Nova's own words back.** `kind == "nova"` memories are for "what did we say
+   about X" (recall), never offered unprompted.
+5. **Speak less.**
+   - Raise `voice_threshold` from 0.65 to 0.75.
+   - Speak at most 3 a day; the tray and the Memory screen get the rest.
+   - After 3 spoken suggestions in a row with no answer, stop speaking them for the
+     day. 58 spoken went unanswered.
+   - Settings: `[afterthought] voice_per_day`, `voice_unanswered_stop`.
+6. **Said in one line.** `_ASKS` today reads "Remember this from earlier today?
+   Terminal, ✳ Ponytail for repo structure: ✳ Ponytail for repo structure. Helpful?".
+   Say instead "This ties in with <focus, 12 words max> from <when>. Want it?", with
+   glyphs stripped and through `speakable.for_the_ear`. Never say a snippet that
+   equals its source name.
+7. **Measure.** `python main.py memory status` prints, for the last 7 days:
+   - shown;
+   - spoken;
+   - accepted;
+   - dismissed;
+   - unanswered;
+   - the share filtered by each of rules 1 to 4.
+
+**Tests.** For each rule, a store with one bad memory and one good one: the good one is
+suggested, the bad one never. Same window with a different spinner glyph. Similarity
+0.97. Title-only memory. A `nova` memory. The fourth unanswered spoken suggestion of
+the day stays silent.
+
+**Done when.** Over 3 days of use:
+- no suggestion of the window in front;
+- no more than 3 spoken a day;
+- at least one in five spoken suggestions is answered "useful".
 
 ---
 
