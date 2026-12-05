@@ -46,6 +46,10 @@ implement that resume prompt now?", with a matching request for yes.
 
 **Undo:** `[afterthought] resume = false`, or revert.
 
+**Follow-up fix (10bd9a8):** the first wiring called `data_path`, a helper local to
+`App.__init__`, from a method. Nova failed to start (NameError) until the path was passed in. The
+unit tests don't start the app, so the restart caught it; check startup after touching `app.py`.
+
 **Open:** the first real return.
 
 ---
@@ -83,6 +87,10 @@ over `data/afterthought.db`, 13 of 215 survive, and those are real content.
 **Undo:** revert the commit. Settings `voice_threshold`, `voice_per_day` and
 `voice_unanswered_stop` in `[afterthought]`.
 
+**Follow-up fix (f31c661):** unanswered suggestions are stored with outcome "shown", not left
+empty. The week's count read 0 unanswered, and the stop-after-3-unanswered check would never have
+stopped. Both now count only "accepted" and "dismissed" as answers.
+
 **Open:** the 3-day check (no suggestion of the window in front, at most 3 spoken a day, 1 in
 5 spoken answered "useful").
 
@@ -119,7 +127,8 @@ queued a full transcription of the whole clip so far, and no earlier job was eve
 Full suite 1329 OK.
 
 **Not Nova:** three `ssh-add ~/.ssh/id_ed25519` processes under gcr-ssh-agent had been
-spinning at about 97 % each for 7–9 hours.
+spinning at about 97 % each for 7–9 hours. The owner said yes and they were stopped (TERM); the
+CPU went from 92 °C to 69 °C within a minute. The key file was untouched.
 
 **Undo:** revert the commit.
 

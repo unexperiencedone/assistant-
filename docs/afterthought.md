@@ -135,12 +135,38 @@ has **Consolidate now** and **Forget everything**.
 | Key | Default | Meaning |
 |---|---|---|
 | `threshold` | 0.55 | similarity that gates a suggestion |
-| `voice_threshold` | 0.65 | strong enough to also be asked out loud |
+| `voice_threshold` | 0.75 | strong enough to also be asked out loud |
+| `voice_per_day` / `voice_unanswered_stop` | 3 / 3 | spoken at most this many a day; none after this many unanswered in a row |
+| `resume` | true | back on a project: a question about the next step (below) |
 | `cooldown_seconds` | 180 | at most one suggestion per this long |
 | `capture_clipboard`, `capture_text`, `remember_conversations` | true | which watchers run (for switched-on apps) |
 | `deny_apps`, `deny_titles` | [] | added to the built-in denylist |
 | `short_term_days` / `promote_refs` | 7 / 2 | TTL, and how many references promote early |
 | `model` | all-MiniLM-L6-v2 | `"hashing"` runs with no model at all, much weaker |
+
+## What is never offered (2026-12-05, roadmap L3)
+
+Replayed over 359 real suggestions, these were the noise; each is now held back, and
+`memory status` counts them per rule:
+- the window in front, compared by normalised title (spinner glyphs and " — App" ignored), at any age;
+- anything while Nova's own window is in front, and Nova's own conversation;
+- a copy (similarity ≥ 0.95);
+- no content beyond the title once boilerplate is stripped: screen-reader hints, menu bars, icon
+  glyphs, footers;
+- an offer under five spoken words (a bare link);
+- a memory shown three times and never used.
+
+## Back on a project (`resume.py`, roadmap L4)
+
+**When:**
+- you open a project folder in an editor or Files, or start Claude Code in it;
+- your last session there ended 45+ minutes ago;
+- at most once per project per 4 hours.
+
+**What:** Nova reads that last session's title, asks and final report (Claude Code's own files;
+`"entrypoint":"cli"`, so never Nova's background runs) and the folder's recent commits, with keys
+blanked. The free Groq model writes one line: what got done, what is open, and one specific
+question. A yes runs the request it means. Without a model, the offer is to reopen the session.
 
 ## What is deliberately not here
 
