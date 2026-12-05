@@ -191,7 +191,8 @@ class VoiceAssistant:
                 notify=self._tray_note,
                 offer=lambda question, answered: self.controller.offer(question, "", answered),
                 can_speak=self._free_to_speak,
-                known=lambda: [w for w in self.profile.hotwords().split(", ") if w])
+                known=lambda: [w for w in self.profile.hotwords().split(", ") if w],
+                resume=self._resume_watcher(settings))
 
         # Linux: the desktop's notifications, for "what did I miss" (assistant/linux/notifications.py).
         # Off with the `notifications` permission; AfterThought's excluded apps are never kept.
@@ -1013,6 +1014,24 @@ class VoiceAssistant:
             facts["came_in"] = {"count": len(self.notifications.recent(240, 200)),
                                 "items": [{"app": r["app"], "title": r["title"], "at": r["at"]} for r in rows[::-1]]}
         return facts
+
+    def _resume_watcher(self, settings):
+        """Back on a project after a while: offer to pick up the last session there."""
+        if not getattr(settings.afterthought, "resume", True):
+            return None
+        from .afterthought.resume import ResumeWatcher
+
+        from .afterthought.resume import groq_brief
+
+        def think(text: str):
+            groq = getattr(getattr(settings, "agents", None), "groq", None)
+            key = self.controller._classifier_key() if groq is not None else ""
+            return groq_brief(key, getattr(groq, "model", ""))(text) if key else None
+
+        return ResumeWatcher(
+            offer=lambda question, request, answered: self.controller.offer(question, request, answered),
+            can_speak=self._free_to_speak, state_path=data_path("resume.json"),
+            log=lambda text: self.bus.log(text), think=think)
 
     def _tray_note(self, text: str) -> None:
         tray = getattr(getattr(self, "shell", None), "tray", None)

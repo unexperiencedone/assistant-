@@ -233,6 +233,7 @@ Table 1 is the whole plan. Do them in this order unless a dependency says otherw
 | L1 | Nothing unspeakable is spoken | — | S | in progress (questions and replies done 2026-12-05; narration, briefings open) |
 | L2 | Talk that sounds like a person | L1 | M | todo |
 | L3 | AfterThought that is worth hearing | — | M | in progress (rules 1–7 done 2026-12-05; the 3-day check open) |
+| L4 | Back on a project: the next step, asked | L3 | S | in progress (built 2026-12-05; first real return open) |
 
 *Table 1: Work packages in order — A and B fix what fails daily, C makes conversation
 feel right, I makes a conversation arrive at the right request, D and E make Nova proactive, F lets it work alone, G is upkeep, H is who Nova says made it, J gives every brain a terminal and answers what happened yesterday, K lets Nova point where accessibility can't see, L makes what Nova says worth listening to.*
@@ -2130,6 +2131,24 @@ the day stays silent.
 - no suggestion of the window in front;
 - no more than 3 spoken a day;
 - at least one in five spoken suggestions is answered "useful".
+
+### L4. Back on a project: the next step, asked
+
+The owner, 2026-12-05: "whenever I open it, it should ask relevant questions or answers, not just read
+the memory". Built in `assistant/afterthought/resume.py`.
+
+1. **A return.** A window names a project folder (VS Code, Files, Antigravity), or the owner starts
+   Claude Code in it, a new `"entrypoint":"cli"` session file. The last session there must have
+   ended 45+ minutes ago. Offered once per project per 4 hours.
+2. **What last time was.** The owner's last Claude Code session in that folder: its title, last six
+   asks, final report, plus the folder's commits from the last 3 days. Keys are blanked.
+3. **The question.** The free Groq model writes one or two spoken sentences: what got done, what is
+   open, and ONE specific question about the next step. It also writes the request a yes means.
+   Yes dispatches that request with the folder named. Without a model, Nova offers to reopen the
+   session (`claude --resume` in a new terminal).
+
+**Done when.** On the first real return to Assistant, Nova asks a question about the open item,
+not a title, and a yes starts it. `[afterthought] resume = false` turns it off.
 
 ---
 

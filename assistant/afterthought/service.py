@@ -171,8 +171,11 @@ class AfterThoughtService:
                  offer: Callable[[str, Callable[[bool], None]], None] | None = None,
                  can_speak: Callable[[], bool] | None = None,
                  known: Callable[[], list[str]] | None = None,
-                 embedder: Any = None, clock: Callable[[], float] = time.time) -> None:
+                 embedder: Any = None, clock: Callable[[], float] = time.time, resume: Any = None) -> None:
         self.bus = bus
+        # "Last time in Assistant you were on X; carry on?" (afterthought/resume.py)
+        self.resume = resume
+        self._resume_seen = self._resume_title = ""
         self.settings = settings
         self.notify = notify
         self.offer = offer
@@ -224,9 +227,13 @@ class AfterThoughtService:
         self._clip_seq = capture.clipboard_sequence()   # what was copied before Nova started isn't new
         self._publish()
         poll =max(1.0, float(getattr(self.settings, "poll_seconds", 2)))
+        resume_at = 0.0
         while not self._stop.wait(poll):
             try:
                 self.tick()
+                if self.resume is not None and self.clock() - resume_at >= 10:
+                    resume_at = self.clock()
+                    self.resume.poll()
             except Exception as error:   # the watcher must never take Nova down
                 self.bus.log(f"AfterThought: {error}", "warn")
 
@@ -270,6 +277,12 @@ class AfterThoughtService:
                 process, title, set(getattr(self.settings, "deny_apps", [])), list(getattr(self.settings, "deny_titles", []))):
             pretty = app_name(process)
             self._seen_apps[pretty] = now
+            if self.resume is not None and pretty != self._resume_seen:
+                self._resume_seen = pretty
+                self.resume.on_window(pretty, title)
+            elif self.resume is not None and title != self._resume_title:
+                self.resume.on_window(pretty, title)
+            self._resume_title = title
             if self.watched(pretty):
                 category = classify(process)
                 app, context = pretty, context_of(category, title)

@@ -21,6 +21,35 @@ Entry format:
 
 ---
 
+## 2026-12-05 — Back on a project, Nova asks about the next step (roadmap L4)
+
+**Status:** on `advancing_nova`.
+
+**Why.** The owner: "the suggestion is not the problem. I am developing the assistant, so the next
+time I open it, it should ask what was done last time and if I'd like to work on that more". Then:
+"it should ask relevant questions or answers, not just read the memory".
+
+**Decision:** `afterthought/resume.py`.
+- **A return** is an editor or Files window naming a project folder, or a new interactive Claude
+  Code session in it. The last owner session there must have ended 45+ minutes ago. It fires once
+  per project per 4 hours.
+- **The source** is Claude Code's own session files. They record the folder, title, asks and final
+  report; `"entrypoint":"cli"` is the owner's, and Nova's `claude -p` sessions are "sdk-cli". The
+  folder's recent commits are added. Keys are blanked by `secrets_guard`.
+- **The briefing.** Groq (free, background key lane; never Anthropic's API) writes the spoken line
+  (done, open, one specific question) and the request a yes means. `controller.offer` runs the
+  request on yes. Without a model, the offer is to reopen the session in a terminal.
+
+**Evidence:** `tests/test_resume.py` (6); full suite 1345 OK. Live on this session's own ending,
+Groq wrote: "…The prompt to resume the last subject on reopening is still pending. Should we
+implement that resume prompt now?", with a matching request for yes.
+
+**Undo:** `[afterthought] resume = false`, or revert.
+
+**Open:** the first real return.
+
+---
+
 ## 2026-12-05 — AfterThought offers a connection, not the window in front of you (roadmap L3)
 
 **Status:** on `advancing_nova`.

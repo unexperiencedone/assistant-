@@ -374,6 +374,7 @@ threshold = 0.55          # similarity that gates a suggestion (calibrated for M
 voice_threshold = 0.75    # strong matches are also said out loud, when Nova is free (roadmap L3: was 0.65)
 voice_per_day = 3         # at most this many spoken a day; the tray and Memory screen get the rest
 voice_unanswered_stop = 3 # this many spoken in a row with no answer: no more spoken today
+resume = true             # back on a project after 45+ min: a question about the next step, from your last session
 cooldown_seconds = 180
 capture_clipboard = true
 capture_text = true       # the focused window's text, via accessibility (UI Automation)
