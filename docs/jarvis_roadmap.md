@@ -223,9 +223,13 @@ Table 1 is the whole plan. Do them in this order unless a dependency says otherw
 | G2 | CI and documentation drift | — | S | todo |
 | H1 | The creator: named to anyone, confirmed only by voice | — | S | **done** 2026-11-13; follow-ups open |
 | H2 | Knowing the owner's voice in a noisy room | — | M | todo |
+| J1 | The driver core (branch `advancing_nova`) | — | M | todo |
+| J2 | The desktop vocabulary and its evals | J1 | M | todo |
+| J3 | Brains act through the driver | J1, J2 | M | todo |
+| J4 | Yesterday and today, in one answer | — | M | todo |
 
 *Table 1: Work packages in order — A and B fix what fails daily, C makes conversation
-feel right, I makes a conversation arrive at the right request, D and E make Nova proactive, F lets it work alone, G is upkeep, H is who Nova says made it.*
+feel right, I makes a conversation arrive at the right request, D and E make Nova proactive, F lets it work alone, G is upkeep, H is who Nova says made it, J gives every brain a terminal and answers what happened yesterday.*
 
 Sizes: S is under half a day for a capable agent, M about a day, L several sessions
 (split it and commit each part).
@@ -1758,6 +1762,148 @@ wake word compared with the week before.
   into enrolment or adaptation until package C4 step 4 has compared the two streams.
 - `enforce = false` scores and logs without dropping anything. Use it for a day after
   each step to see what would have been rejected before turning the step on.
+
+---
+
+## Part J — The Nova driver: a terminal for every brain
+
+**Where this is built.** Branch `advancing_nova`, in its own worktree, never in the
+checkout `nova.service` runs from. `linux-port` keeps running Nova unchanged until J1 to
+J3 pass their checks and the owner merges. **Owner decides** the merge.
+
+**What stays exactly as it is.** The architecture: controller, triage, the brains, the
+task pool, the bus. The Claude CLI (`claude -p`) and the Antigravity CLI (`agy -p`)
+paths, `failover.py` between them, and every existing tool. The driver is added beside
+them, not instead of them.
+
+**Why.** On 2026-12-05 "change the playlist" got the answer "I don't have a music
+player or playlist tool". The free brains have about 45 tools (`open_item`,
+`click_control`, `run_automation`, `now_playing`, ...) but no terminal, so anything
+outside that list is out of reach unless Claude takes the turn. A terminal reaches
+nearly everything on this desktop: `nova` itself, MPRIS, `gio`, `xdg-open`, `nmcli`,
+`wpctl`, `gsettings`, files and TOML.
+
+**What it is.** A headless agent loop that Nova owns: no TUI, no Claude Code. The brain
+is any of Nova's own online models through the keys already in `.env` (Groq, NVIDIA,
+OpenRouter, through `agents/chat_api.py` and `agents/keypool.py`). The brain decides
+what to do; the driver runs it, reads the result, and loops.
+
+**Not reverse-engineered.** Claude Code's terms do not allow it, and it is not needed:
+the design is public and small. A loop of model call, tool calls, results; a handful of
+tools (run a command, read, edit by exact replacement, search); permission rules;
+trimming old output. opencode (`agents/opencode_cli.py`) is an open-source instance of
+the same loop and is the reference to read.
+
+**An honest limit.** A free model with unlimited bash does badly. What makes it work is
+the harness: a short, exact command card instead of "you have a shell", a policy that
+refuses the dangerous, an output cap, a stall watch, and escalation to Claude or agy
+when it is stuck. Measure it (J2's evals) before trusting it.
+
+```
+voice/typed -> controller -> triage -> brain (Groq / NVIDIA / OpenRouter)   claude -p / agy -p
+                                         |  decides WHAT                         (unchanged)
+                                         v
+                               nova driver (headless)
+   loop: plan -> run -> read the output -> next step -> done | stuck -> escalate
+   tools: run · read_file · edit_file · toml_get / toml_set · done
+   policy: allow / ask by voice / refuse      limits: timeout, output cap, stall watch
+                                         |  a run that worked
+                                         v
+                       automations/pending/<task>.toml   (section 12 of AGENTS.md)
+```
+
+*Figure J1: The driver between the brains and the desktop. Only the actions move into
+the driver; who thinks and the Claude and agy paths stay as they are.*
+
+### J1. The driver core
+
+**Do.** `assistant/driver/`:
+
+1. `session.py`: one bash process per task, kept open so `cd` and variables carry over
+   between steps. Each command gets a timeout (`[driver] step_timeout`, 60 s), and its
+   output is capped (last 4,000 characters, with a line saying how much was cut). GUI
+   programs are started detached (`setsid ... &`) so they survive the task.
+2. `policy.py`: every command is classified before it runs. Read-only (ls, cat, rg,
+   find, `nova sysindex find`, `--help`) runs. Writes inside the task's folder or
+   `data/driver/` run. Anything that deletes, moves user files, kills a process it did
+   not start, installs, sends, posts or pays is asked by voice first (the same question
+   path as `[[SYSTEM: ...]]`). Always refused: `sudo` (root goes through
+   `nova linux root`), `rm -rf`, `curl | sh`, writing under `/etc` or `/usr`,
+   `git push --force`, and reading `.env`, `data/nova_token` or key files.
+   `permissions.py` stays the authority; the driver never changes a permission.
+3. `tools.py`: `run(command)`, `read_file(path, start, lines)`, `edit_file(path, old,
+   new)` (exact replacement, refused when `old` is not unique), `toml_get(path, key)` and
+   `toml_set(path, key, value)` (`tomlkit`, which keeps comments and order; that is one
+   new dependency, and the reason is that `config.toml` and the automations are mostly
+   comments), `done(answer)`.
+4. `loop.py`: brain call, tool calls, results, until `done`, `[driver] max_steps` (25),
+   or the stall watch (`agents/stall.py`) sees no progress for 3 rounds. Stuck means
+   handing over with the transcript: to Claude through the existing
+   `delegate_to_claude`, else agy. A brain that answers without calling `done` is asked
+   once to call it.
+5. A transcript per task in `data/driver/<id>.jsonl`: every command, its exit code and
+   capped output, every refusal and why.
+6. `nova driver "<task>" [--brain groq|nvidia|openrouter] [--dry-run] [--json]`. The
+   dry run prints the commands it would run and runs none of them.
+
+**Tests.** The policy table (each class, with a real example); a refused command never
+reaches bash; timeout kills a hanging command; output is capped; `cd` carries over;
+`toml_set` keeps every comment of a copy of `config.toml`; `edit_file` refuses a
+non-unique match; the loop with a scripted fake brain reaches `done`, stops at
+`max_steps`, and escalates when stalled; `.env` is refused by `read_file` and `run`.
+
+**Done when.** The tests pass, and `nova driver "how much free space is in Downloads"`
+and `nova driver "set the release_hidden_minutes in config.toml to 15"` work on a free
+brain, the second leaving every comment in place.
+
+### J2. The desktop vocabulary and its evals
+
+**Do.** The command card: generated at start from `nova --help` and its subcommands,
+AGENTS.md sections 1 to 6, and `ladders.toml`, so it never drifts from the code. Fill
+the gaps the playlist exposed: `nova media status|play|pause|next|previous|open <uri>`
+over MPRIS (Nova already speaks MPRIS in `linux/`), so "play my liked songs" becomes
+`nova media open spotify:collection:tracks`. Then `tests/driver_evals/`: at least 25
+desktop tasks, each with a check that reads the real result, not the brain's claim
+(MPRIS says Spotify is playing; `wpctl get-volume` changed; the TOML value is set; the
+window exists). `nova driver eval [--brain ...]` prints the pass rate, median steps and
+refusals, and saves `data/evals/driver-<date>.json`.
+
+**Done when.** 80% of the evals pass on the default free brain, no eval run touches a
+file outside its scratch folder, and the five playlist and song requests from
+2026-12-05 work.
+
+### J3. Brains act through the driver
+
+**Do.** A `use_terminal(task)` tool for the chat brains, and a triage rule: an action
+request that no intent and no automation matches goes to the driver before Claude.
+The task id rides on every bus event so the live graph keeps one lane per task. The
+live slice shows the command running. A run that worked feeds promotion (AGENTS.md
+section 12): its commands become `automations/pending/<task_type>.toml`, reviewed by
+`automation/review.py` as now. Claude and agy are still the escalation, unchanged.
+
+**Done when.** "Change the playlist" said by voice plays something else and the answer
+says what, a week of real use shows fewer turns escalated to Claude than the week
+before (`nova usage`), and nothing in the Claude or agy paths changed.
+
+### J4. Yesterday and today, in one answer
+
+**Do.** "What did I do yesterday", "where did I leave things", "what should I do
+today": one answer built from what Nova already keeps. The journal entry
+(`journal/`), the sessions and recap (`history/`), the apps and windows
+(`awareness/`), AfterThought's memories, goals and the schedule. Each piece of work gets
+a state with its evidence: done (a commit, a sent mail, a closed task), in progress
+(files touched, no commit; a task left open), or not started. Today's answer puts the
+carried-over work beside today's schedule and splits it into "now" and "later" by
+deadline, the time free between meetings, and what was nearly finished. Extend the
+`recap` intent; show it on the Today panel; speak three lines and put the rest on the
+canvas.
+
+**Tests.** Synthetic history, journal and awareness for one day: the states come out
+right with the evidence named; nothing private from a denied app appears; an empty day
+says so instead of inventing work.
+
+**Done when.** Asked on a real morning, it names yesterday's work correctly by the
+owner's judgement, and its "now" list is what he would have picked.
 
 ---
 
