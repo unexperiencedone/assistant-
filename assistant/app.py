@@ -192,7 +192,7 @@ class VoiceAssistant:
                 offer=lambda question, answered: self.controller.offer(question, "", answered),
                 can_speak=self._free_to_speak,
                 known=lambda: [w for w in self.profile.hotwords().split(", ") if w],
-                resume=self._resume_watcher(settings))
+                resume=self._resume_watcher(settings, data_path("data/resume.json")))
 
         # Linux: the desktop's notifications, for "what did I miss" (assistant/linux/notifications.py).
         # Off with the `notifications` permission; AfterThought's excluded apps are never kept.
@@ -1015,7 +1015,7 @@ class VoiceAssistant:
                                 "items": [{"app": r["app"], "title": r["title"], "at": r["at"]} for r in rows[::-1]]}
         return facts
 
-    def _resume_watcher(self, settings):
+    def _resume_watcher(self, settings, state_path: Path):
         """Back on a project after a while: offer to pick up the last session there."""
         if not getattr(settings.afterthought, "resume", True):
             return None
@@ -1030,7 +1030,7 @@ class VoiceAssistant:
 
         return ResumeWatcher(
             offer=lambda question, request, answered: self.controller.offer(question, request, answered),
-            can_speak=self._free_to_speak, state_path=data_path("resume.json"),
+            can_speak=self._free_to_speak, state_path=state_path,
             log=lambda text: self.bus.log(text), think=think)
 
     def _tray_note(self, text: str) -> None:
