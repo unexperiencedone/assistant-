@@ -71,7 +71,8 @@ class Detector(unittest.TestCase):
 
 class Chain(unittest.TestCase):
     def setUp(self) -> None:
-        os.environ.setdefault("NVIDIA_API_KEY", "stub")
+        if not os.environ.get("NVIDIA_API_KEY"):   # set-but-empty counts as unset
+            os.environ["NVIDIA_API_KEY"] = "stub"
         chat_api._DEGRADED.clear()
         self.sent: list[str] = []
 

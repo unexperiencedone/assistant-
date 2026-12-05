@@ -21,6 +21,36 @@ Entry format:
 
 ---
 
+## 2026-12-05 — An empty environment variable no longer hides a key in .env
+
+**Status:** shipped.
+
+**Was it broken?** Yes. 15 tests failed with "No Groq key: set GROQ_API_KEY in your
+.env file". `~/.config/opencode/keys.env`, loaded by `.zshrc`, exports
+`GROQ_API_KEY=""` and `OPENROUTER_API_KEY=""` as placeholders, so every terminal has both
+set but empty. `load_env_file` used `os.environ.setdefault`, which keeps an existing
+variable even when it is empty, so the real keys in `.env` were never read: anything
+started from a terminal (`nova ...`, `main.py --text`, the test suite) ran with Groq and
+OpenRouter switched off. The systemd service was not affected (no `.zshrc`). The tests'
+own stub keys used `setdefault` too and lost the same way.
+
+**Decision:** `load_env_file` treats a set-but-empty variable as unset; a non-empty one
+still wins over `.env`. The five test files that stub a key do the same.
+
+**Evidence:** with the empty variables, 1,168 of 1,183 passed before and 1,183 after;
+without them, 1,183 both before and after. From a terminal, Groq and OpenRouter now
+report "1 key" instead of none. `tests/test_env_file.py`.
+
+**Alternatives rejected:** only editing keys.env (fixes this machine, not the next
+tool that exports an empty placeholder).
+
+**Undo:** revert the commit.
+
+**Open:** keys.env should comment its placeholders out rather than export empty
+strings; that file belongs to the opencode setup, outside this repo.
+
+---
+
 ## 2026-12-05 — Hidden windows give their memory back
 
 **Status:** shipped.

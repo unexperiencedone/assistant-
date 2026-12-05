@@ -48,8 +48,10 @@ Table 1 below compares them.
 
 
 def setUpModule() -> None:
-    os.environ.setdefault("NVIDIA_API_KEY", "stub-key-for-tests")
-    os.environ.setdefault("GROQ_API_KEY", "stub-key-for-tests")
+    if not os.environ.get("NVIDIA_API_KEY"):   # set-but-empty counts as unset
+        os.environ["NVIDIA_API_KEY"] = "stub-key-for-tests"
+    if not os.environ.get("GROQ_API_KEY"):   # set-but-empty counts as unset
+        os.environ["GROQ_API_KEY"] = "stub-key-for-tests"
 
 
 def nvidia(delegate=None, steps: int = 6) -> NvidiaAgent:
