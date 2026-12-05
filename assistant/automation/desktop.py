@@ -374,10 +374,14 @@ def wait_value(title: str, name: str, contains: str, timeout: float = 8,
         # its label, "What do you want to play?"), so the box can't prove which search is
         # showing there. Results naming the query can: "Play Kishore Kumar".
         if value.strip().lower() == name.strip().lower():
-            try:
-                hits = list_controls(title, contains, limit=3)
-            except Exception:
-                hits = []
+            hits = []
+            for probe in search_probes(contains):
+                try:
+                    hits = list_controls(title, probe, limit=3)
+                except Exception:
+                    hits = []
+                if hits:
+                    break
             if hits:
                 return f"results for {contains}"
         if reopen is not None and time.time() >= halfway:
@@ -385,6 +389,24 @@ def wait_value(title: str, name: str, contains: str, timeout: float = 8,
             reopen = None
         time.sleep(0.4)
     raise AutomationError(f"'{name}' in {title} still shows '{value}', not '{contains}'")
+
+
+def search_probes(query: str) -> list[str]:
+    """What a result for `query` would be named: the whole query, then for "Title – Artist"
+    (a song Nova picked for a mood, automation/mood.py) the title alone, since a result
+    button says "Play Title" whatever else follows."""
+    probes = [query]
+    parts = [p.strip() for p in re.split(r"\s+[–—-]\s+|\s+by\s+", query) if p.strip()]
+    if len(parts) > 1 and len(parts[0]) >= 4:
+        probes.append(parts[0])
+    # Said without the dash ("ilahi arijit singh", as the phrase matcher leaves it): the
+    # opening words, shortest last, down to one word of five letters or more.
+    words = query.split()
+    for n in range(len(words) - 1, 0, -1):
+        lead = " ".join(words[:n])
+        if lead not in probes and (n > 1 or len(lead) >= 5):
+            probes.append(lead)
+    return probes
 
 
 def click_best(title: str, query: str, prefix: str = "", control_type: str = "", exclude: str = "",

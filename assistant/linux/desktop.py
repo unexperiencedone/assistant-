@@ -426,6 +426,51 @@ def _type(text: str) -> None:
                               "(python main.py linux setup).")
 
 
+def _focus_field(title: str, control: Control, what: str) -> None:
+    """Put the cursor in the field, and prove it, before a single key is typed.
+
+    On 2026-12-06 grab_focus() on Spotify's search box returned True and the box never got
+    focus (checked over AT-SPI). "something refreshing" went to Spotify's window, where the
+    space is play/pause, and Enter played the row that had focus. The box's own "activate"
+    action does focus it. A field that still has no focus types nothing: no stray keys."""
+    focus(title)
+
+    def focused() -> bool:
+        return a11y.has_state(control.raw, "FOCUSED")
+
+    with a11y.LOCK:
+        try:
+            component = control.raw.get_component_iface()
+            if component is not None:
+                component.grab_focus()
+        except Exception:
+            pass
+    time.sleep(0.15)
+
+    def settle(seconds: float) -> bool:
+        # A window just brought forward takes a moment to accept focus (the second run
+        # of 2026-12-06 failed at 0.3 s and the box was focused a moment later).
+        deadline = time.time() + seconds
+        while time.time() < deadline:
+            if focused():
+                return True
+            time.sleep(0.15)
+        return focused()
+
+    for _attempt in range(2):
+        if focused():
+            break
+        _press(control)
+        if settle(0.9):
+            break
+    if not focused() and a11y.has_state(control.raw, "FOCUSABLE"):
+        raise AutomationError(f"couldn't put the cursor in '{what}' in {title}, so nothing was typed")
+    if focused():
+        # Whatever an earlier search left in the box goes; the new text replaces it.
+        _permit("keyboard", "Typing into other apps")
+        shell.keys(keys.parse("^a"))
+
+
 def type_text(title: str, text: str, into: str = "", auto_id: str = "") -> None:
     if into or auto_id:
         try:
@@ -436,15 +481,7 @@ def type_text(title: str, text: str, into: str = "", auto_id: str = "") -> None:
             control = find_control(title, into, auto_id, control_type="ComboBox")
         if _set_text(control, text):
             return
-        focus(title)
-        with a11y.LOCK:
-            try:
-                component = control.raw.get_component_iface()
-                if component is not None:
-                    component.grab_focus()
-            except Exception:
-                pass
-        time.sleep(0.1)
+        _focus_field(title, control, into or auto_id)
         _type(text)
         return
     if title:

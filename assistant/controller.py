@@ -451,9 +451,15 @@ class Controller(CaptureCommands, PointingCommands):
             return
 
         # Scripted automations first: user-defined phrases, instant, no Claude usage.
+        # "No, I didn't mean that" right after an automation: not small talk (2026-12-06).
+        if self._rejects_last_automation(said, text):
+            return
+
         found = self.automations.match(said) if self.automations else None
         if found:
             macro, params = found
+            params = self._music_for_mood(macro, params, said)
+            self._last_started = (macro, dict(params), text, time.time())
             self.bus.publish("route", utterance=text, route="automation", name=macro.name)
             self._saw_command(f"automation:{macro.path.stem}", params)
             if not self.automations.start(macro, params, text):
@@ -933,6 +939,67 @@ class Controller(CaptureCommands, PointingCommands):
         self._start_waiting()
 
     # -- automation promotion (AGENTS.md section 12) --------------------------------------
+    _REJECT = re.compile(
+        r"(?i)^(?:(?:no|nope|nah|wait|arre|oh)[\s,]+)*(?:.*\b(?:did\s*n[o']?t|do\s*n[o']?t|never)\s+meant?\b.*"
+        r"|(?:not|wrong)\s+(?:that|this)(?:\s+(?:one|song))?|that'?s\s+(?:not\s+(?:it|what\s+i\s+(?:meant|wanted|asked))|wrong)"
+        r"|wrong\s+(?:song|one|thing)|not\s+what\s+i\s+(?:meant|wanted|asked(?:\s+for)?))[.!]*$")
+
+    def _music_for_mood(self, macro, params: dict, said: str) -> dict:
+        """"Play something refreshing" is a kind of music: one fitting song is searched
+        for, not the words (automation/mood.py)."""
+        query = params.get("query", "")
+        if not getattr(macro, "player", "") or not query:
+            return params
+        from .automation import mood
+
+        kind = mood.mood_of(query, said)
+        if not kind:
+            return params
+        song = mood.pick(kind, self._recent_plays(), self._ask_groq)
+        self.bus.log(f"'{query}' is a kind of music, not a title: searching for {song}")
+        return {**params, "query": song}
+
+    def _recent_plays(self) -> list[str]:
+        try:
+            return self.history.recent_plays() if self.history is not None else []
+        except Exception:
+            return []
+
+    def _ask_groq(self, system: str, user: str) -> str | None:
+        from . import groq_once
+
+        groq = getattr(getattr(self.settings, "agents", None), "groq", None)
+        key = self._classifier_key()
+        return groq_once.ask(key, getattr(groq, "model", ""), system, user, timeout=8, max_tokens=400) if key else None
+
+    def _rejects_last_automation(self, said: str, text: str) -> bool:
+        """Within two minutes of an automation, "no, by something refreshing I did not mean
+        that" says the automation read the request wrong. A song is picked again as a kind
+        of music; anything else goes to the agent with what was done, never to small talk."""
+        last = getattr(self, "_last_started", None)
+        if not last or time.time() - last[3] > 120 or not self._REJECT.match(said.strip()):
+            return False
+        macro, params, request, _at = last
+        self._last_started = None
+        self.bus.publish("route", utterance=text, route="correction", name=macro.name)
+        query = params.get("query", "")
+        if getattr(macro, "player", "") and query and self.automations:
+            from .automation import mood
+
+            kind = mood.mood_of(query, "music") or query
+            song = mood.pick(kind, self._recent_plays(), self._ask_groq)
+            if song.lower() == query.lower():
+                song = f"{query} songs"
+            self.say(f"Sorry, I read that as a title. Playing something {kind} instead.")
+            again = {**params, "query": song}
+            if self.automations.start(macro, again, request):
+                self._last_started = (macro, again, request, time.time())
+            return True
+        self.dispatch(f"Your earlier request was: \"{request}\". Nova ran the '{macro.name}' automation for it. "
+                      f"The owner says that was not what they meant: \"{text}\". Work out what they did mean and do that.",
+                      label=text, command=request)
+        return True
+
     def _on_macro_done(self, event) -> None:
         """Runs on the automation's own thread (see automation/macros.py), same as the
         existing `say` callback it's given, so it stays lightweight: hand real work to

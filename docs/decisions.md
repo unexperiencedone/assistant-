@@ -21,6 +21,47 @@ Entry format:
 
 ---
 
+## 2026-12-06 — "Play something refreshing" is a kind of music; typing proves the cursor first
+
+**Status:** on `advancing_nova`.
+
+**What happened** (the owner, from the log):
+- "Play something refreshing" matched `play {query}`, and "something refreshing" became the search.
+- In Spotify the text never reached the search box. `grab_focus()` returned True, but the box was
+  not focused (checked over AT-SPI). The keys went to Spotify's window, where the space is
+  play/pause, so the old song played. Enter then did the same.
+- The check failed, so YT Music took over correctly, but searched the same words and played
+  "Practice Something New".
+- "No, by something refreshing I did not mean that" was judged small talk.
+
+**Decision:**
+- **Moods** (`automation/mood.py`). "something …", "anything …", or describing words with
+  "songs/music/vibes" are a kind of music. Titles and artists ("happy", "tum hi ho") stay as said.
+  Before a player automation starts, the free Groq model picks one real song ("Title – Artist"),
+  with recent plays (`HistoryStore.recent_plays`) as the taste. Without a model, Nova searches
+  "<mood> songs". The fallback gets the same pick.
+- **Typing into a named field** (`linux/desktop._focus_field`). Focus is proven before any key:
+  grab_focus, then the field's own "activate" action (twice, up to 0.9 s each). Ctrl+A goes only
+  into a focused field. A focusable field that won't take focus raises, so nothing is typed blind.
+- **The search check** (`desktop.search_probes`) accepts a result named by the title or the
+  opening words: "Play Ilahi" for "Ilahi – Arijit Singh".
+- **"No, I didn't mean that"** within 2 minutes of an automation is a rejection, not talk. A song
+  is picked again as a mood. Any other automation goes to the agent with what was done.
+- `groq_once.ask` is the one-shot Groq call, now shared by the mood picker and the L4 briefing.
+
+**Evidence:** `tests/test_mood_and_typing.py` (12); full suite 1357 OK. Live on Spotify:
+- Before: the box stayed unfocused after grab_focus, and activate focused it.
+- After: "kun faya kun" searched and played A.R. Rahman - Kun Faya Kun (14.8 s). The Ilahi
+  search showed its results.
+
+**Open:** Spotify's result list doesn't always expose the top track's play button. For "Ilahi"
+only "Play Ilahi Lofi Mix" and "Play Safarnama" were pressable, and a run played "Apna Bana
+Le". `click_best` needs to press the top-result row itself.
+
+**Undo:** revert. A mood then goes back to being searched as words.
+
+---
+
 ## 2026-12-05 — Back on a project, Nova asks about the next step (roadmap L4)
 
 **Status:** on `advancing_nova`.

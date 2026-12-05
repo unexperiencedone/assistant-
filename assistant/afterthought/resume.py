@@ -154,23 +154,14 @@ def brief_input(session: Session, recent: list[str]) -> str:
 
 def groq_brief(key: str, model: str, timeout: float = 12.0) -> Callable[[str], dict[str, str] | None]:
     """One Groq call (a free model; never Anthropic's API) that returns {"say", "on_yes"}."""
-    import urllib.request
+    from .. import groq_once
 
     def ask(text: str) -> dict[str, str] | None:
-        if not key or not model:
-            return None
-        body = json.dumps({"model": model, "temperature": 0.3, "max_tokens": 700,
-                           "messages": [{"role": "system", "content": BRIEF}, {"role": "user", "content": text}]})
-        request = urllib.request.Request("https://api.groq.com/openai/v1/chat/completions", data=body.encode(),
-                                         method="POST", headers={"Authorization": f"Bearer {key}",
-                                                                 "Content-Type": "application/json",
-                                                                 "User-Agent": "Nova/1.0 (+https://github.com/)"})
+        content = groq_once.ask(key, model, BRIEF, text, timeout=timeout, max_tokens=700)
+        found = re.search(r"\{.*\}", content or "", re.S)
         try:
-            with urllib.request.urlopen(request, timeout=timeout) as response:
-                content = json.loads(response.read())["choices"][0]["message"]["content"] or ""
-            found = re.search(r"\{.*\}", content, re.S)
             answer = json.loads(found.group(0)) if found else {}
-        except Exception:
+        except ValueError:
             return None
         say, on_yes = str(answer.get("say", "")).strip(), str(answer.get("on_yes", "")).strip()
         return {"say": say, "on_yes": on_yes} if say.endswith("?") and on_yes else None
