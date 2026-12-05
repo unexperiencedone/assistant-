@@ -270,6 +270,9 @@ def describe(context: dict[str, Any]) -> str:
         lines.append(f"They have this selected:\n'''\n{context['selection']}\n'''")
     elif context.get("excerpt"):
         lines.append(f"Visible text around the cursor:\n'''\n{context['excerpt']}\n'''")
+    lines.append("If they ask how to do something in that app, where a control is, or where to click, call "
+                 "point_at to ring the control on their real screen instead of describing it; it never presses "
+                 "anything. Only press something when they plainly ask you to.")
     lines.append("Answer about that, briefly. Then ALWAYS end with one line "
                  "[[CHOICES: first | second | third]]: two or three short, imperative next steps the user "
                  "could take from here (for a pure explanation, follow-ups such as 'Explain it simpler' or "

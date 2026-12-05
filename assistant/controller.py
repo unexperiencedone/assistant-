@@ -151,6 +151,7 @@ class Controller(CaptureCommands, PointingCommands):
         self.capture = capture
         self.publisher = publisher
         self.screen_context: tuple[str, str] | None = None   # (question, what was on screen)
+        self.overlay_thread: list[tuple[str, str]] = []      # this overlay's earlier (question, answer)
         self.capture_settings = capture_settings
         self.history = history
         self.automations = automations
@@ -450,7 +451,13 @@ class Controller(CaptureCommands, PointingCommands):
             # Nothing matched strictly. Is it something to do, or something said? Talk
             # goes to the conversation (no tools, same thread); only a request goes on to
             # the loose matcher, the classifier and the agent (assistant/understanding.py).
-            judgement = self._prejudged or self._understand(text)
+            if self._source == "overlay":
+                # Asked over another app: always about that screen, never small talk. The
+                # talk route has no tools and no screen, and "point me to the button, don't
+                # close it" went there and answered "which window?" (2026-12-05).
+                judgement = understanding.Judgement(understanding.ACT, "overlay")
+            else:
+                judgement = self._prejudged or self._understand(text)
             self._prejudged = None
             if judgement.kind == understanding.TALK:
                 self.bus.publish("route", utterance=text, route="talk", name=judgement.source)

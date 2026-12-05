@@ -91,7 +91,7 @@ def point_main(args) -> int:
         for t in found.targets[:80]:
             print(f"{t.role}\t{t.name}" + ("\t(risky)" if t.risky else ""))
         return 0
-    target = pointing.choose(pointing.wanted(args.words) or args.words, found)
+    target = pointing.choose(pointing.without_app(pointing.wanted(args.words) or args.words, found.window), found)
     if target is None:
         near = ", ".join(t.name for t in pointing.rank(args.words, found.targets)[:5])
         print(f"no control in '{title}' plainly matches '{args.words}'." + (f" Closest: {near}" if near else "")

@@ -91,9 +91,27 @@ def foreground_rects() -> tuple[list[int] | None, list[int] | None]:
     return window, (list(every[0]) if every else None)
 
 
+PRIMARY_FRESH_MS = 10 * 60 * 1000   # older highlighted text is not "what you're looking at"
+
+
+def primary_belongs(window: dict[str, Any] | None, origin: dict[str, Any] | None) -> bool:
+    """May the PRIMARY selection stand for this window's selection?
+
+    PRIMARY is the last text highlighted anywhere, at any time. It is used only when the
+    extension saw it made in this same window (same process) in the last ten minutes. An
+    extension too old to say (origin None, until the next login) keeps the old behaviour."""
+    if origin is None:
+        return True
+    if not origin or not window:
+        return False
+    same = int(origin.get("pid") or 0) == int(window.get("pid") or -1) and int(origin.get("pid") or 0) > 0
+    return same and int(origin.get("age_ms") or 0) <= PRIMARY_FRESH_MS
+
+
 def selection(limit: int = 4000) -> dict[str, Any] | None:
-    """What is selected in the focused app: AT-SPI's Text selection first, then the
-    PRIMARY selection (what middle-click would paste), which every Linux app maintains."""
+    """What is selected in the app in front: AT-SPI's Text selection first, then the
+    PRIMARY selection (what middle-click would paste), which every Linux app maintains,
+    but only when it was made in that app (primary_belongs)."""
     found: dict[str, Any] = {}
     element = a11y.focused_element()
     if element is not None:
@@ -112,9 +130,10 @@ def selection(limit: int = 4000) -> dict[str, Any] | None:
                     break
             if element is None:
                 break
-    primary = shell.clipboard("primary")
-    if primary and primary.strip():
-        found["selection"] = primary[:limit]
+    if primary_belongs(front_window(), shell.primary_origin()):
+        primary = shell.clipboard("primary")
+        if primary and primary.strip():
+            found["selection"] = primary[:limit]
     return found or None
 
 

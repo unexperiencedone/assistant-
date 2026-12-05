@@ -56,17 +56,37 @@ class PointingCommands:
 
         threading.Thread(target=run, name=name, daemon=True).start()
 
+    _last_point_query: str = ""
+
+    def _pointing_subject(self) -> str:
+        """What "it" is: the last thing pointed at, else the overlay's previous question."""
+        pointed = self._pointed
+        if pointed is not None and pointed.fresh():
+            return pointed.target.name
+        thread = getattr(self, "overlay_thread", None) or []
+        for question, _answer in reversed(thread):
+            subject = pointing.wanted(question)
+            if pointing._terms(subject):
+                return subject
+        return self._last_point_query
+
     def _remember_pointed(self, target: "pointing.Target", window: dict) -> None:
         self._pointed = pointing.Pointed(target, window)
 
     # -- "how do I ...", "where is the ... button" -------------------------------------------
-    def _intent_point_at(self, text: str, what: str = "", what2: str = "", what3: str = "", what4: str = "") -> None:
+    def _intent_point_at(self, text: str, what: str = "", what2: str = "", what3: str = "", what4: str = "",
+                         what5: str = "", what6: str = "") -> None:
         if not self._pointing_on():
             self.dispatch(text, command=text)
             return
-        query = what or what2 or what3 or what4 or text
+        query = what or what2 or what3 or what4 or what5 or what6 or text
         if not pointing._terms(query):
             query = pointing.wanted(text)   # "where are the settings": the rule kept only "the"
+        if not pointing._terms(pointing.without_app(query, None)):
+            # "just draw where to click", "point me to it": the thing is the one being
+            # talked about, the last thing pointed at or asked about in the overlay.
+            query = self._pointing_subject() or query
+        self._last_point_query = query
 
         def work() -> None:
             target, found = pointing.find(query, self._pointing_model())

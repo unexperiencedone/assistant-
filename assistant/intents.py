@@ -307,11 +307,15 @@ _RULES: list[tuple[str, re.Pattern[str]]] = [
         # mute button" for a file search.
         ("do_pointed", r"^(?:(?:yes|yeah|yep|sure|ok(?:ay)?)[,\s]+)?(?:do\s+it|do\s+that|click\s+(?:it|that)|press\s+(?:it|that)"
                        r"|tap\s+(?:it|that)|go\s+ahead(?:\s+and\s+(?:click|press)\s+it)?)(?:\s+(?:for\s+me|now|please))?[.!]*$"),
-        ("point_at", r"^(?:how\s+(?:do|can|could|would|should)\s+i|how\s+to)\s+(?P<what>.{2,80}?)[?.!]*$"
+        ("point_at", r"^(?:(?:no|nah)[,.!]?\s+)?(?:not\s+that[,.!]?\s+)?(?:i\s+(?:want|need)\s+to\s+know\s+|tell\s+me\s+)?"
+                     r"(?:how\s+(?:do|can|could|would|should)\s+i|how\s+to)\s+(?P<what>.{2,80}?)[?.!]*$"
                      r"|^where(?:'s|\s+is|\s+are|\s+do\s+i\s+find|\s+can\s+i\s+find)\s+(?:the\s+)?(?P<what2>.{2,60}?)\s+"
                      r"(?:button|option|icon|setting|menu|tab|toggle|switch|control)s?(?:\s+(?:here|on\s+(?:this|the)\s+screen))?[?.!]*$"
                      r"|^show\s+me\s+(?:where\s+(?:is\s+|to\s+)?|how\s+to\s+|which\s+button\s+)(?P<what3>.{2,60}?)[?.!]*$"
-                     r"|^point\s+(?:at|to|out)\s+(?:the\s+)?(?P<what4>.{2,60}?)[?.!]*$"),
+                     r"|^(?:just\s+)?point\s+(?:me\s+)?(?:at|to|out)\s+(?:the\s+)?(?P<what4>.{2,90}?)[?.!]*$"
+                     r"|^(?:just\s+)?(?:draw|mark|ring|circle|highlight|show\s+me)\s+(?:me\s+)?where\s+(?:to|i\s+(?:should|can))\s+"
+                     r"(?:click|press|tap)(?:\s+(?:to|for)\s+(?P<what5>.{2,60}?))?[?.!]*$"
+                     r"|^show\s+me\s+the\s+(?P<what6>.{2,60}?)\s+(?:button|option|icon|setting|menu|tab|toggle|switch|control)[?.!]*$"),
         ("click_on_screen", r"^(?:click|press|tap|hit)\s+(?:on\s+)?(?:the\s+)?(?P<what>(?!it\b|that\b).{2,60}?)(?:\s+button)?[.!]*$"),
         # Local computer commands (handled by assistant/system/voice.py; they fall
         # through to the agent when nothing on disk matches confidently).
