@@ -217,7 +217,12 @@ def capture(frame_path: Path | None = None, deny_apps: set[str] | None = None,
     from .awareness.collector import foreground
 
     started = time.monotonic()
-    front = foreground() or ("", "")
+    if sys.platform.startswith("linux"):
+        from .linux.screens import front_app   # skips Nova's own windows (the orb)
+
+        front = front_app() or ("", "")
+    else:
+        front = foreground() or ("", "")
     process, title = front
     with physical_pixels():
         window, monitor = _foreground_rects()

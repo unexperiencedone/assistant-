@@ -12,6 +12,7 @@ DPI juggling to do: the Windows code needed physical_pixels() because Windows mi
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Any
 
@@ -48,8 +49,33 @@ def _gdk_monitors() -> list[tuple[int, int, int, int]]:
         return []
 
 
-def foreground_rects() -> tuple[list[int] | None, list[int] | None]:
+def front_window() -> dict[str, Any] | None:
+    """The window the owner is working in: the focused one, unless it is one of Nova's
+    own. When a Nova window hides (the panel, the canvas, the overlay after Esc), GNOME
+    hands focus to the topmost window left, which is the always-on-top orb, so Ctrl+Alt+H
+    over Files read "Nova - orb" (2026-12-05). Then it is the topmost window that is not
+    Nova's: the extension lists windows in stacking order, bottom first."""
+    own = os.getpid()
     front = shell.focused()
+    if front and int(front.get("pid") or 0) != own:
+        return front
+    for window in reversed(shell.windows()):
+        if int(window.get("pid") or 0) != own and not window.get("minimized"):
+            return window
+    return None
+
+
+def front_app() -> tuple[str, str] | None:
+    """(program name, window title) of front_window()."""
+    window = front_window()
+    if not window:
+        return None
+    process = a11y.process_name(int(window.get("pid") or 0)) or str(window.get("wm_class", "")).lower()
+    return process, str(window.get("title", ""))
+
+
+def foreground_rects() -> tuple[list[int] | None, list[int] | None]:
+    front = front_window()
     screens = shell.monitors()
     if front:
         window = [int(front.get(k, 0)) for k in ("x", "y", "width", "height")]
