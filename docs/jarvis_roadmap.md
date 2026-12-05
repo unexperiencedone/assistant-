@@ -227,9 +227,12 @@ Table 1 is the whole plan. Do them in this order unless a dependency says otherw
 | J2 | The desktop vocabulary and its evals | J1 | M | todo |
 | J3 | Brains act through the driver | J1, J2 | M | todo |
 | J4 | Yesterday and today, in one answer | — | M | todo |
+| K1 | OCR targets for pointing | — | M | todo |
+| K2 | Icon controls by a vision model | K1 | M | todo |
+| K3 | Verify after pressing | K1 | S | todo |
 
 *Table 1: Work packages in order — A and B fix what fails daily, C makes conversation
-feel right, I makes a conversation arrive at the right request, D and E make Nova proactive, F lets it work alone, G is upkeep, H is who Nova says made it, J gives every brain a terminal and answers what happened yesterday.*
+feel right, I makes a conversation arrive at the right request, D and E make Nova proactive, F lets it work alone, G is upkeep, H is who Nova says made it, J gives every brain a terminal and answers what happened yesterday, K lets Nova point where accessibility can't see.*
 
 Sizes: S is under half a day for a capable agent, M about a day, L several sessions
 (split it and commit each part).
@@ -1904,6 +1907,72 @@ says so instead of inventing work.
 
 **Done when.** Asked on a real morning, it names yesterday's work correctly by the
 owner's judgement, and its "now" list is what he would have picked.
+
+---
+
+## Part K — The visual processor: pointing where accessibility can't see
+
+**Branch:** `advancing_nova`, like Part J.
+
+**Why.** Pointing (`assistant/pointing.py`) reads the accessibility tree. That is exact
+and instant when an app publishes one, and blind when it doesn't: Chrome, VS Code and
+other Electron apps started before accessibility was on, WebKit windows (Nova's own),
+games, images, remote desktops, canvas-drawn UIs. In those, "where is the share button"
+gets nothing to ring.
+
+**What it is.** Three tiers, cheapest first; each runs only when the one before found
+nothing it is confident in:
+
+1. **Accessibility tree** (today): exact names and boxes.
+2. **Text on the screen (OCR)**: a still of the window in front (the overlay already
+   grabs one through the extension, `screens.grab`), read by RapidOCR on onnxruntime
+   (already loaded; models about 15 MB; no network). Every text line with its box
+   becomes a `Target`, ranked by the same `pointing.rank`. Covers any labelled button.
+3. **A vision model** for icon-only controls (✕, gear, three dots, mic): a crop of the
+   window with the request, answered with a box. Through the online providers already
+   in `.env` (NVIDIA, OpenRouter, Groq), the one picked by K2's evals. A screenshot
+   leaving the machine is new: its own permission in `permissions.py`, off for a
+   private app (AfterThought's deny list), and only the window crop is sent.
+
+**Checked, not trusted.** Before a ring is drawn the box must lie inside the window.
+After a press, a second still must differ in that box (the click did something), or Nova
+says it is not sure. A model's box that lands on nothing is reported, never pressed.
+
+### K1. OCR targets
+
+**Do.** `assistant/vision/ocr.py`: `read(image) -> list[(text, box)]`, RapidOCR loaded on
+first use and released after `[vision] idle_release_minutes` (RAM matters here, see the
+2026-12-05 entries). `pointing.scene()` adds OCR targets when the tree is empty or
+`choose` is not confident. Boxes are mapped from image pixels to screen pixels with the
+window geometry `app_geometry` already computes.
+
+**Tests.** A fixture screenshot with known labels: every label found, boxes within 6 px.
+`choose` picks the OCR target for a request the tree cannot answer. Not loaded until
+first use; released when idle.
+
+**Done when.** "Where is the share button" rings it in a Chrome window with
+accessibility off, and Nova's RSS returns to its baseline after the idle release.
+
+### K2. Icon controls by a vision model
+
+**Do.** `assistant/vision/locate.py`: send the window crop and the request, get
+`{"box": [x, y, w, h], "label": ..., "confidence": ...}` as JSON checked by code. An eval
+set of at least 20 screenshots of real apps here (Files, Chrome, VS Code, Spotify,
+Settings) with the true box of an icon control; `nova vision eval` prints, per provider
+and model, hit rate (centre inside the true box), median latency and cost. Pick the
+default by that table.
+
+**Done when.** The default model hits 80% on the eval set, a private app is never sent,
+and turning the permission off falls back to tiers 1 and 2 with a spoken reason.
+
+### K3. Verify after pressing
+
+**Do.** After `pointing.press` and the `point_at` tool, compare stills of the target box
+before and after; report "pressed, and it changed" or "pressed, but nothing visibly
+changed". Feed the result to the ladders (docs/ladders.md) so a site or app where
+pressing fails learns to try the next rung.
+
+**Done when.** A press on a disabled button is reported as unchanged instead of "Done".
 
 ---
 
