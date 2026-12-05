@@ -123,6 +123,42 @@ _ASK_WORDS = [
 ]
 _SPLIT = re.compile(r"\|\||&&|;|\||\n|(?<![>&])&(?![>&])")
 _SUBST = re.compile(r"\$\(([^()]*)\)|`([^`]*)`")
+
+
+def split_outside_quotes(command: str) -> list[str]:
+    """The simple commands in a line, split at ; && || | & and newlines outside quotes.
+    A regex split broke `grep "dsa\\|data"` in two, the halves failed to parse, and every
+    such search was asked about (20 questions in eight minutes, 2026-12-05)."""
+    parts: list[str] = []
+    start = index = 0
+    quote = ""
+    while index < len(command):
+        ch = command[index]
+        if quote:
+            if ch == "\\" and quote == '"':
+                index += 2
+                continue
+            if ch == quote:
+                quote = ""
+            index += 1
+            continue
+        if ch == "\\":
+            index += 2
+            continue
+        if ch in "'\"":
+            quote = ch
+            index += 1
+            continue
+        found = _SPLIT.match(command, index)
+        if found and found.end() > index:
+            parts.append(command[start:index])
+            start = index = found.end()
+            continue
+        index += 1
+    parts.append(command[start:])
+    return [p.strip() for p in parts if p.strip()]
+
+
 _REDIRECT = re.compile(r"(?<![<&0-9])(?:\d?>>?|&>)\s*([^\s;&|]+)")
 
 
@@ -226,9 +262,9 @@ class Policy:
     def _parts(self, command: str) -> list[str]:
         inner = [a or b for a, b in _SUBST.findall(command)]
         outer = _SUBST.sub(" ", command)
-        parts = [p.strip() for p in _SPLIT.split(outer) if p.strip()]
+        parts = split_outside_quotes(outer)
         for piece in inner:
-            parts.extend(p.strip() for p in _SPLIT.split(piece) if p.strip())
+            parts.extend(split_outside_quotes(piece))
         return parts
 
     def _part(self, part: str, cwd: str | Path) -> Decision:

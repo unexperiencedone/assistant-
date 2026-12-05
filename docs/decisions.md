@@ -21,6 +21,50 @@ Entry format:
 
 ---
 
+## 2026-12-05 — Tools before the terminal; what Nova made and said is remembered
+
+**Status:** on `advancing_nova`.
+
+**Was it broken?** Yes. Each item below is from the service log for 19:03–20:04.
+- **Opening a fresh folder failed.** A brain cloned a repo, then `open_item` said "no confident
+  match": the index hadn't seen the folder yet. The brain fell back to `xdg-open`.
+- **"No, open it on Chrome"** came right after the instant news answer. It opened the notes on
+  GitHub, because the brain never saw the news reply.
+- **"AI news"** read three political headlines. The topic filter matched "ai" inside "said".
+- **"Open the roadmap you just created"** opened the wrong roadmap. "Not this one" then started
+  20 permission questions about `find | xargs grep "dsa\|…"`: the policy split commands at `|`
+  even inside quotes.
+- **"Yes" to "Want me to open the roadmap?"** was judged talk. The tool-less talk model made up a
+  "ROADMAP.md" and read it out.
+- **"Show me maximize"** pressed it, and "ring the maximize button" was read as a phone call.
+- **The TODAY card** showed the bracketed line written for the brains.
+
+**Decision:**
+- **What Nova made or opened** is noted by `agents/items.py`: tools, terminal clones, mkdir,
+  redirects, xdg-open and reports. The chat brains see the newest six. `open_item` and `find_items`
+  fall back to that list and then to a two-level look in the usual folders.
+- **The brains are told to use their tools first:** `open_item`, `find_items`, and `browse_open`,
+  which now opens local paths in Chrome. Searches are bounded, and no command is repeated with
+  only a number changed.
+- **Answers a brain didn't give** (instant commands, automations, rings) are handed to the next
+  agent turn once, as "said since your last turn".
+- **News topics match whole words**, and "AI" also matches its spelled-out forms.
+- **The policy splits commands only outside quotes.**
+- **"Yes" right after an offer from Nova is a request.** Several lead-in words ("okay now
+  check…") are allowed. The talk model is told it can't open or read anything.
+- **Pointing:** "show me / ring / highlight X (button)" rings X; the tool description says showing
+  never means pressing.
+- **The TODAY card** gets `TodayService.card()`, a readable line.
+
+**Evidence:** `tests/test_intent_and_context.py` (15); full suite 1318 OK. On this machine,
+`items.on_disk("STRIVER-DSA-NOTES")` finds ~/Downloads/STRIVER-DSA-NOTES.
+
+**Undo:** revert the commit. Each part is separate.
+
+**Open:** a live voice run of the same sequence after restart.
+
+---
+
 ## 2026-12-05 — Replies are said for the ear; Part L (speech, talk, AfterThought) in the roadmap
 
 **Status:** on `advancing_nova`.

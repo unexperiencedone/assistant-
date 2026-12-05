@@ -67,16 +67,37 @@ def find_items(ctx: ToolContext, query: str, kind: str = "", limit: int = 5) -> 
         return "The local index is disabled."
     hits = ctx.local_system.find(query, kind=kind or None, limit=min(int(limit), 10))
     if not hits:
+        from . import items
+
+        found = items.on_disk(query, kind)   # made a minute ago: not indexed yet
+        if found is not None:
+            return f"{'folder' if found.is_dir() else 'file'}: {found.name} — {found}"
         return f"Nothing matching '{query}'."
     return "\n".join(f"{h.kind}: {h.name} — {h.path}" for h in hits)
 
 
 def open_item(ctx: ToolContext, query: str, kind: str = "") -> str:
-    if not ctx.local_system:
-        return "The local index is disabled."
-    result = ctx.local_system.open(query, kind=kind or None)
-    if result.ok and result.hit:
+    """The index first (frecency-ranked, 0.5 s); when it has no confident match, what Nova
+    made or opened lately and the usual folders on disk (agents/items.py): a folder
+    cloned a minute ago is not in the index yet, and is exactly what "open it" means."""
+    from . import items
+
+    result = ctx.local_system.open(query, kind=kind or None) if ctx.local_system else None
+    if result is not None and result.ok and result.hit:
+        items.note("opened", result.hit.path)
         return f"Opened {result.hit.name} ({result.hit.path})."
+    found = items.on_disk(query, kind)
+    if found is not None:
+        from ..system.service import launch
+
+        try:
+            launch(str(found))
+        except OSError as exc:
+            return f"Couldn't open {found}: {exc}"
+        items.note("opened", found)
+        return f"Opened {found.name} ({found})."
+    if result is None:
+        return f"Nothing called {query} in the usual folders, and the local index is disabled."
     alternatives = ", ".join(h.name for h in result.alternatives[:3])
     return f"{result.message}{' Closest: ' + alternatives if alternatives else ''}"
 
@@ -264,6 +285,9 @@ def write_report(ctx: ToolContext, title: str, markdown: str) -> str:
     except Exception as exc:
         return f"Report failed: {exc}"
     ctx.reports[title] = (md_path, time.time())
+    from . import items
+
+    items.note("made", md_path, f"report '{title}'")
     done = f"Saved and opened '{title}': {html_path} (Markdown source: {md_path})."
     if notes:
         # Advice, not a refusal: the report is already saved. A model that wants to fix
@@ -418,8 +442,23 @@ def browse_open(ctx: ToolContext, url: str, new_tab: bool = False) -> str:
     extension the answer is a numbered map of what can be acted on, not the page's text.
     """
     url = (url or "").strip()
+    local = Path(os.path.expanduser(url[len("file://"):] if url.startswith("file://") else url))
+    if not url.startswith(("http://", "https://")) and local.is_absolute() and local.exists():
+        # "open it in Chrome" about a folder or file: Chrome shows it, the owner's profile.
+        import subprocess
+
+        from . import items
+        from ..paths import child_env
+
+        try:
+            subprocess.Popen(["google-chrome", "--profile-directory=Default", local.as_uri()], env=child_env(),
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        except OSError as exc:
+            return f"Couldn't start Chrome: {exc}"
+        items.note("opened", local, "in Chrome")
+        return f"Opened {local.name} in Chrome ({local.as_uri()})."
     if not url.startswith(("http://", "https://")):
-        return "Give a full http or https URL."
+        return "Give a full http or https URL, or the full path of a local file or folder."
     try:
         browser = _browser(ctx)
         if _maps(browser):
@@ -773,7 +812,8 @@ TOOLS: dict[str, tuple[Callable[..., str], dict]] = {
         "find_items", "Find apps, files or folders by name, ranked by use.",
         {"query": STRING, "kind": {"type": "string", "enum": ["app", "file", "folder"]}, "limit": {"type": "integer"}}, ["query"])),
     "open_item": (open_item, _schema(
-        "open_item", "Open an app, file or folder on this PC.",
+        "open_item", "Open an app, file or folder on this PC by its name or its full path. Use it, not a "
+        "command, to open anything; it also finds what you made or opened lately.",
         {"query": STRING, "kind": {"type": "string", "enum": ["app", "file", "folder"]}}, ["query"])),
     "find_duplicates": (find_duplicates, _schema(
         "find_duplicates", "Report duplicate files in a folder. Never deletes anything.",
@@ -810,7 +850,9 @@ TOOLS: dict[str, tuple[Callable[..., str], dict]] = {
         ["path", "key", "value"])),
     "point_at": (point_at, _schema(
         "point_at", "Ring a button or control on the real screen, in the app the person is looking at, WITHOUT "
-        "pressing it. Use for 'how do I ...', 'where is ...', 'point me to ...', 'show me where to click'. "
+        "pressing it. Use for 'how do I ...', 'where is ...', 'point me to ...', 'show me ...', 'show me where to "
+        "click'. 'Show', 'where' and 'ring' never mean press: press only when the owner says click, press, tap or "
+        "do it. "
         "`what` is the control: 'close', 'share screen', 'settings'.",
         {"what": STRING}, ["what"])),
     "click_control": (click_control, _schema(
@@ -864,8 +906,9 @@ TOOLS: dict[str, tuple[Callable[..., str], dict]] = {
         "nova_status", "What you are doing now: tasks, recording, drafts, goals, plan.",
         {}, [])),
     "browse_open": (browse_open, _schema(
-        "browse_open", "Open a URL in the user's Chrome. Returns a numbered map of what can be clicked or "
-        "filled. For pages needing JavaScript or a login; try read_page first.",
+        "browse_open", "Open a URL, or the full path of a local file or folder, in the user's Chrome. Returns "
+        "a numbered map of what can be clicked or filled. For pages needing JavaScript or a login, or when the "
+        "owner asks for Chrome; to only read a page, try read_page first.",
         {"url": STRING, "new_tab": {"type": "boolean"}}, ["url"])),
     "browse_read": (browse_read, _schema(
         "browse_read", "Read the open page's text, or one element (ref, text or CSS selector). "

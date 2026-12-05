@@ -989,7 +989,7 @@ class VoiceAssistant:
         facts: dict = {}
         if self.today is not None:
             try:
-                facts["today"] = self.today.context()
+                facts["today"] = self.today.card()
             except Exception:
                 facts["today"] = ""
         if sys.platform.startswith("linux"):

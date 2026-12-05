@@ -132,6 +132,11 @@ class Terminal:
                 while len(self.runs) > KEEP_RUNS:
                     gone, _ = self.runs.popitem(last=False)
                     self.notes.pop(gone, None)
+        if step is not None and tool == "run" and step.exit_code == 0 and step.decision in ("run", "asked-yes"):
+            from ..agents import items
+
+            for verb, path in items.from_command(str(arguments.get("command", "")), step.cwd or str(self.cwd)):
+                items.note(verb, path, "terminal")
         if step is not None:
             self._publish("terminal", tool=tool, decision=step.decision, exit_code=step.exit_code,
                           reason=step.reason)

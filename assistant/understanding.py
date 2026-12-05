@@ -32,7 +32,7 @@ from typing import Any, Callable
 ACT, TALK = "act", "talk"
 
 _ACT_START = re.compile(
-    r"^(?:(?:ok(?:ay)?|so|and|also|then|now|just|alright|right)[\s,]+)?"
+    r"^(?:(?:ok(?:ay)?|so|and|also|then|now|just|alright|right|no|nope|not that|wait)[\s,]+)*"
     r"(?:please\s+|can you\s+|could you\s+|would you\s+|will you\s+|go ahead and\s+|i need you to\s+|i want you to\s+)?"
     r"(?:open|close|launch|start|stop|play|pause|resume|skip|send|email|mail|message|text|call|dial|ring|schedule|"
     r"remind|set|add|remove|delete|cancel|create|make|build|write|draft|post|publish|search|find|look up|google|"
@@ -165,9 +165,27 @@ def by_model(text: str, recent: list[tuple[str, str]], *, api_key: str, model: s
     return Judgement(kind, "model", confidence=confidence)
 
 
+# Nova offered to do something ("Want me to open the roadmap?"); "yes" takes the offer.
+# On 2026-12-05 that "yes" was judged talk, and the tool-less talk model replied "Opening
+# ROADMAP.md…" with a roadmap it made up on the spot.
+_OFFER = re.compile(r"\b(?:want me to|shall i|should i|do you want me to|would you like me to|like me to|"
+                    r"want (?:it|that|them) (?:opened|open|done|saved|played|sent)|may i|can i)\b[^?]*\?\s*$", re.I)
+_YES = re.compile(r"^(?:yes|yeah|yep|yup|sure|ok(?:ay)?|please|go ahead|do it|go for it|haan|ha|han|ji|"
+                  r"yes please|sure thing|of course|definitely|why not|alright)(?:[\s,]+(?:please|do it|go ahead|nova))*[\s!.]*$",
+                  re.I)
+
+
+def takes_offer(text: str, recent: list[tuple[str, str]]) -> bool:
+    """A yes to an action Nova just offered."""
+    last = next((what for who, what in reversed(recent) if who == "Nova"), "")
+    return bool(_YES.match(_clean(text))) and bool(_OFFER.search(last.strip()))
+
+
 def judge(text: str, recent: list[tuple[str, str]], conversing: bool,
           ask_model: Callable[[str, list[tuple[str, str]]], Judgement | None] | None = None) -> Judgement:
     """The decision for one turn. Never raises; always answers."""
+    if takes_offer(text, recent):
+        return Judgement(ACT, "rule", confidence=0.9, notes=["takes the offer"])
     ruled = by_rules(text, conversing)
     if ruled is not None:
         return ruled

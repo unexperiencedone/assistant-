@@ -315,7 +315,15 @@ _RULES: list[tuple[str, re.Pattern[str]]] = [
                      r"|^(?:just\s+)?point\s+(?:me\s+)?(?:at|to|out)\s+(?:the\s+)?(?P<what4>.{2,90}?)[?.!]*$"
                      r"|^(?:just\s+)?(?:draw|mark|ring|circle|highlight|show\s+me)\s+(?:me\s+)?where\s+(?:to|i\s+(?:should|can))\s+"
                      r"(?:click|press|tap)(?:\s+(?:to|for)\s+(?P<what5>.{2,60}?))?[?.!]*$"
-                     r"|^show\s+me\s+the\s+(?P<what6>.{2,60}?)\s+(?:button|option|icon|setting|menu|tab|toggle|switch|control)[?.!]*$"),
+                     r"|^show\s+me\s+the\s+(?P<what6>.{2,60}?)\s+(?:button|option|icon|setting|menu|tab|toggle|switch|control)[?.!]*$"
+                     # "ring the maximize button" was a phone call to "maximize", and "show
+                     # me maximize" went to a brain that pressed it (2026-12-05). Showing is
+                     # never pressing.
+                     r"|^(?:(?:no|nah|just)[,.!]?\s+)*(?:show|highlight|circle|mark|ring)\s+(?:me\s+)?(?:the\s+)?(?P<what7>.{2,60}?)\s+"
+                     r"(?:button|option|icon|menu|tab|toggle|switch|control)[?.!]*$"
+                     r"|^(?:(?:no|nah|just)[,.!]?\s+)*(?:highlight|circle)\s+(?:the\s+)?(?P<what8>.{2,60}?)[?.!]*$"
+                     r"|^(?:(?:no|nah|just)[,.!]?\s+)*show\s+me\s+(?:the\s+)?(?P<what9>minimi[sz]e|maximi[sz]e|close|settings|menu|"
+                     r"share(?:\s+screen)?|mute|unmute|back|search|send|download|upload|save|print)(?:\s+one)?[?.!]*$"),
         ("click_on_screen", r"^(?:click|press|tap|hit)\s+(?:on\s+)?(?:the\s+)?(?P<what>(?!it\b|that\b).{2,60}?)(?:\s+button)?[.!]*$"),
         # Local computer commands (handled by assistant/system/voice.py; they fall
         # through to the agent when nothing on disk matches confidently).

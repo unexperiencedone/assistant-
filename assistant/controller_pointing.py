@@ -75,11 +75,12 @@ class PointingCommands:
 
     # -- "how do I ...", "where is the ... button" -------------------------------------------
     def _intent_point_at(self, text: str, what: str = "", what2: str = "", what3: str = "", what4: str = "",
-                         what5: str = "", what6: str = "") -> None:
+                         what5: str = "", what6: str = "", what7: str = "", what8: str = "",
+                         what9: str = "") -> None:
         if not self._pointing_on():
             self.dispatch(text, command=text)
             return
-        query = what or what2 or what3 or what4 or what5 or what6 or text
+        query = what or what2 or what3 or what4 or what5 or what6 or what7 or what8 or what9 or text
         if not pointing._terms(query):
             query = pointing.wanted(text)   # "where are the settings": the rule kept only "the"
         if not pointing._terms(pointing.without_app(query, None)):

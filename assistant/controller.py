@@ -224,6 +224,12 @@ class Controller(CaptureCommands, PointingCommands):
         from collections import deque
 
         self._recent: deque = deque(maxlen=12)
+        # What was said since the last agent turn started, so the next turn can be told
+        # about answers it never saw: an instant command's news headlines, a ring on the
+        # screen, a song started. Without it "no, open it on Chrome" right after the news
+        # went to the notes the brain had last talked about (2026-12-05).
+        self._unseen: deque = deque(maxlen=8)
+        self._agent_replying = False
         self.normalised: Normalised | None = None   # the request being handled, cleaned once
         self._frame_runner = None   # assistant.commands.run.FrameRunner, built with the catalogue
         # Addressing (assistant/addressing.py): the owner talking to someone else, the last
@@ -248,6 +254,8 @@ class Controller(CaptureCommands, PointingCommands):
         """
         heard = text if spoken is None else spoken
         self._recent.append(("Nova", fish_tts.strip_tags(text)[:300]))
+        if not self._agent_replying:      # a brain already knows its own answer
+            self._unseen.append(("Nova", fish_tts.strip_tags(text)[:300]))
         # Delivery tags ([chuckle], [long pause]) are instructions to the voice, not
         # words: they go to the speaker and never to the screen.
         self.bus.publish("transcript", role="assistant", text=fish_tts.strip_tags(text),
@@ -332,6 +340,7 @@ class Controller(CaptureCommands, PointingCommands):
                 return
         self.bus.publish("transcript", role="user", text=text, source=source)
         self._recent.append(("You", text[:300]))
+        self._unseen.append(("You", text[:300]))
 
         # A question a job is blocked on comes before everything: "the second one",
         # "say the options again", "never mind". A reply that names no option but is an
@@ -887,7 +896,11 @@ class Controller(CaptureCommands, PointingCommands):
             spoken = self._failure_reason(backend, result) if not result.ok else (
                 f"{backend.label} finished but didn't report anything. Check the canvas to see what it did.")
             shown = self._failure_reason(backend, result, short=False) if not result.ok else spoken
-        self.say(prefix + shown, spoken=prefix + spoken)
+        self._agent_replying = True
+        try:
+            self.say(prefix + shown, spoken=prefix + spoken)
+        finally:
+            self._agent_replying = False
         if system_asks:
             self._ask_system(*system_asks[0])   # one at a time; the rest can be asked for again
         if asked_for:
@@ -1077,11 +1090,15 @@ class Controller(CaptureCommands, PointingCommands):
         # has to look up what day it is (assistant/today).
         # Asked straight out of a conversation: the brain doing it may not have been in
         # it (talk runs on the free model), so it is handed the last few turns.
+        unseen = self._unseen_since_last_turn(text)
         if self._talked_since_dispatch:
             self._talked_since_dispatch = False
             recent = self._recent_exchange()
             if recent:
                 prompt = f"The conversation this request came out of:\n{recent}\n\nRequest: {prompt}"
+        elif unseen:
+            prompt = (f"Said since your last turn, answered without you (so a short follow-up like \"open it\" "
+                      f"or \"not that one\" is most likely about the latest of these):\n{unseen}\n\nRequest: {prompt}")
         # Asked over another app: what was on that screen, for this question only.
         if self.screen_context and self.screen_context[0] == text:
             prompt = f"{self.screen_context[1]}\n\nQuestion: {prompt}"
@@ -1907,6 +1924,18 @@ class Controller(CaptureCommands, PointingCommands):
         self.say("Closed it.")
 
     # -- reviewing what Nova wrote for itself (automation/staging.py) ------------------
+    def _unseen_since_last_turn(self, text: str) -> str:
+        """The lines said since the last agent turn began, when at least one of them is an
+        answer no agent gave (an instant command, an automation, a ring on the screen).
+        Cleared each time, so each turn hears about them once."""
+        lines = list(self._unseen)
+        self._unseen.clear()
+        if lines and lines[-1] == ("You", text[:300]):
+            lines = lines[:-1]                     # the request itself is said below
+        if not any(who == "Nova" for who, _ in lines):
+            return ""
+        return "\n".join(f"{who}: {what}" for who, what in lines[-6:])
+
     def _recent_exchange(self, turns: int = 4) -> str:
         """The last few things said, for a session that is about to start from nothing."""
         lines = [f"{who}: {what}" for who, what in list(self._recent)[-turns * 2:]]
