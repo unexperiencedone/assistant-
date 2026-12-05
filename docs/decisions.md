@@ -21,6 +21,45 @@ Entry format:
 
 ---
 
+## 2026-12-05 — A key never leaves the machine; at most two questions per job
+
+**Status:** on `advancing_nova`.
+
+**Was it broken?** Yes. Asked for a DSA roadmap, NVIDIA asked ten multiple-choice questions
+in three minutes. The tenth asked the owner to paste a Notion integration token, and the turn
+ended without the roadmap. Seventeen minutes later the owner pasted the token. It went to Groq,
+into the transcript and history, the usage log, AfterThought and the panel state.
+
+**Decision:**
+- `assistant/secrets_guard.py` recognises keys:
+  - known prefixes: ntn_, gsk_, nvapi-, sk-or-, ghp_, AIza, AKIA, xox, sk-, private keys;
+  - any long random string of letters and digits (not a git hash, not a link);
+  - "password is …".
+- What was heard or typed with a key in it is shown and remembered blanked. It goes to no brain.
+  Nova offers to save a known key in `.env` under its name (yes/no), with the file at mode 600.
+  `dispatch` blanks keys too, whatever path a request took.
+- `ask_user` refuses a question that asks for a key, and allows two questions per job. After
+  that it tells the brain to take the recommended options and deliver.
+- Every brain's prompt (chat brains, Claude, Antigravity) says: never ask for or repeat a key,
+  name the .env variable instead. Deliver the thing asked for first; setup comes after, as one
+  line.
+- The leaked token was blanked in `history.db` (10 rows, search index rebuilt, vacuumed),
+  `usage.db` (1), `afterthought.db` (3), `state.json` and the Groq turn log, with Nova stopped.
+  The owner is revoking it; that is what makes the Groq copy harmless.
+
+**A mistake on the way, recorded:** the first version of the controller test patched the
+wrong `APP_DIR` and wrote its made-up token into the real `.env`. It was caught at once and the
+one appended line removed. No other line was touched, and no `NOTION_TOKEN` existed before. The
+test now replaces `_env_file`, and a module guard fails any test that would write the real
+`.env`.
+
+**Evidence:** `tests/test_secrets_guard.py` (7); full suite 1329 OK; real `.env` checksum
+unchanged across the suite.
+
+**Undo:** revert the commit.
+
+---
+
 ## 2026-12-05 — "Open news in Chrome" opens it; a reply to a brain's question goes back to it
 
 **Status:** on `advancing_nova`.

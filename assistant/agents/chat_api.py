@@ -322,6 +322,12 @@ class ChatAgent(AgentBackend):
             prompt += REPORT_STANDARD.replace("{today}", time.strftime("%Y-%m-%d"))
         from . import items
 
+        from .. import secrets_guard
+
+        prompt += secrets_guard.ASK_RULE
+        prompt += ("\n- Deliver what was asked for in this turn. A choice you could ask about has a recommended "
+                   "answer: use it and say so. Setup that needs the owner (a key, a sign-in) comes after the thing "
+                   "itself, as one line of what to do next.")
         made = items.spoken_list()
         if made:
             prompt += "\n\n" + made

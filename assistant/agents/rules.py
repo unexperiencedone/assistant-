@@ -98,5 +98,8 @@ def session_instructions(assistant_name: str, workspace: Path) -> str:
         inside_repo = workspace.resolve() == APP_DIR and (APP_DIR / "AGENTS.md").exists()
     except OSError:
         inside_repo = False
+    from .. import secrets_guard
+
+    text += secrets_guard.ASK_RULE   # Claude and Antigravity too, not only the chat brains
     ref = "" if inside_repo else quick_reference()
     return f"{text}\n\n{ref}" if ref else text

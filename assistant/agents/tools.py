@@ -55,6 +55,7 @@ class ToolContext:
     researcher: Callable[[str], str] | None = None  # assistant.research: the checked research pipeline
     clarify: Any = None               # assistant.clarify.ClarifyService: ask the owner a question
     terminal: Any = None              # assistant.driver.hand.Terminal: bash, every command checked
+    asked: dict = field(default_factory=dict)   # task id -> questions asked so far (ask_user)
 
 
 def _text(value: Any) -> str:
@@ -227,9 +228,29 @@ def read_file(ctx: ToolContext, path: str, start: int = 0, limit: int = 6000) ->
     return f"{target} ({len(text)} characters)\n\n{chunk}{tail}"
 
 
+MAX_QUESTIONS = 2
+
+
 def ask_user(ctx: ToolContext, question: str, options: list | None = None, risky: bool = False,
              multi: bool = False) -> str:
-    """Ask the owner one question and wait for the answer (voice, the panel, or a key)."""
+    """Ask the owner one question and wait for the answer (voice, the panel, or a key).
+
+    At most MAX_QUESTIONS per job, and never one asking for a key: on 2026-12-05 a roadmap
+    request got ten questions in three minutes, the last asking for a Notion token to be
+    pasted, and then no roadmap at all."""
+    from .. import secrets_guard
+    from ..driver.hand import current_task
+
+    if secrets_guard.asks_for_secret(question):
+        return ("Not asked: never ask for a key or password in conversation. Tell the owner which .env name "
+                "it goes in (for example NOTION_TOKEN) and finish everything that doesn't need it.")
+    task = current_task() or "?"
+    if ctx.asked.get(task, 0) >= MAX_QUESTIONS:
+        return (f"Not asked: you have asked {MAX_QUESTIONS} questions in this job already. Go on with the "
+                "recommended choices, finish what was asked for, and say which choices you made.")
+    ctx.asked[task] = ctx.asked.get(task, 0) + 1
+    if len(ctx.asked) > 50:
+        ctx.asked.pop(next(iter(ctx.asked)))
     if ctx.clarify is None:
         return "There is no way to ask the user from here; make the most reasonable choice and say which."
     try:
@@ -884,7 +905,8 @@ TOOLS: dict[str, tuple[Callable[..., str], dict]] = {
         {"path": STRING, "start": {"type": "integer"}, "limit": {"type": "integer"}}, ["path"])),
     "ask_user": (ask_user, _schema(
         "ask_user", "Ask the user one question and wait for the answer. Only when you are blocked on a decision "
-        "that is genuinely theirs and you can't resolve it from the request or a sensible default. Give 2 to 4 "
+        "that is genuinely theirs and you can't resolve it from the request or a sensible default; at most two "
+        "questions per job, then go with your recommendations and deliver. Never for a key or password. Give 2 to 4 "
         "mutually exclusive options as 'Label: one-line description', your recommended one FIRST. Set risky when "
         "a choice sends, deletes or spends something.",
         {"question": STRING, "options": {"type": "array", "items": STRING},

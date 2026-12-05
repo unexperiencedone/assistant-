@@ -28,6 +28,7 @@ from .controller_capture import CaptureCommands
 from .controller_pointing import PointingCommands
 from .events import EventBus
 from .intents import LOCAL_INTENTS, Intent, match_intent, names_wake_word, normalize, strip_wake_word
+from . import secrets_guard
 from .normalise import Normalised, normalise
 from . import addressing, matching, persona, progress, reader, understanding
 from pathlib import Path
@@ -343,6 +344,11 @@ class Controller(CaptureCommands, PointingCommands):
             if not text.strip():
                 self.say("Yes?")  # ends in "?", so the next phrase needs no wake word
                 return
+        # A key or password never reaches the transcript, the history or a brain.
+        secret = secrets_guard.find(text)
+        if secret is not None:
+            self._on_secret(secret, text, source)
+            return
         self.bus.publish("transcript", role="user", text=text, source=source)
         self._recent.append(("You", text[:300]))
         self._unseen.append(("You", text[:300]))
@@ -1074,6 +1080,9 @@ class Controller(CaptureCommands, PointingCommands):
 
         `brain` pins the agent (a standing goal only Claude can do). It runs in its own
         session and leaves the brain you are talking to selected."""
+        text = secrets_guard.scrub(text)   # a key never reaches a brain, whatever path it took
+        if command:
+            command = secrets_guard.scrub(command)
         # A running automation never blocks the agent: separate threads, separate work.
         # Errands run alongside anything; two big jobs at once never do.
         weight = triage.weight(text, executing_plan)
@@ -1939,6 +1948,35 @@ class Controller(CaptureCommands, PointingCommands):
         self.say("Closed it.")
 
     # -- reviewing what Nova wrote for itself (automation/staging.py) ------------------
+    def _on_secret(self, secret, text: str, source: str) -> None:
+        """Shown and remembered with the key blanked; offered a place in .env; sent nowhere."""
+        shown = secrets_guard.scrub(text)
+        self.bus.publish("transcript", role="user", text=shown, source=source)
+        self._recent.append(("You", shown[:300]))
+        self.bus.log("a secret was given: kept out of the transcript, the history and every brain")
+        if not secret.env_name:
+            self.say("That looks like a key or password, so I haven't sent it anywhere or kept it. "
+                     "If a job needs it, put it in the .env file and ask me again.")
+            return
+        value, name, service = secret.value, secret.env_name, secret.service
+
+        def on_answer(yes: bool) -> str:
+            if not yes:
+                return "Okay, I've dropped it."
+            try:
+                secrets_guard.save_to_env(self._env_file(), name, value)
+            except (OSError, ValueError) as error:
+                return f"I couldn't save it: {error}."
+            return f"Saved as {name} in the .env file. Ask me again for what needed it."
+
+        self._pending_offer = ("", on_answer)
+        self.say(f"That's a {service} key. I haven't sent it anywhere. Save it in the .env file as {name}?")
+
+    def _env_file(self) -> Path:
+        from .paths import APP_DIR
+
+        return APP_DIR / ".env"
+
     AGENT_ANSWER_SECONDS = 120
     AGENT_ANSWER_WORDS = 8
     # Said right after a question, these still mean themselves: "pause", "stop", "louder".
