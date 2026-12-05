@@ -451,6 +451,11 @@ class VoiceAssistant:
         self.controller.creator_voice = self.creator_voice   # "I created you" is checked by voice
         self.controller.hide_canvas = self.hide_canvas
         self.controller.notifications = self.notifications   # "what did I miss", answered locally
+        # The online brains' terminal: its commands show in the live view, and a run that
+        # worked becomes a proposed automation (assistant/driver/promote.py).
+        self.controller.terminal = getattr(self, "terminal", None)
+        if self.controller.terminal is not None:
+            self.controller.terminal.bus = self.bus
         # The owner's standing rule: a project posted on LinkedIn also gets its portfolio
         # articles. The showcase calls this right after it stages a project post.
         showcase = getattr(self.publisher, "showcase", None) if self.publisher else None

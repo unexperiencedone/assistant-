@@ -33,6 +33,47 @@ couldn't finish. Claude and agy are unchanged.
 - Every command is logged to `data/driver/nova-<date>.jsonl`.
 - Off switch: `[driver] enabled = false`.
 
+### The live view
+
+Each command shows in the live view (orb panel, monitor, `nova_status`) as it runs,
+by its own text (`wpctl get-volume @DEFAULT_AUDIO_SINK@`, not "run command"). When it
+ends, the line says how: `exit 0`, `exit 1`, `timed out`, `you said no`, `refused: …`.
+While Nova waits for a yes, the line reads "waiting for your yes to run `…`". The
+terminal knows which task a command belongs to from its thread (`agent-<task id>`) and
+publishes a `terminal` bus event with that id, so the live graph keeps one lane per task.
+
+### From a run to an automation (`driver/promote.py`)
+
+When a request done through the terminal repeats (`[promotion] auto_after`, default 3)
+or the owner says "remember that", the proposal is written from the commands that
+actually ran, with no model turn:
+
+| Kept | Dropped |
+|---|---|
+| commands that ran without asking and exited 0 | failed commands, probes (`which`, `--help`, a bare `cd`), repeats |
+| every action, and the reads after the last one (the check) | reads before the last action (the brain finding its way) |
+
+- **Not proposed** (the request goes the usual way, a turn asked to write it): a run
+  that needed a yes (an automation runs unattended), an action nothing checked
+  afterwards, a file changed with `edit_file`/`toml_set`, more than 6 commands, or a
+  proposal the review (`automation/review.py`) refuses. The log says which.
+- **The slot.** The part of the request that varies becomes `{what}` when the commands
+  use it as data: a number (`set-volume … "{what}"%`), several words, a path piece
+  (`~/Desktop/"{what}"`), or quoted text. A lone plain word is not (it is as often the
+  command's own vocabulary: `nmcli dev wifi`), and case must match, because speech
+  arrives lower case.
+- **The kind of request.** The free brains seldom add the `[[TASK: …]]` tag. Without it,
+  the commands name the kind (`terminal_wpctl_set_volume`), so "volume to 40" and
+  "volume to 60" count as repeats of one thing.
+- **Running it.** A `command` step goes through the same policy again with the values
+  filled in. Anything it would ask about or refuse stops the step, because nobody is
+  there to say yes. A slot's value reaches bash only as an environment variable
+  (`${NOVA_SLOT_what}`), so what was said can never become a second command.
+
+The proposal lands in `automations/pending/<task_type>.toml` with a header saying when
+it ran, on which brain, and what the answer was. "Keep that automation" puts it in
+service.
+
 ## Use
 
 ```bash
@@ -67,8 +108,8 @@ A compound command is as strict as its strictest part. The shell's environment h
 every variable that looks like a secret removed, so `env` shows no key. This is a
 seatbelt, not a sandbox: `permissions.py` stays the authority.
 
-Questions go to the terminal for now (`--yes-to-nothing` answers no to all); J3 asks
-them by voice.
+Under `nova driver`, questions go to the terminal (`--yes-to-nothing` answers no to
+all); inside Nova they are asked by voice.
 
 ## When a run goes wrong
 

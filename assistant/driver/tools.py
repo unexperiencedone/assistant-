@@ -58,6 +58,8 @@ class Step:
     result: str
     decision: str = "run"        # run | asked-yes | asked-no | refused | dry-run
     reason: str = ""
+    exit_code: int | None = None # a run's exit status (None: not run, or timed out)
+    cwd: str = ""                # the folder a run started in
 
 
 @dataclass
@@ -102,8 +104,9 @@ class Toolbox:
         except Exception as exc:   # a tool that throws must not end the task
             return f"{name} failed: {exc}"
 
-    def _record(self, tool: str, arguments: dict, result: str, how: str = "run", reason: str = "") -> str:
-        self.steps.append(Step(tool, arguments, result, how, reason))
+    def _record(self, tool: str, arguments: dict, result: str, how: str = "run", reason: str = "",
+                exit_code: int | None = None, cwd: str = "") -> str:
+        self.steps.append(Step(tool, arguments, result, how, reason, exit_code, cwd))
         return result
 
     def t_run(self, command: str = "") -> str:
@@ -111,8 +114,9 @@ class Toolbox:
         ok, how = self._allowed(decision, f"run `{command}`")
         if not ok:
             return self._record("run", {"command": command}, self._blocked(how, decision, command), how, decision.reason)
+        started_in = self.session.cwd
         ran = self.session.run(command)
-        return self._record("run", {"command": command}, ran.text(), how, decision.reason)
+        return self._record("run", {"command": command}, ran.text(), how, decision.reason, ran.exit_code, started_in)
 
     def t_read_file(self, path: str = "", start: int = 1, lines: int = READ_LINES) -> str:
         decision = self.policy.reading(path)

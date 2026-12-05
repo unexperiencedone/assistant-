@@ -211,3 +211,65 @@ class Policy:
         if program.startswith("./") or "/" in words[0]:
             return Decision(ASK, f"runs {words[0]}")
         return Decision(ASK, f"`{program}` is not a program I know to be safe")
+
+
+# -- does a command only look? -------------------------------------------------------------
+# For saved automations (driver/promote.py): a command that only reads is a check, one that
+# changes anything is an action, and an automation must check after its last action.
+_READ_VERBS = {
+    "wpctl": {"get-volume", "status", "inspect"},
+    "pactl": {"list", "info", "get-default-sink", "get-default-source", "get-sink-volume", "get-sink-mute"},
+    "playerctl": {"status", "metadata", "position", "-l", "--list-all"},
+    "gsettings": {"get", "list-keys", "list-schemas", "list-recursively", "range", "describe", "writable"},
+    "gio": {"info", "list", "mime"},
+    "git": _READ_SUBCOMMANDS["git"] - {"branch", "remote", "config"},
+    "systemctl": _READ_SUBCOMMANDS["systemctl"],
+}
+_NOVA_READS = {("sysindex", "find"), ("sysindex", "stats"), ("sysindex", "top"), ("sysindex", "dupes"),
+               ("ui", "controls"), ("ui", "read"), ("macro", "list"), ("web", "status"), ("usage", ""),
+               ("stats", ""), ("permissions", ""), ("models", "")}
+_NMCLI_ACTS = {"up", "down", "connect", "disconnect", "delete", "modify", "add", "on", "off", "rescan", "reload",
+               "edit", "import", "reapply", "set"}
+
+
+def _part_reads(part: str) -> bool:
+    try:
+        words = shlex.split(part, comments=True)
+    except ValueError:
+        return False
+    while words and re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", words[0]):
+        words = words[1:]
+    if not words:
+        return True
+    program = os.path.basename(words[0])
+    if program in ("time", "timeout", "nice", "env", "xargs") and len(words) > 1:
+        rest = words[1:]
+        if program == "timeout" and re.match(r"^\d", rest[0]):
+            rest = rest[1:]
+        while rest and rest[0].startswith("-"):
+            rest = rest[1:]
+        return _part_reads(shlex.join(rest)) if rest else True
+    args = [w for w in words[1:] if not w.startswith("-")]
+    if program == "nova":
+        first, second = (args + ["", ""])[:2]
+        return (first, second) in _NOVA_READS or (first, "") in _NOVA_READS
+    if program == "nmcli":
+        return not any(w in _NMCLI_ACTS for w in words[1:])
+    if program in _READ_VERBS:
+        verbs = _READ_VERBS[program]
+        return words[1] in verbs if len(words) > 1 and words[1] in verbs else bool(args and args[0] in verbs)
+    if program == "sed":
+        return not any(w.startswith("-i") for w in words[1:])
+    return program in READ_ONLY and program not in ("xargs", "env", "time")
+
+
+def reads_only(command: str) -> bool:
+    """True when nothing in the command changes anything: every part of it only looks.
+    Unknown programs, redirects into files and anything the policy would ask about all
+    count as changing something."""
+    command = (command or "").strip()
+    if not command or any(p.search(command) for p, _ in _ASK_WORDS) or _RM.search(command):
+        return False
+    if any(target != "/dev/null" for target in _REDIRECT.findall(command)):
+        return False
+    return all(_part_reads(part) for part in Policy()._parts(command))

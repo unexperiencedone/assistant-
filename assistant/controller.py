@@ -196,7 +196,10 @@ class Controller(CaptureCommands, PointingCommands):
         # automation, the automation currently running (for fallback on failure), fixes
         # queued for a background turn once its fallback succeeds, and what the last
         # successful agent request was (for "remember that").
-        self._pending_promotion: tuple[str, str] | None = None
+        self._pending_promotion: tuple[str, str, str] | None = None   # (task type, request, task id)
+        # The online brains' terminal (assistant/driver/hand.py), set by the app: a run
+        # that worked there is proposed as an automation straight from its commands.
+        self.terminal = None
         # A phone action waiting on a yes: (action, args, how to describe it).
         self._pending_phone: tuple[str, dict, str] | None = None
         # An administrator task an agent asked for ([[SYSTEM: ...]]), waiting on your yes
@@ -214,6 +217,7 @@ class Controller(CaptureCommands, PointingCommands):
         self._macro_fixes: dict[str, dict] = {}
         self._last_command = ""
         self._last_task_type = ""
+        self._last_task_id = ""
         # The last few exchanges, so a task that starts its own session can be told
         # what was just said rather than beginning with nothing.
         from collections import deque
@@ -776,6 +780,12 @@ class Controller(CaptureCommands, PointingCommands):
         # Strip Claude's own [[TASK: type]] tag (AGENTS.md section 12) before anything
         # below speaks or shows the reply.
         task_type, result.summary = promotion.extract_task(result.summary)
+        if not task_type and result.ok and self.terminal is not None and task_id:
+            # The free brains seldom tag their work; what they ran through the terminal
+            # names the kind of request instead (driver/promote.py), so repeats still count.
+            from .driver.promote import task_shape
+
+            task_type = task_shape(self.terminal.steps_for(task_id))
         # Numbered next actions for the overlay ([[CHOICES: a | b | c]]): shown as
         # buttons, never read aloud.
         choices = CHOICES.search(result.summary or "")
@@ -819,7 +829,9 @@ class Controller(CaptureCommands, PointingCommands):
             result.summary = system_root.strip_markers(result.summary)
         if result.ok and command:
             self._remember_command(command)  # only requests that worked teach the quick actions
-            self._last_command, self._last_task_type = command, task_type
+            self._last_command, self._last_task_type, self._last_task_id = command, task_type, task_id
+            if self.terminal is not None and task_id:
+                self.terminal.note(task_id, brain=backend.label, answer=result.summary)
         # What worked, so the cheap tier can do this one next time (docs/recipes.md).
         # Recorded after the tag is extracted, because the tag is the key it is stored under.
         if self.recipes and task_type and command:
@@ -837,7 +849,7 @@ class Controller(CaptureCommands, PointingCommands):
             decision = self.promotion.record(task_type, command, result.data.get("cost_usd"),
                                              result.data.get("turns"), result.seconds)
             if decision == promotion.DECISION_AUTO:
-                self._queue_automation_write(task_type, command)
+                self._queue_automation_write(task_type, command, task_id)
             elif decision == promotion.DECISION_ASK and promotion.taught_itself(result.summary):
                 # It just taught Nova something as part of this very turn. Asking to be
                 # taught, one sentence later, is the question nobody wants.
@@ -880,7 +892,7 @@ class Controller(CaptureCommands, PointingCommands):
         if asked_for:
             self._run_phone_markers(asked_for)
         elif decision == promotion.DECISION_ASK:
-            self._pending_promotion = (task_type, command)
+            self._pending_promotion = (task_type, command, task_id)
             self.say("That one took a bit. Want me to save it as an instant command for next time?")
 
         self._start_waiting()
@@ -909,20 +921,61 @@ class Controller(CaptureCommands, PointingCommands):
             self._macro_fixes[task_id] = {**ctx, "step": data.get("step"), "error": data.get("error") or data.get("text", "")}
 
     def _resolve_pending_promotion(self, yes: bool) -> None:
-        task_type, command = self._pending_promotion
+        task_type, command, *rest = self._pending_promotion
+        task_id = rest[0] if rest else ""
         self._pending_promotion = None
         if yes:
-            self._queue_automation_write(task_type, command)
+            self._queue_automation_write(task_type, command, task_id)
             self.say("Okay, saving it.")
         else:
             if self.promotion:
                 self.promotion.mark_asked(task_type)
             self.say("No problem, I'll keep asking each time for now.")
 
-    def _queue_automation_write(self, task_type: str, command: str) -> None:
+    def _queue_automation_write(self, task_type: str, command: str, task_id: str = "") -> None:
         if self.promotion:
             self.promotion.mark_promoted(task_type)
+        if self._propose_from_terminal(task_type, command, task_id):
+            return
         self.dispatch(promotion.write_prompt(task_type, command), label=f"learning: {task_type}")
+
+    def _propose_from_terminal(self, task_type: str, command: str, task_id: str) -> bool:
+        """A request the online brain did through the terminal (roadmap J3): its commands
+        are on record, so the proposal is written from them, with no model turn and nothing
+        recalled from memory (driver/promote.py). False when there is no such run, or it
+        can't be one (it needed a yes, never checked its result, or fails review); the
+        request then takes the usual way, a turn asked to write it."""
+        if self.terminal is None or not task_id:
+            return False
+        steps = self.terminal.steps_for(task_id)
+        if not any(getattr(s, "tool", "") == "run" for s in steps):
+            return False
+        from .automation import review, staging
+        from .driver import promote
+
+        notes = self.terminal.notes.get(task_id, {})
+        proposal, why = promote.propose(task_type, command, steps, answer=notes.get("answer", ""),
+                                        brain=notes.get("brain", ""))
+        folder = self._staging_folder()
+        if proposal is not None and folder is not None:
+            why = review.verdict(proposal.text, match_intent)
+            target = staging.path_for(folder, task_type) if not why else None
+            if target is not None:
+                try:
+                    target.write_text(proposal.text, encoding="utf-8")
+                except OSError as exc:
+                    why = f"couldn't write {target.name} ({type(exc).__name__})"
+                else:
+                    self.bus.log(f"proposed automations/pending/{target.name} from the terminal run: "
+                                 + " && ".join(proposal.commands)[:160])
+                    self.say(f"I've written that up as an automation from the commands that worked. "
+                             f"Say keep that automation to use it.")
+                    return True
+            elif not why:
+                why = f"{task_type!r} isn't a safe file name"
+        self.bus.log(f"couldn't propose {task_type} from the terminal run ({why or 'automations are off'}); "
+                     "asking for it the usual way", "warn")
+        return False
 
     def _queue_automation_fix(self, ctx: dict) -> None:
         prompt = promotion.fix_prompt(ctx["macro_name"], ctx["macro_path"], ctx["utterance"], ctx.get("step"),

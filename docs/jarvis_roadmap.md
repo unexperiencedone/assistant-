@@ -225,7 +225,7 @@ Table 1 is the whole plan. Do them in this order unless a dependency says otherw
 | H2 | Knowing the owner's voice in a noisy room | — | M | todo |
 | J1 | The driver core (branch `advancing_nova`) | — | M | done 2026-12-05 |
 | J2 | The desktop vocabulary and its evals | J1 | M | todo |
-| J3 | Brains act through the driver | J1, J2 | M | in progress (tools + voice asks done 2026-12-05; promotion, live slice open) |
+| J3 | Brains act through the driver | J1, J2 | M | in progress (tools, voice asks, live view, promotion done 2026-12-05; the week of `nova usage` open) |
 | J4 | Yesterday and today, in one answer | — | M | todo |
 | K1 | OCR targets for pointing | — | M | todo |
 | K2 | Icon controls by a vision model | K1 | M | todo |

@@ -1133,7 +1133,9 @@ def call(ctx: ToolContext, name: str, arguments: dict[str, Any]) -> str:
 
 def describe_call(name: str, arguments: dict[str, Any]) -> str:
     """One-line summary for the canvas."""
-    for key in ("query", "phrase", "task", "title", "window", "folder", "filter"):
+    if name == "toml_set" and arguments.get("key"):
+        return f"{arguments['key']} = {arguments.get('value', '')} in {Path(str(arguments.get('path', ''))).name}"[:90]
+    for key in ("command", "query", "phrase", "task", "title", "window", "folder", "filter"):
         if arguments.get(key):
             value = str(arguments[key])
             return value if len(value) <= 90 else value[:87] + "..."

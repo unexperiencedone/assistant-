@@ -92,12 +92,12 @@ def problems(text: str, matches_intent: Callable[[str], Any] | None = None) -> l
     found.extend(_step_problems(steps, declared))
     # Roadmap B1: an automation that never looks at the result can only ever be
     # "unverified", and its success line would claim what nobody saw.
-    from .outcome import ACTS, proves_itself
+    from .outcome import is_act, proves_itself
 
-    if steps and any(isinstance(s, dict) and s.get("do") in ACTS for s in steps) and not proves_itself(steps):
+    if steps and any(is_act(s) for s in steps) and not proves_itself(steps):
         found.append("no step checks the result after the last action (wait_title with changed_from, "
                      "wait_value, browser_wait, wait_window, expect_window, media with expect, "
-                     "or read with contains), so it could never be verified")
+                     "read with contains, or a command that reads with save_as), so it could never be verified")
     return found
 
 

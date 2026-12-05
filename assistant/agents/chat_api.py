@@ -112,7 +112,11 @@ TERMINAL_RULE = (
     "\n- Anything on this machine that no specific tool covers (media, volume, settings, network, apps, "
     "windows, files, services, a config value, git status): do it yourself with run_command, one command "
     "at a time, reading each result, and check that it worked before you say so. It is fast and free. "
-    "If the owner says no to a command, don't retry it; say what you didn't do.")
+    "If the owner says no to a command, don't retry it; say what you didn't do."
+    "\n- When run_command finished a general, repeatable kind of request (not a one-off, not small talk), end "
+    "your reply with a hidden tag on its own line: [[TASK: task_type]], a short snake_case name for the kind "
+    "of request (\"set_volume\", \"wifi_status\"), not its details. It is stripped before anything is said; "
+    "once a kind repeats, the commands that worked become an instant automation.")
 
 
 def with_terminal(rule: str) -> str:

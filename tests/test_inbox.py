@@ -5,6 +5,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from assistant.events import EventBus
 from assistant.inbox import InboxService
@@ -32,6 +33,11 @@ class Inbox(unittest.TestCase):
         self.publisher.gate.register("linkedin_post", lambda d: (self.sent.append(d["id"]) or (True, "Posted.")))
         (self.root / "automations" / "pending").mkdir(parents=True)
         self.inbox = InboxService(self.bus, publisher=self.publisher, automations=self.root / "automations")
+        # The owner's real LinkedIn sign-in (data/) must not leak in: within a week of it
+        # lapsing, every "nothing is waiting" check here failed (2026-12-05).
+        signin = mock.patch("assistant.publish.linkedin_auth.load", return_value={})
+        signin.start()
+        self.addCleanup(signin.stop)
 
     def tearDown(self):
         self.publisher.close()

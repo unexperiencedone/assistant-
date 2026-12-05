@@ -65,6 +65,7 @@ STEP_LABELS = {
     "media": "Media key: {key}",
     "expect_window": "Check {window} is {state}",
     "expect_media": "Check the player is {expect}",
+    "command": "Run `{command}`",
 }
 # Windows virtual-key codes. pywinauto's send_keys doesn't know the media keys, so these go through press_vk.
 MEDIA_KEYS = {"play_pause": 0xB3, "next": 0xB0, "previous": 0xB1, "stop": 0xB2, "play": 0xB3, "pause": 0xB3,
@@ -76,7 +77,7 @@ _FILLER = re.compile(r"^(?:please\s+|can you\s+|could you\s+|hey\s+|ok(?:ay)?\s+
 
 
 from ..normalise import normalise   # the clean-up every matcher shares
-from .outcome import ACTS, FAILED, UNVERIFIED, VERIFIED, Outcome, done_in_words, honest, is_check, media_settled, media_state
+from .outcome import FAILED, UNVERIFIED, VERIFIED, Outcome, done_in_words, honest, is_act, is_check, media_settled, media_state
 
 
 class MacroError(RuntimeError):
@@ -353,7 +354,7 @@ class MacroRunner:
                     return False, summary
                 self.bus.publish("macro_step", index=index, status="done", detail=detail)
                 completed.append(f"{labels[index]}: {detail}" if detail else labels[index])
-                if step["do"] in ACTS:
+                if is_act(step):
                     last_act, checked = labels[index], is_check(step)   # media with expect checks itself
                     last_act_step = {k: _render(v, values) if isinstance(v, str) else v for k, v in step.items()}
                 elif is_check(step):
@@ -511,6 +512,16 @@ class MacroRunner:
             except PhoneError as exc:
                 raise MacroError(str(exc)) from exc
             return " ".join(str(result.get("output", "")).split())[:200]
+        if kind == "command":
+            # A terminal command from a promoted driver run (driver/promote.py): checked by
+            # the driver's policy again, slots passed as environment variables, never asked
+            # about -- a command that needs a yes cannot run unattended.
+            from ..driver.promote import run_step, spoken
+
+            output = run_step(step["command"], values, s.get("cwd"), float(s.get("timeout", 30)))
+            if s.get("contains") and str(s["contains"]).lower() not in output.lower():
+                raise MacroError(f"`{s['command'][:60]}` printed '{spoken(output, 60)}', not '{s['contains']}'")
+            return self._save(s, values, spoken(output))
         if kind == "wait_window":
             win = desktop.find_window(s["title"], timeout=timeout)
             return win.window_text()

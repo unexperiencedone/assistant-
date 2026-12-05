@@ -21,6 +21,60 @@ Entry format:
 
 ---
 
+## 2026-12-05 — A terminal run becomes an automation; the live view shows the command (J3, second half)
+
+**Status:** on `advancing_nova`; `linux-port` is unchanged.
+
+**Was it broken?** Yes, in two ways. (1) Promotion asked "the current brain" to write
+the automation from memory. With NVIDIA as the default, that brain can't write into
+the repository without asking. It also has no `[[TASK]]` rule, so its requests were never
+counted at all. (2) The live view showed `run command` with `command=wpctl get-vol…` as
+its target. It never said whether the command worked, or that Nova was waiting for a yes.
+
+**Decision:**
+- The Terminal keeps each task's steps (with exit status and starting folder) by task
+  id, taken from the task thread's name.
+- A repeat or "remember that" after a terminal run writes
+  `automations/pending/<type>.toml` straight from the commands that worked
+  (`driver/promote.py`): no model turn, nothing recalled.
+- New automation step `do = "command"`: policy-checked again at run time. A step that
+  would need a yes stops, because nobody is there. Slot values go to bash as
+  environment variables only.
+- `outcome.is_act` and `is_check` understand it: a command that only reads
+  (`policy.reads_only`) and saves its output is a check.
+- No tag from the brain: the commands name the kind of request
+  (`terminal_wpctl_set_volume`). The terminal rule also asks for the tag.
+- Live view: the command's own text is the target. A `terminal` bus event marks how it
+  ended (`exit 0`, `you said no`, `refused: …`), and "waiting for your yes to …" shows
+  as the phase.
+
+**Evidence:**
+- Live, NVIDIA, "set the volume to 60 percent and tell me what it is now" (5.1 s):
+  `wpctl set-volume … 60%` then `wpctl get-volume …`, both `exit 0` in the live view.
+  The proposal took `{what}` for 60, has a check step, and the review passed it.
+- "Which wifi am I connected to": NVIDIA gave no tag. The first slot rule also made
+  "wifi" a slot inside `nmcli dev wifi`, so lone plain words are no longer slots.
+- `tests/test_driver_promote.py` (28): reads_only, the proposal rules, slot quoting,
+  values never run as code, write-root escape stopped, a proposal loaded and run from
+  start to finish with a new value (verified), Terminal records, Watcher, Controller.
+- Full suite 1,289 OK. Also fixed: `test_inbox` read the owner's real LinkedIn sign-in
+  from `data/` and failed within 7 days of it lapsing. It is now patched out.
+
+**Alternatives rejected:**
+- Asking the brain to write the TOML: it has no write access without a yes, and it
+  writes from memory.
+- Having the brain call `nova driver` for the file: a second model and a second loop.
+- Pasting values into the command with shell quoting: one quoting mistake and a song
+  title becomes a command.
+
+**Undo:** revert this commit. Without a terminal (`[driver] enabled = false`), promotion
+takes the old path: a turn asked to write it.
+
+**Open:** what "keep that automation" feels like for a `say "{out1}"` answer (raw
+`wpctl` output, "Volume: 0.60"); a week of `nova usage` to compare escalations.
+
+---
+
 ## 2026-12-05 — The online brains run commands themselves (J3, first half)
 
 **Status:** on `advancing_nova`. Running live from that branch for the owner to test;
