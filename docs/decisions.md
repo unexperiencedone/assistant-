@@ -21,6 +21,81 @@ Entry format:
 
 ---
 
+## 2026-12-05 — An overlay session is one conversation about one screen
+
+**Status:** shipped (the selection part takes effect at the next login).
+
+**Was it broken?** Yes. Over Files the owner asked "how do i close the files", then "no
+not that i want to know how do i close the file manager", then "point me to the button
+dont close it just draw where to click". Nothing was ringed:
+1. "files" stayed in the query and sank Close to 0.64, under CONFIDENT (0.74).
+2. "how do i" mid-sentence matched no rule.
+3. The follow-up went to the talk route (no tools, no screen) on another brain, as a
+   bare sentence: "Which window or app are you looking at?".
+4. The context quoted `pmap` output selected in a terminal earlier: PRIMARY is the last
+   text highlighted anywhere.
+
+**Decision:**
+- `pointing.without_app` drops words naming the app in front ("the files", "file
+  manager", "terminal") and how-to-show filler ("draw where to click") before matching;
+  used by voice pointing, the `point_at` tool and `nova ui point`.
+- Lead-ins are found mid-sentence; `point_at` also takes "point me to", "draw/show me
+  where to click", "show me the X button".
+- Overlay questions never take the talk route. Each carries the screen context plus
+  the overlay's last 4 questions and answers (`OVERLAY_THREAD`), and "it" resolves to
+  the last thing pointed at or asked about.
+- A `point_at` tool rings a control without pressing it; the overlay prompt tells
+  brains to use it instead of describing where to click.
+- The GNOME extension (version 3) records which window made each PRIMARY selection and
+  when; the overlay quotes PRIMARY only if it was made in the window in front, within
+  10 minutes. Nova asks an extension below version 3 nothing new (an unknown method
+  backs the whole bridge off), and keeps the old behaviour until the next login.
+
+**Evidence:** against the live Files window, all three questions now pick "Close";
+`nova ui point "close the terminal"` rings Close. `tests/test_overlay_thread.py`
+(21 tests). 1,210 tests pass.
+
+**Alternatives rejected:** a model to resolve every follow-up (the thread in the prompt
+is enough, and costs nothing for the instant path).
+
+**Undo:** revert the commit; extension `VERSION` back to 2.
+
+**Open:** the brain answering an overlay follow-up can still differ from the first
+one; with the thread in the prompt it no longer matters for "it". The visual processor
+(Part K) covers apps with no accessibility tree.
+
+---
+
+## 2026-12-05 — An empty environment variable no longer hides a key in .env
+
+**Status:** shipped.
+
+**Was it broken?** Yes. 15 tests failed with "No Groq key: set GROQ_API_KEY in your
+.env file". `~/.config/opencode/keys.env`, loaded by `.zshrc`, exports
+`GROQ_API_KEY=""` and `OPENROUTER_API_KEY=""` as placeholders, so every terminal has both
+set but empty. `load_env_file` used `os.environ.setdefault`, which keeps an existing
+variable even when it is empty, so the real keys in `.env` were never read: anything
+started from a terminal (`nova ...`, `main.py --text`, the test suite) ran with Groq and
+OpenRouter switched off. The systemd service was not affected (no `.zshrc`). The tests'
+own stub keys used `setdefault` too and lost the same way.
+
+**Decision:** `load_env_file` treats a set-but-empty variable as unset; a non-empty one
+still wins over `.env`. The five test files that stub a key do the same.
+
+**Evidence:** with the empty variables, 1,168 of 1,183 passed before and 1,183 after;
+without them, 1,183 both before and after. From a terminal, Groq and OpenRouter now
+report "1 key" instead of none. `tests/test_env_file.py`.
+
+**Alternatives rejected:** only editing keys.env (fixes this machine, not the next
+tool that exports an empty placeholder).
+
+**Undo:** revert the commit.
+
+**Open:** keys.env should comment its placeholders out rather than export empty
+strings; that file belongs to the opencode setup, outside this repo.
+
+---
+
 ## 2026-12-05 — Hidden windows give their memory back
 
 **Status:** shipped.

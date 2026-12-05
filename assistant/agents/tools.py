@@ -292,6 +292,26 @@ def recent_notifications(ctx: ToolContext, minutes: int = 240) -> str:
                      for r in rows)
 
 
+def point_at(ctx: ToolContext, what: str) -> str:
+    """Ring a control on the real screen, in the window the owner is looking at, without
+    pressing it (assistant/pointing.py). For "how do I ...", "where is ...", "show me
+    where to click": the person presses it, or says "do it"."""
+    import sys
+
+    if not sys.platform.startswith("linux"):
+        return "Pointing on screen needs GNOME (Linux)."
+    from .. import pointing
+
+    target, found = pointing.find(what or "")
+    if target is None:
+        return f"Nothing on screen matches “{what}”: {found.why or 'no control like that in the window in front'}."
+    drawn = pointing.show([target], f"“{target.name}”", window=found.window)
+    spot = pointing.where(target, found.window) if drawn else "in that window (its exact spot is unknown)"
+    title = found.window.get("title", "the window in front")
+    caution = " It sends or changes something." if target.risky else ""
+    return f"Ringed “{target.name}”, {spot}, in “{title}”. Not pressed.{caution}"
+
+
 def now_playing(ctx: ToolContext) -> str:
     """What is playing (Spotify, a Chrome tab...) through MPRIS."""
     import sys
@@ -751,6 +771,11 @@ TOOLS: dict[str, tuple[Callable[..., str], dict]] = {
     "list_controls": (list_controls, _schema(
         "list_controls", "List an app window clickable controls with names and AutomationIds.",
         {"window": STRING, "filter": STRING, "limit": {"type": "integer"}}, ["window"])),
+    "point_at": (point_at, _schema(
+        "point_at", "Ring a button or control on the real screen, in the app the person is looking at, WITHOUT "
+        "pressing it. Use for 'how do I ...', 'where is ...', 'point me to ...', 'show me where to click'. "
+        "`what` is the control: 'close', 'share screen', 'settings'.",
+        {"what": STRING}, ["what"])),
     "click_control": (click_control, _schema(
         "click_control", "Click a control in an app window by its name or AutomationId. List controls first if unsure.",
         {"window": STRING, "name": STRING, "auto_id": STRING}, ["window"])),
@@ -945,6 +970,7 @@ WHEN_MENTIONED: dict[str, tuple[str, ...]] = {
     "now_playing": ("playing", "song", "track", "music", "spotify", "listening"),
     "list_controls": ("window", "button", "control", "click", "app", "field"),
     "click_control": ("window", "button", "control", "click", "app"),
+    "point_at": ("point", "where", "button", "show me", "how do i", "how to", "draw", "click", "which", "find the"),
     "type_in_app": ("window", "type", "app", "into"),
     "press_keys": ("keys", "keyboard", "shortcut", "ctrl", "press"),
     "read_control": ("window", "read", "field", "app", "result"),

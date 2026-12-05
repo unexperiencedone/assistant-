@@ -45,6 +45,9 @@ from .state import AppState
 STARTED_AT = time.perf_counter()
 
 
+OVERLAY_THREAD = 4   # earlier questions an overlay follow-up carries
+
+
 class VoiceAssistant:
     def __init__(self, settings: Settings, text_mode: bool = False) -> None:
         self.settings = settings
@@ -596,6 +599,7 @@ class VoiceAssistant:
     def open_overlay(self, context: dict) -> None:
         """Called by the shell's hotkey with what was on screen, before Nova shows."""
         self.overlay_context = context
+        self.controller.overlay_thread = []   # a new summon starts a new thread
         shown = {k: context.get(k) for k in ("process", "title", "rects", "focus_rect", "monitor", "private")}
         shown["has_selection"] = bool(context.get("selection"))
         shown["selection"] = (context.get("selection") or "")[:400]
@@ -609,7 +613,21 @@ class VoiceAssistant:
         if not text:
             return
         context = getattr(self, "overlay_context", None) or {}
-        self.controller.screen_context = (text, describe(context)) if context else None
+        # One thread per summon: the last question and its answer join the ones before, so
+        # "point me to it" knows what "it" is, whichever brain takes the follow-up.
+        thread = self.controller.overlay_thread
+        last = self.state.value("overlay", {}) or {}
+        if last.get("question") and last.get("answer"):
+            thread.append((str(last["question"]), str(last["answer"])))
+            del thread[:-OVERLAY_THREAD]
+        if context:
+            described = describe(context)
+            if thread:
+                earlier = "\n".join(f"They asked: {q}\nYou answered: {a[:400]}" for q, a in thread)
+                described = f"{described}\n\nEarlier in this same overlay, about the same screen:\n{earlier}"
+            self.controller.screen_context = (text, described)
+        else:
+            self.controller.screen_context = None
         self.bus.publish("overlay", question=text, answer="", choices=[])
         self.submit(text, "overlay")
 

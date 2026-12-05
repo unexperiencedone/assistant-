@@ -53,9 +53,10 @@ _LEADS = re.compile(
     r"(?:how\s+(?:do|can|could|would|should)\s+(?:i|we|you)|how\s+to|how\s+i\s+can|"
     r"where(?:'s|\s+is|\s+are|\s+do\s+i\s+(?:find|see|click)|\s+can\s+i\s+(?:find|see))|"
     r"show\s+me\s+(?:how\s+(?:do\s+i|to)|where(?:\s+(?:is|to|i\s+can))?|the)?|"
-    r"point\s+(?:at|to|out)|which\s+(?:button|one)\s+(?:do\s+i\s+(?:press|click)\s+to|is)|"
+    r"point\s+(?:me\s+)?(?:at|to|out)|(?:just\s+)?(?:draw|mark|ring|circle|highlight)\s+(?:me\s+)?(?:where|the)?|which\s+(?:button|one)\s+(?:do\s+i\s+(?:press|click)\s+to|is)|"
     r"(?:click|press|tap|hit|select)(?:\s+on)?|i\s+(?:want|need)\s+to|let\s+me)\s+", re.I)
 _STOP = {"the", "a", "an", "my", "this", "that", "button", "buttons", "option", "icon", "here", "it", "in", "on",
+         "just", "dont", "don't", "where",
          "for", "to", "i", "me", "please", "can", "you", "do", "is", "of", "now", "thing", "one", "and",
          "app", "page", "window", "screen's", "your", "our", "we", "with", "from", "at", "up"}
 # Words that say how, not what: "turn on shuffle" is about shuffle. They count a little
@@ -126,12 +127,67 @@ def _words(text: str) -> list[str]:
     return re.findall(r"[a-z0-9]+(?:'[a-z]+)?", (text or "").lower())
 
 
+_INNER_LEAD = re.compile(r"\b(?:how\s+(?:do|can|could|would|should)\s+i|how\s+to|where(?:'s|\s+is)|"
+                         r"point\s+(?:me\s+)?(?:at|to)|show\s+me\s+where)\s+", re.I)
+
+
 def wanted(utterance: str) -> str:
     """What the request names, without its lead-in: "how do I present my screen" -> "present my screen"."""
     text = utterance.strip().rstrip("?.!")
+    # "no, not that, I want to know how do I close it": the lead can come mid-sentence.
+    inner = list(_INNER_LEAD.finditer(text))
+    if inner and not _LEADS.match(text):
+        text = text[inner[-1].start():]
     for _ in range(2):
         text = _LEADS.sub("", text).strip()
     return text
+
+
+# "point me to the button, don't close it, just draw where to click": how to show it,
+# not what it is.
+_HOW_TO_SHOW = re.compile(r"\b(?:just\s+)?(?:draw|show|mark|ring|circle|highlight)\s+(?:me\s+)?where\s+(?:to|i\s+(?:should|can))\s+"
+                          r"(?:click|press|tap)\b|\bwhere\s+to\s+(?:click|press|tap)\b", re.I)
+
+# What people call the app they are already in. Words naming it say nothing about which
+# control they mean: "close the files" is the Close button of Files, and with "files"
+# left in, Close scored 0.64 and missed (2026-12-05).
+APP_WORDS = {
+    "nautilus": ("file manager", "file explorer", "files", "file", "nautilus"),
+    "ptyxis": ("terminal", "console", "ptyxis"),
+    "gnome-terminal": ("terminal", "console"),
+    "code": ("vs code", "vscode", "visual studio code", "editor", "code"),
+    "google-chrome": ("google chrome", "chrome", "browser"),
+    "chrome": ("chrome", "browser"),
+    "firefox": ("firefox", "browser"),
+    "spotify": ("spotify", "music player", "player"),
+    "nova": ("nova",),
+}
+
+
+def app_words(window: dict[str, Any] | None) -> list[str]:
+    """Phrases that name the app this window belongs to, longest first."""
+    if not window:
+        return []
+    keys = set()
+    for raw in (window.get("wm_class"), window.get("app_id")):
+        for part in re.split(r"[.\s]+", str(raw or "").lower()):
+            if part and part not in ("org", "com", "gnome", "desktop", "microsoft", "google", "mozilla"):
+                keys.add(part)
+    raw_class = str(window.get("wm_class") or "").lower()
+    if raw_class:
+        keys.add(raw_class)
+    phrases = {p for key in keys for p in APP_WORDS.get(key, ())} | {k for k in keys if len(k) > 2}
+    return sorted(phrases, key=len, reverse=True)
+
+
+def without_app(query: str, window: dict[str, Any] | None) -> str:
+    """The request without the words that only name the app in front, unless that would
+    leave nothing to look for ("open files" in Files still means something)."""
+    text = _HOW_TO_SHOW.sub(" ", query)
+    for phrase in app_words(window):
+        text = re.sub(rf"\b(?:the\s+|this\s+)?{re.escape(phrase)}(?:\s+(?:app|window))?\b", " ", text, flags=re.I)
+    text = re.sub(r"\s+", " ", text).strip()
+    return text if _terms(text) else (query if _terms(query) else text)
 
 
 def _terms(text: str) -> list[str]:
@@ -602,6 +658,6 @@ def find(utterance: str, model: Callable[[str, list[Target]], Target | None] | N
     found = scene()
     if not found.targets:
         return None, found
-    return choose(query, found, model), found
+    return choose(without_app(query, found.window), found, model), found
 
 

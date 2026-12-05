@@ -119,6 +119,23 @@ def clipboard_sequence() -> int:
     return int(reply[0]) if reply else 0
 
 
+def primary_origin() -> dict[str, Any] | None:
+    """Which window made the current PRIMARY selection: {pid, title, wm_class, age_ms},
+    {} when nothing is known yet, None when the extension is older than version 3.
+
+    Asked only of a version 3 extension: an unknown method is a bus error, and a bus
+    error backs the whole bridge off (focus, pointing, the clipboard) for RETRY seconds.
+    GNOME loads a changed extension only at the next login, so the old one keeps running
+    until then."""
+    try:
+        if int(version() or 0) < 3:
+            return None
+    except ValueError:
+        return None
+    found = _json("PrimaryOrigin", None)
+    return found if isinstance(found, dict) else None
+
+
 def clipboard(which: str = "clipboard") -> str | None:
     """The clipboard's text ('primary' for the current selection). None if it was marked
     secret by a password manager, or the extension isn't there."""

@@ -21,7 +21,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 const BUS_NAME = 'org.kaiketsu.NovaShell';
 const OBJECT_PATH = '/org/kaiketsu/NovaShell';
-const VERSION = '2';
+const VERSION = '3';   // 3: PrimaryOrigin
 
 const IFACE = `
 <node>
@@ -54,6 +54,7 @@ const IFACE = `
       <arg type="b" direction="out" name="ok"/>
     </method>
     <method name="ClipboardSequence"><arg type="u" direction="out" name="sequence"/></method>
+    <method name="PrimaryOrigin"><arg type="s" direction="out" name="json"/></method>
     <method name="GetClipboard">
       <arg type="s" direction="in" name="which"/><arg type="s" direction="out" name="json"/>
     </method>
@@ -127,11 +128,43 @@ function byId(id) {
 class NovaShell {
     constructor() {
         this._clipboardSequence = 0;
+        this._primaryOrigin = null;
         this._selectionId = global.display.get_selection().connect('owner-changed', (_sel, type) => {
             if (type === Meta.SelectionType.SELECTION_CLIPBOARD)
                 this._clipboardSequence++;
+            else if (type === Meta.SelectionType.SELECTION_PRIMARY)
+                this._notePrimary();
         });
         this._keyboard = null;
+    }
+
+    // Which window made the current PRIMARY selection, and when. PRIMARY is simply the
+    // last text highlighted anywhere, so without this Nova's overlay quoted text selected
+    // in a terminal an hour earlier as if it were selected in Files (2026-12-05), and
+    // text highlighted in a private app could surface under another one.
+    _notePrimary() {
+        try {
+            const win = global.display.focus_window;
+            this._primaryOrigin = {
+                id: win ? win.get_id() : 0,
+                pid: win ? win.get_pid() : 0,
+                title: win ? (win.get_title() ?? '') : '',
+                wm_class: win ? (win.get_wm_class() ?? '') : '',
+                at: Date.now(),
+            };
+        } catch (e) {
+            this._primaryOrigin = null;
+        }
+    }
+
+    PrimaryOrigin() {
+        try {
+            if (!this._primaryOrigin)
+                return '{}';
+            return JSON.stringify({...this._primaryOrigin, age_ms: Date.now() - this._primaryOrigin.at});
+        } catch (e) {
+            return '{}';
+        }
     }
 
     destroy() {

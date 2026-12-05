@@ -25,7 +25,8 @@ from assistant.intents import match_intent
 
 
 def setUpModule() -> None:
-    os.environ.setdefault("GROQ_API_KEY", "stub-key-for-tests")
+    if not os.environ.get("GROQ_API_KEY"):   # set-but-empty counts as unset
+        os.environ["GROQ_API_KEY"] = "stub-key-for-tests"
 
 
 def agent():

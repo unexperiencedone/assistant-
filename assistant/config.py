@@ -731,7 +731,10 @@ def _merge(target: Any, values: dict[str, Any]) -> None:
 def load_env_file(path: Path) -> None:
     """Read KEY=value lines from .env into the environment (real env vars win).
 
-    Keeps API keys out of config.toml, which is tracked by git.
+    Keeps API keys out of config.toml, which is tracked by git. A variable that is set
+    but empty does not count as real: opencode's keys.env exports GROQ_API_KEY="" and
+    OPENROUTER_API_KEY="" as placeholders, and with setdefault those empty strings beat
+    the keys in .env, so every Nova started from a terminal had no Groq or OpenRouter.
     """
     try:
         lines = path.read_text(encoding="utf-8").splitlines()
@@ -742,7 +745,9 @@ def load_env_file(path: Path) -> None:
         if not line or line.startswith("#") or "=" not in line:
             continue
         key, value = line.split("=", 1)
-        os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
+        key = key.strip()
+        if not os.environ.get(key):
+            os.environ[key] = value.strip().strip('"').strip("'")
 
 
 def load_settings(path: str | Path = DEFAULT_CONFIG) -> Settings:
