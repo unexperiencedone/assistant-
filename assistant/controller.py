@@ -230,6 +230,11 @@ class Controller(CaptureCommands, PointingCommands):
         # went to the notes the brain had last talked about (2026-12-05).
         self._unseen: deque = deque(maxlen=8)
         self._agent_replying = False
+        # A question a brain asked in plain words ("Which news site or topic?"): the
+        # request it was about, the question, and when. The short reply that follows is
+        # its answer, not a new command -- "AI news" after that question read headlines
+        # aloud instead of opening AI news in Chrome (2026-12-05).
+        self._agent_asked: tuple[str, str, float] | None = None
         self.normalised: Normalised | None = None   # the request being handled, cleaned once
         self._frame_runner = None   # assistant.commands.run.FrameRunner, built with the catalogue
         # Addressing (assistant/addressing.py): the owner talking to someone else, the last
@@ -416,6 +421,12 @@ class Controller(CaptureCommands, PointingCommands):
                 return
             # Never send something destructive because the next sentence was ambiguous.
             self._pending_phone = None
+
+        # ...or to a question a brain asked in plain words.
+        if self._agent_asked is not None:
+            asked, self._agent_asked = self._agent_asked, None
+            if self._answer_to_agent(text, *asked, brain=brain):
+                return
 
         if self.talk is not None and self.talk.idle():
             self._end_talk(quiet=True)   # a quiet spell ends the conversation's style, nothing else
@@ -901,6 +912,10 @@ class Controller(CaptureCommands, PointingCommands):
             self.say(prefix + shown, spoken=prefix + spoken)
         finally:
             self._agent_replying = False
+        question = (spoken or "").strip()
+        self._agent_asked = ((command or label), question, time.time()) \
+            if result.ok and question.endswith("?") and not talking and not self._conversing() \
+            and not asked_for and not system_asks else None
         if system_asks:
             self._ask_system(*system_asks[0])   # one at a time; the rest can be asked for again
         if asked_for:
@@ -1924,6 +1939,33 @@ class Controller(CaptureCommands, PointingCommands):
         self.say("Closed it.")
 
     # -- reviewing what Nova wrote for itself (automation/staging.py) ------------------
+    AGENT_ANSWER_SECONDS = 120
+    AGENT_ANSWER_WORDS = 8
+    # Said right after a question, these still mean themselves: "pause", "stop", "louder".
+    _STILL_COMMANDS = ("stop", "cancel", "pause", "resume", "volume", "mute", "skip", "next", "previous",
+                       "media", "status", "repeat")
+
+    def _answer_to_agent(self, text: str, request: str, question: str, at: float, brain: str | None = None) -> bool:
+        """A short reply soon after a brain's question goes back to it, with the request."""
+        if time.time() - at > self.AGENT_ANSWER_SECONDS or len(text.split()) > self.AGENT_ANSWER_WORDS:
+            return False
+        said = normalise(text, self.settings.assistant.wake_word,
+                         getattr(self.settings.assistant, "wake_aliases", ())).cased
+        if re.match(r"^(?:never\s*mind|forget\s+(?:it|that)|leave\s+it|cancel(?:\s+that)?|nothing)[.!]*$", said, re.I):
+            self.say(random.choice(["Okay, leaving it.", "Alright, never mind."]))
+            return True
+        intent = match_intent(said)
+        if intent is not None and any(word in intent.name for word in self._STILL_COMMANDS):
+            return False
+        frame = self._frame_by_rules(said)
+        if frame is not None and frame.action.startswith(("media.", "nova.", "apps.close", "apps.minimise")):
+            return False
+        self.bus.log(f"answer to the question '{short(question, 60)}'")
+        self.dispatch(f"Your earlier request was: {request}\nYou asked: {question}\nMy answer: {text}\n"
+                      f"Now do the request with that answer; don't ask again.",
+                      command=request, label=short(f"{request} — {text}", 60), brain=brain)
+        return True
+
     def _unseen_since_last_turn(self, text: str) -> str:
         """The lines said since the last agent turn began, when at least one of them is an
         answer no agent gave (an instant command, an automation, a ring on the screen).
@@ -2100,6 +2142,24 @@ class Controller(CaptureCommands, PointingCommands):
         self.say(news.to_speech(headlines))
         if headlines:
             self._write_briefing(settings, headlines, read)
+
+    def _intent_open_news(self, _text: str, topic: str = "", topic2: str = "", topic3: str = "",
+                          topic4: str = "") -> None:
+        """News in Chrome without a question: a named topic is a Google News search, no
+        topic is the owner's usual news site (`[commands.sites] news`)."""
+        import urllib.parse
+
+        topic = re.sub(r"\b(?:the|some|latest|current|today'?s|recent|one)\b", " ",
+                       (topic or topic2 or topic3 or topic4)).strip(" .")
+        topic = re.sub(r"\s+", " ", topic)
+        if topic:
+            url = "https://news.google.com/search?q=" + urllib.parse.quote(topic) + "&hl=en-IN&gl=IN&ceid=IN:en"
+        else:
+            url = self.command_sites().get("news") or "https://news.google.com/?hl=en-IN&gl=IN&ceid=IN:en"
+        if not self.frames._open_url(url):
+            self.say("I couldn't open the browser.")
+            return
+        self.say(f"Opening {topic} news in Chrome." if topic else "Opening the news in Chrome.")
 
     def _write_briefing(self, settings, headlines: list, read: list) -> None:
         import os

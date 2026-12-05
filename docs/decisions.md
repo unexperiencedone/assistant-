@@ -21,6 +21,37 @@ Entry format:
 
 ---
 
+## 2026-12-05 — "Open news in Chrome" opens it; a reply to a brain's question goes back to it
+
+**Status:** on `advancing_nova`.
+
+**Was it broken?** Yes. The owner asked for news in Chrome, and a brain asked "Which news site
+or topic?". The owner said "AI news", and Nova read headlines aloud instead of opening AI news
+in Chrome. Two faults:
+- "open news in chrome" matched `open_item` (a file search for "news in chrome"), which failed
+  and went to a brain that asked instead of choosing;
+- a question a brain asks in plain words left nothing pending, so the answer was taken as a new
+  command, and the instant headline command took it.
+
+**Decision:**
+- **The new `open_news` intent** takes "open (topic) news in chrome", "open ai news" and "open
+  news about X". A topic is a Google News search (India edition); no topic opens the usual site
+  from `[commands.sites] news`. "Open the news" keeps its old route through the sites table.
+- **A brain's final reply ending in "?"** (outside chat and talk) is remembered for 120 s. The
+  next reply of up to 8 words goes back as "earlier request / you asked / my answer", with the
+  original request as the command. Exceptions:
+  - media, volume, Nova window, close/minimise and stop commands still act at once;
+  - "never mind" drops the question.
+- **The brains are told** a detail with an obvious default is not a question.
+
+**Evidence:** `tests/test_intent_and_context.py` (19); full suite 1322 OK. Against the real
+catalogue, "AI news" reads as `info.news`, which is now an answer, while "pause the music" and
+"louder" still run at once.
+
+**Undo:** revert the commit.
+
+---
+
 ## 2026-12-05 — Tools before the terminal; what Nova made and said is remembered
 
 **Status:** on `advancing_nova`.

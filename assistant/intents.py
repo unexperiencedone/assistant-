@@ -337,6 +337,16 @@ _RULES: list[tuple[str, re.Pattern[str]]] = [
         # Not "open X and prompt it to ..." or "open X in antigravity": opening is only the
         # first half of those, and the target came out as "claude and prompt it to write a poem".
         # Nor "open X and open Y in it": a second command after "and" needs more than a file search.
+        # "open news in chrome" was a file search for "news in chrome", which failed and
+        # went to a brain that asked "which news site or topic?" (2026-12-05). Opening
+        # news needs no question: a topic is a news search, no topic is the usual site.
+        ("open_news", r"^(?:(?:no|okay|ok|now|just|then)[,\s]+)*(?:open|launch|bring\s+up|pull\s+up|show(?:\s+me)?)\s+(?:up\s+)?"
+                      r"(?:the\s+|some\s+|me\s+)?(?:(?:latest|current|today'?s|recent)\s+)?(?:(?P<topic>[\w.'&-]+(?:\s+[\w.'&-]+){0,3}?)\s+)?"
+                      r"news(?:\s+(?:about|on|for|of)\s+(?P<topic2>.{2,40}?))?"
+                      r"(?:\s+(?:in|on)\s+(?:chrome|the\s+browser|browser|google))(?:\s+(?:please|now))?[.!]*$"
+                      r"|^(?:(?:no|okay|ok|now|just|then)[,\s]+)*(?:open|launch)\s+(?:the\s+|some\s+)?(?:(?:latest|current|today'?s)\s+)?"
+                      r"(?:(?P<topic3>(?!the\b|some\b)[\w.'&-]+(?:\s+[\w.'&-]+){0,3}?)\s+news|news\s+(?:about|on|for|of)\s+(?P<topic4>.{2,40}?))"
+                      r"(?:\s+(?:please|now))?[.!]*$"),
         ("open_item", r"^(?!.*\band\s+(?:prompt|ask|tell|get|have|make)\s+(?:it|him|her|them)\b)"
                       r"(?!.*\band\s+(?:then\s+)?(?:open|play|close|search|find|go|create|make|write|run|start|fill|book)\b)"
                       r"(?!.*\bin\s+anti[- ]?gravity\b)(?:open|launch)\s+(?:up\s+)?(?:my\s+|the\s+|a\s+)?(?:(?P<kind>file|folder|directory|app|application|program)\s+(?:called\s+|named\s+)?)?(?P<target>.+?)(?:\s+(?P<kind2>file|folder|directory|app))?$"),

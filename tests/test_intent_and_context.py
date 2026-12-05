@@ -135,3 +135,65 @@ class TodayCard(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NewsInChrome(unittest.TestCase):
+    def test_open_news_is_not_a_file_search(self):
+        cases = {"open news in chrome": "", "open ai news in chrome": "ai", "open ai news": "ai",
+                 "open news about the election in chrome": "the election"}
+        for said, topic in cases.items():
+            found = intents.match_intent(said)
+            self.assertEqual(found.name, "open_news", said)
+            self.assertEqual(next((v for v in found.args.values() if v), ""), topic, said)
+        self.assertEqual(intents.match_intent("open newsletter.pdf").name, "open_item")
+
+    def controller(self, sites=None) -> tuple[Controller, list, list]:
+        c = Controller.__new__(Controller)
+        opened, said = [], []
+        c._frame_runner = SimpleNamespace(_open_url=lambda url: opened.append(url) or True)
+        c._catalogue = lambda: None
+        c.command_sites = lambda: sites or {}
+        c.say = said.append
+        return c, opened, said
+
+    def test_a_topic_is_a_news_search_and_no_topic_the_usual_site(self):
+        c, opened, said = self.controller({"news": "https://www.bbc.com/news"})
+        c._intent_open_news("open ai news in chrome", topic="ai")
+        c._intent_open_news("open news in chrome")
+        self.assertIn("news.google.com/search?q=ai", opened[0])
+        self.assertEqual(opened[1], "https://www.bbc.com/news")
+        self.assertEqual(said[0], "Opening ai news in Chrome.")
+
+
+class AnswerToABrainsQuestion(unittest.TestCase):
+    def controller(self) -> tuple[Controller, list]:
+        c = Controller.__new__(Controller)
+        sent = []
+        c.settings = SimpleNamespace(assistant=SimpleNamespace(wake_word="nova", wake_aliases=()))
+        c.bus = SimpleNamespace(log=lambda *a, **k: None)
+        c.dispatch = lambda prompt, **kw: sent.append((prompt, kw))
+        c._frame_by_rules = lambda said: SimpleNamespace(action="media.pause") if "pause" in said else None
+        c.say = lambda text: sent.append(("say", text))
+        return c, sent
+
+    def test_the_reply_goes_back_with_the_request(self):
+        import time
+
+        c, sent = self.controller()
+        self.assertTrue(c._answer_to_agent("AI news", "open the news in chrome",
+                                           "Which news site or topic do you want?", time.time()))
+        prompt, kw = sent[0]
+        self.assertIn("open the news in chrome", prompt)
+        self.assertIn("My answer: AI news", prompt)
+        self.assertEqual(kw["command"], "open the news in chrome")
+
+    def test_controls_stale_and_long_replies_are_not_answers(self):
+        import time
+
+        c, sent = self.controller()
+        self.assertFalse(c._answer_to_agent("pause the music", "r", "Which one?", time.time()))
+        self.assertFalse(c._answer_to_agent("AI news", "r", "Which one?", time.time() - 600))
+        self.assertFalse(c._answer_to_agent("one two three four five six seven eight nine", "r", "Q?", time.time()))
+        self.assertEqual(sent, [])
+        self.assertTrue(c._answer_to_agent("never mind", "r", "Which one?", time.time()))
+        self.assertEqual(sent[0][0], "say")
