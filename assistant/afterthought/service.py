@@ -47,12 +47,83 @@ _ALIASES = {
     "terminal": "windowsterminal", "windows terminal": "windowsterminal", "anti gravity": "antigravity",
 }
 
+# One line, the memory's own words, never the title of the window it came from: the old
+# offers read "Remember this from earlier today? Terminal, ✳ Ponytail for repo structure:
+# ✳ Ponytail for repo structure. Helpful?" (2026-12-05, roadmap L3).
 _ASKS = [
-    "From {when}, {source}: {snippet}. Useful?",
-    "This might connect: {when}, {source} had \"{snippet}\". Useful?",
-    "Remember this from {when}? {source}: {snippet}. Helpful?",
-    "Something related from {when} in {source}: {snippet}. Want it?",
+    "This ties in with {snippet}, from {when}. Want it?",
+    "From {when}: {snippet}. Useful?",
+    "Something from {when} fits here: {snippet}. Want it?",
 ]
+SPOKEN_WORDS = 12
+COPY_SIMILARITY = 0.95      # a copy of what is in front of you, not a connection
+CONTENT_CHARS = 40          # less than this beyond the title: nothing to offer
+
+# Spinner and status glyphs that apps put before a title (Claude Code's ✳ and braille
+# spinner, a dot for unsaved), and the " — App" suffix after it.
+_LEAD = re.compile(r"^[^\w(\[]+")
+_TAIL = re.compile(r"\s+[—–-]\s+[^—–-]{1,40}$")
+
+
+# What accessibility text carries that nobody wrote: icon-font glyphs (Unicode private use),
+# object placeholders, and an editor's own screen-reader hints. 49 past suggestions that
+# survived rules 1-4 were mostly these, or a bare "github.com" (2026-12-05).
+_GLYPHS = re.compile("[\ue000-\uf8ff\ufffc\ufffd\u200b]")
+_BOILERPLATE = re.compile(r"(?i)screen reader|shift\+alt\+f1|alt\+f1|accessibility help|press \w+\+\w+ for|"
+                          r"^\s*(?:loading|untitled|new tab)\W*$|"
+                          r"\bfile edit (?:selection )?view\b|\bmore actions\b|\buser navigation\b|"
+                          r"©|\ball rights reserved\b|\bskip to\b|\bcookie|\b\d+ followers\b|\bcreate a post\b")
+# Nova's own conversation, read off its own window: for "what did we say", never offered.
+_OURS = re.compile(r"^\s*(?:Nova|You asked|You)\s*[:>]")
+MIN_WORDS = 5
+IGNORED_AFTER = 3
+
+
+def _menu(line: str) -> bool:
+    """A navigation bar read as text: "Profile Repositories Stars Gists Organizations ..."."""
+    words = line.split()
+    return len(words) >= 5 and not re.search(r"[.!?,:;]", line) \
+        and sum(w[:1].isupper() for w in words) >= 0.8 * len(words)
+
+
+def clean_text(text: str) -> str:
+    lines = [_GLYPHS.sub("", line).strip() for line in (text or "").splitlines()]
+    return "\n".join(line for line in lines if line and not _BOILERPLATE.search(line) and not _menu(line))
+
+
+def thin(snippet: str) -> bool:
+    """Too little to be worth offering: under five real words once said aloud (a link is
+    only its site), or Nova's own words."""
+    if _OURS.match(snippet or ""):
+        return True
+    said = _spoken_snippet(snippet or "", 40)
+    words = re.findall(r"[A-Za-z\u0900-\u097f]{2,}", said)
+    return len(words) < MIN_WORDS or bool(re.fullmatch(r"\W*[\w.-]+\.[a-z]{2,}\W*", said))
+
+
+def normal_title(title: str) -> str:
+    """A window title as itself: "✳ Ponytail for repo structure — claude" and "⠂ Ponytail
+    for repo structure" are the same window. 74 of 349 suggestions were the window in
+    front, missed by an exact compare (2026-12-05)."""
+    text = _LEAD.sub("", (title or "").strip())
+    text = _TAIL.sub("", text)
+    return re.sub(r"\s+", " ", text).strip().lower()
+
+
+def contentless(memory: dict[str, Any]) -> bool:
+    """Nothing but its own title: "Main stage: Main stage", "New Tab"."""
+    names = {normal_title(memory.get("title") or ""), normal_title(memory.get("context") or "")}
+    body = [line for line in clean_text(memory.get("text") or "").splitlines()
+            if line.strip() and normal_title(line) not in names]
+    return sum(len(line.strip()) for line in body) < CONTENT_CHARS
+
+
+def _spoken_snippet(text: str, words: int = SPOKEN_WORDS) -> str:
+    from ..speakable import for_the_ear
+
+    said = for_the_ear(_LEAD.sub("", text or "")).strip(" .,;:")
+    parts = said.split()
+    return " ".join(parts[:words]) + ("…" if len(parts) > words else "")
 
 
 def _when(ts: float, now: float) -> str:
@@ -69,7 +140,7 @@ def _when(ts: float, now: float) -> str:
 
 def _snippet(memory: dict[str, Any], limit: int = 150) -> str:
     """The most telling line: a sentence that was there, else the title."""
-    for line in (memory.get("text") or "").splitlines()[::-1]:
+    for line in clean_text(memory.get("text") or "").splitlines()[::-1]:
         line = line.strip()
         if len(line) > 25 and "·" not in line[:20]:
             return line[:limit].rstrip(" ,.;") + ("…" if len(line) > limit else "")
@@ -80,7 +151,7 @@ _SENTENCES = re.compile(r"(?<=[.!?])\s+|\n+")
 
 
 def _sentences(memory: dict[str, Any]) -> list[str]:
-    parts = [p.strip() for p in _SENTENCES.split(memory.get("text") or "")]
+    parts = [p.strip() for p in _SENTENCES.split(clean_text(memory.get("text") or ""))]
     return [p for p in parts if 20 <= len(p) <= 300 and "·" not in p[:20]][:12]
 
 
@@ -378,6 +449,8 @@ class AfterThoughtService:
         """You settled into a new context: is there a memory worth surfacing?"""
         if chunk is None or self.paused() or not getattr(self.settings, "suggest", True):
             return None
+        if normal_title(chunk.get("context") or "") == "nova":
+            return None   # Nova's own window: nothing to connect to
         now = self.clock()
         if now - self.store.last_suggestion_at() < float(getattr(self.settings, "cooldown_seconds", 180)):
             return None
@@ -386,28 +459,74 @@ class AfterThoughtService:
         ids, matrix = self.store.matrix()
         recent = now - 30 * 60
         repeat = now - float(getattr(self.settings, "same_memory_hours", 6)) * 3600
+        here = (chunk["app"], normal_title(chunk["context"]))
         candidates = []
         for memory_id, similarity in rank.search(vector, ids, matrix, top=40):
             memory = self.store.get(memory_id)
-            if (memory is None or memory.get("merged_into")
-                    or (memory["app"], memory["context"]) == (chunk["app"], chunk["context"])  # what you're looking at
-                    or (memory["kind"] != "summary" and memory["end"] >= recent)               # what you just did
-                    or float(memory.get("last_shown") or 0) >= repeat):
+            if memory is None or memory.get("merged_into") or float(memory.get("last_shown") or 0) >= repeat:
+                continue
+            why = self._not_worth_it(memory, similarity, here, recent)
+            if why:
+                self._filtered(why)
                 continue
             candidates.append((memory, similarity))
         ranked = rank.rank(candidates, entities.extract(query, self.known()),
                            float(getattr(self.settings, "threshold", 0.55)), now)
-        if not ranked:
-            return None   # silence is the default
-        best = ranked[0]
-        best["focus"] = self._focus(best["memory"], vector)
-        return self._suggest(best, chunk["context"])
+        for best in ranked:
+            best["focus"] = self._focus(best["memory"], vector)
+            named = {normal_title(best["memory"].get("title") or ""), normal_title(best["memory"].get("context") or "")}
+            if thin(best["focus"]) or normal_title(best["focus"]) in named:
+                self._filtered("too thin")
+                continue
+            return self._suggest(best, chunk["context"])
+        return None   # silence is the default
+
+    def _not_worth_it(self, memory: dict[str, Any], similarity: float, here: tuple[str, str],
+                      recent: float) -> str:
+        """Why a near memory is still not worth offering, or "" (roadmap L3, rules 1-4)."""
+        titles = {normal_title(memory.get("context") or "")}
+        titles |= {normal_title(s.get("title") or "") for s in memory.get("sources") or []}
+        if memory.get("app") == here[0] and here[1] and here[1] in titles:
+            return "same window"            # at any age: it is what you're looking at
+        if memory["kind"] != "summary" and memory["end"] >= recent:
+            return "just now"
+        if similarity >= COPY_SIMILARITY:
+            return "a copy"
+        if int(memory.get("shown") or 0) >= IGNORED_AFTER and not int(memory.get("accepted") or 0):
+            return "ignored before"         # offered three times, never used: it matches too much
+        if memory.get("kind") == "nova" or normal_title(memory.get("context") or "") == "nova":
+            return "our own words"          # for "what did we say about…", never unprompted
+        lines = [line for line in (memory.get("text") or "").splitlines() if line.strip()]
+        if lines and sum(bool(_OURS.match(line)) for line in lines) * 2 >= len(lines):
+            return "our own words"
+        if memory.get("kind") != "note" and contentless(memory):
+            return "no content"
+        return ""
+
+    def _filtered(self, why: str) -> None:
+        counts = dict(self.store.meta("filtered", {}) or {})
+        counts[why] = int(counts.get(why, 0)) + 1
+        self.store.set_meta("filtered", counts)
+
+    def may_speak(self, now: float) -> bool:
+        """At most `voice_per_day` spoken a day, and none after `voice_unanswered_stop` spoken
+        in a row went unanswered: 58 of 60 spoken suggestions were never answered."""
+        day = datetime.fromtimestamp(now).replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
+        spoken = self.store.spoken_since(day)
+        if len(spoken) >= int(getattr(self.settings, "voice_per_day", 3)):
+            return False
+        streak = 0
+        for row in spoken:
+            if row.get("outcome"):
+                break
+            streak += 1
+        return streak < int(getattr(self.settings, "voice_unanswered_stop", 3))
 
     def _suggest(self, best: dict[str, Any], context: str) -> dict[str, Any]:
         memory, now = best["memory"], self.clock()
         speak = bool(getattr(self.settings, "voice", True) and self.offer is not None
-                     and best["similarity"] >= float(getattr(self.settings, "voice_threshold", 0.65))
-                     and self.can_speak())
+                     and best["similarity"] >= float(getattr(self.settings, "voice_threshold", 0.75))
+                     and self.may_speak(now) and self.can_speak())
         suggestion_id = self.store.log_suggestion(memory["id"], best["score"], best["similarity"], context, speak)
         self.store.bump(memory["id"], "shown")
         self._pending = {"id": suggestion_id, "memory_id": memory["id"], "at": now}
@@ -419,8 +538,7 @@ class AfterThoughtService:
         if self.notify is not None:
             self.notify(line)
         if speak:
-            ask = random.choice(_ASKS).format(when=_when(memory["start"], now), source=_source_name(memory),
-                                              snippet=focus[:120])
+            ask = random.choice(_ASKS).format(when=_when(memory["start"], now), snippet=_spoken_snippet(focus))
             self.offer(ask, lambda yes, sid=suggestion_id: self.answer(yes, sid))
         self._publish()
         return {"id": suggestion_id, "memory": memory, "line": line, "spoken": speak, **best}
@@ -486,8 +604,11 @@ class AfterThoughtService:
         else:
             watching = ", ".join(apps) if apps else "nothing yet; say remember what I do in, and an app"
         pause = " Suggestions are paused." if self.paused() else ""
+        week = self.store.suggestion_stats(self.clock() - 7 * 86400)
+        useful = (f" This week I offered {week['shown']}, said {week['spoken']} out loud, and you found "
+                  f"{week['accepted']} useful." if week["shown"] else "")
         return (f"I'm watching {watching}. I hold {counts['short']} recent memories and {counts['long']} "
-                f"long-term ones.{pause}")
+                f"long-term ones.{useful}{pause}")
 
     def state(self) -> dict[str, Any]:
         counts = self.store.counts()

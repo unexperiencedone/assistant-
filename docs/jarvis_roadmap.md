@@ -232,7 +232,7 @@ Table 1 is the whole plan. Do them in this order unless a dependency says otherw
 | K3 | Verify after pressing | K1 | S | todo |
 | L1 | Nothing unspeakable is spoken | — | S | in progress (questions and replies done 2026-12-05; narration, briefings open) |
 | L2 | Talk that sounds like a person | L1 | M | todo |
-| L3 | AfterThought that is worth hearing | — | M | todo |
+| L3 | AfterThought that is worth hearing | — | M | in progress (rules 1–7 done 2026-12-05; the 3-day check open) |
 
 *Table 1: Work packages in order — A and B fix what fails daily, C makes conversation
 feel right, I makes a conversation arrive at the right request, D and E make Nova proactive, F lets it work alone, G is upkeep, H is who Nova says made it, J gives every brain a terminal and answers what happened yesterday, K lets Nova point where accessibility can't see, L makes what Nova says worth listening to.*
@@ -2073,6 +2073,22 @@ reply). voice-check's numbers before and after, kept in the decision entry.
 sentences, and the owner, after a day, doesn't call it unnatural.
 
 ### L3. AfterThought that is worth hearing
+
+**Done (2026-12-05).** Rules 1–7 below, plus three more the replay asked for:
+- accessibility boilerplate, menu bars, icon glyphs and page footers are stripped before a
+  memory is judged;
+- an offer under five real words (a bare link) is dropped;
+- a memory offered three times and never used is not offered again.
+
+Nothing is offered while Nova's own window is in front. Replayed against the 359 real
+suggestions, 13 of the 215 that still have a memory survive, and those are real content.
+The rest:
+- 89 were the window in front;
+- 82 came while Nova's own window was in front;
+- 27 were too thin;
+- 4 were "just now".
+
+`memory status` prints the week's counts and what was held back by each rule.
 
 **Do, exactly** (all in `assistant/afterthought/service.py` `_trigger` and `_suggest`
 unless named):

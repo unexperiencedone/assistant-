@@ -481,7 +481,9 @@ class AfterThoughtSettings:
     deny_titles: list[str] = field(default_factory=list)  # regexes, on top of the built-in list
     suggest: bool = True
     threshold: float = 0.55              # cosine that gates every suggestion (calibrated for MiniLM, rank.py)
-    voice_threshold: float = 0.65        # a match this strong is also said out loud, if you're free
+    voice_threshold: float = 0.75        # a match this strong is also said out loud, if you're free
+    voice_per_day: int = 3               # spoken suggestions a day, at most (roadmap L3)
+    voice_unanswered_stop: int = 3       # spoken in a row with no answer: no more spoken that day
     voice: bool = True
     recall_threshold: float = 0.35       # when you ask, the bar is lower
     cooldown_seconds: float = 180        # at most one suggestion per this many seconds

@@ -371,7 +371,9 @@ one_at_a_time = true  # a backlog goes out one per tick, never all at once
 # retrieval run on this PC with no network calls; recent memory expires after 7 days.
 enabled = true
 threshold = 0.55          # similarity that gates a suggestion (calibrated for MiniLM; the deck's 0.75 never fires)
-voice_threshold = 0.65    # strong matches are also said out loud, when Nova is free
+voice_threshold = 0.75    # strong matches are also said out loud, when Nova is free (roadmap L3: was 0.65)
+voice_per_day = 3         # at most this many spoken a day; the tray and Memory screen get the rest
+voice_unanswered_stop = 3 # this many spoken in a row with no answer: no more spoken today
 cooldown_seconds = 180
 capture_clipboard = true
 capture_text = true       # the focused window's text, via accessibility (UI Automation)

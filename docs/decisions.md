@@ -21,6 +21,44 @@ Entry format:
 
 ---
 
+## 2026-12-05 — AfterThought offers a connection, not the window in front of you (roadmap L3)
+
+**Status:** on `advancing_nova`.
+
+**Was it broken?** Yes. The owner: "still of no use to us in the current state". Over 359
+suggestions, 2 were answered. Of the 215 whose memory still exists:
+- 161 matched the window already in front once spinner glyphs and app suffixes are ignored;
+- most of the rest were a screen-reader hint, a menu bar, a page footer, a bare link, or
+  Nova's own replies.
+
+**Decision** (`afterthought/service.py`):
+- `normal_title` compares windows (the same app and title skips at any age);
+- similarity ≥ 0.95 is a copy;
+- `clean_text` strips glyphs, boilerplate and menu bars, and `contentless` drops what is left
+  with under 40 characters beyond the title;
+- Nova's own conversation and window are never offered unprompted;
+- `thin` drops an offer under five spoken words;
+- a memory shown three times and never accepted is no longer offered.
+
+Speaking:
+- `voice_threshold` 0.75, at most 3 spoken a day, and none after 3 unanswered in a row
+  (`may_speak`);
+- the offer is one line of the memory's own words (at most 12, through `for_the_ear`), never
+  the source title.
+
+`memory status` reports the week and the held-back counts per rule.
+
+**Evidence:** `tests/test_afterthought_worth.py` (10); full suite 1339 OK. Replayed read-only
+over `data/afterthought.db`, 13 of 215 survive, and those are real content.
+
+**Undo:** revert the commit. Settings `voice_threshold`, `voice_per_day` and
+`voice_unanswered_stop` in `[afterthought]`.
+
+**Open:** the 3-day check (no suggestion of the window in front, at most 3 spoken a day, 1 in
+5 spoken answered "useful").
+
+---
+
 ## 2026-12-05 — Nova's CPU: thread pools sized for Nova, superseded transcriptions dropped
 
 **Status:** on `advancing_nova`.

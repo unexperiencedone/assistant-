@@ -226,6 +226,22 @@ class MemoryStore:
             rows = self._db.execute("SELECT * FROM suggestions ORDER BY at DESC LIMIT ?", (limit,)).fetchall()
         return [dict(r) for r in rows]
 
+    def suggestion_stats(self, since: float) -> dict[str, int]:
+        """Shown, spoken, accepted, dismissed and unanswered since a time."""
+        with self._lock:
+            row = self._db.execute(
+                "SELECT COUNT(*), SUM(spoken), SUM(outcome = 'accepted'), SUM(outcome = 'dismissed'), "
+                "SUM(outcome IS NULL OR outcome = '') FROM suggestions WHERE at >= ?", (since,)).fetchone()
+        keys = ("shown", "spoken", "accepted", "dismissed", "unanswered")
+        return {k: int(v or 0) for k, v in zip(keys, row)}
+
+    def spoken_since(self, since: float) -> list[dict[str, Any]]:
+        """Spoken suggestions since a time, newest first."""
+        with self._lock:
+            rows = self._db.execute("SELECT * FROM suggestions WHERE spoken = 1 AND at >= ? ORDER BY at DESC",
+                                    (since,)).fetchall()
+        return [dict(r) for r in rows]
+
     def last_suggestion_at(self) -> float:
         with self._lock:
             row = self._db.execute("SELECT MAX(at) FROM suggestions").fetchone()

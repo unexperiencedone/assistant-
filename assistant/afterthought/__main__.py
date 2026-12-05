@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -62,6 +63,10 @@ def main(argv: list[str]) -> int:
             counts = service.store.counts()
             print(f"watching\t{', '.join(service.consent()) or '(nothing)'}")
             print(f"short\t{counts['short']}\nlong\t{counts['long']}\npaused\t{service.paused()}")
+            week = service.store.suggestion_stats(time.time() - 7 * 86400)
+            print("last 7 days\t" + "  ".join(f"{k} {v}" for k, v in week.items()))
+            filtered = service.store.meta("filtered", {}) or {}
+            print("held back\t" + ("  ".join(f"{k} {v}" for k, v in sorted(filtered.items())) or "(none yet)"))
         elif args.cmd in ("watch", "unwatch"):
             print(f"{args.cmd}\t{service.set_consent(args.app, args.cmd == 'watch')}")
         elif args.cmd == "forget":
