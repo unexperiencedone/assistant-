@@ -21,6 +21,43 @@ Entry format:
 
 ---
 
+## 2026-12-05 — Nova's CPU: thread pools sized for Nova, superseded transcriptions dropped
+
+**Status:** on `advancing_nova`.
+
+**Was it broken?** Yes. After 26 minutes Nova ran at 450 % CPU and 1.4 GB, with the laptop at
+92 °C. It had 70 worker threads:
+- 34 AfterThought: onnxruntime's default of one thread per core, spinning, plus the tokenizer's
+  Rayon pool;
+- 21 voiceid: numpy's OpenBLAS starts 20 threads on its first matrix product (the filterbank)
+  and keeps them spinning;
+- 15 tts.
+
+The remaining spikes were Whisper. While sound kept coming (a TV, people), each new piece
+queued a full transcription of the whole clip so far, and no earlier job was ever dropped.
+
+**Decision:**
+- `main.py` sets OPENBLAS/OMP/MKL/RAYON thread counts to 2 for Nova alone. Programs it starts
+  get them back off through `NOVA_SELF_ONLY_ENV`.
+- AfterThought's and voice ID's onnxruntime sessions: 2 intra-op threads, 1 inter-op, no
+  spinning.
+- `microphone._retranscribe` cancels the previous transcription when it hasn't started; one
+  that has already started finishes.
+
+**Evidence:** measured on this laptop after restart.
+- Idle: about 35 % → about 4 %.
+- Three minutes with sound in the room: average 39 %, where it had held 350–460 %.
+- Threads: voiceid 21 → 3, AfterThought 34 → 4.
+
+Full suite 1329 OK.
+
+**Not Nova:** three `ssh-add ~/.ssh/id_ed25519` processes under gcr-ssh-agent had been
+spinning at about 97 % each for 7–9 hours.
+
+**Undo:** revert the commit.
+
+---
+
 ## 2026-12-05 — A key never leaves the machine; at most two questions per job
 
 **Status:** on `advancing_nova`.
