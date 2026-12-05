@@ -25,7 +25,7 @@ flowchart TD
     P["Consent + denylist (privacy.py)<br/>checked before anything is read"]
     C["Chunk boundaries (chunker.py)<br/>idle > 30 s or a context switch, debounced"]
     F["Garbage filter + secret stripping<br/>min text · dedup ≥ 0.95 · entity check"]
-    E["Embed + entity-tag (embed.py, entities.py)<br/>all-MiniLM-L6-v2, on CPU"]
+    E["Embed + entity-tag (embed.py, entities.py)<br/>all-MiniLM-L6-v2 (ONNX), on CPU"]
     S["Short-term memory (store.py)<br/>raw chunks, 7-day TTL"]
     N["Nightly consolidation (consolidate.py)<br/>group · ADD / UPDATE / NO-OP"]
     L["Long-term knowledge base<br/>summaries + promoted chunks"]
@@ -53,7 +53,7 @@ chunker, so an excluded window never becomes a memory that would later need dele
 | Consent | `privacy.py` | Password managers, banking and payment pages, sign-in and OTP screens, `.env` files and incognito/InPrivate windows are skipped before their title is used. Clipboard content that password managers mark as private is never read. Everything else needs the app switched on. |
 | Chunking | `chunker.py` | A chunk ends after 30 s idle or when you switch context. Under 20 s in a window counts as passing through. |
 | Filter | `service._ingest` | Secrets are stripped (passwords, card numbers, OTPs, API keys, JWTs, private keys). A chunk with under 40 characters of text is dropped unless it lasted two minutes and names something. A near-duplicate (≥ 0.95) of a recent chunk extends that chunk instead of adding a new one. |
-| Embed + tag | `embed.py`, `entities.py` | 384-dimension MiniLM vectors, normalised. Entity tags are emails, handles, tickets, files, domains, money, dates, capitalised names, and the people and projects in your profile. |
+| Embed + tag | `embed.py`, `entities.py` | 384-dimension MiniLM vectors, normalised, from the model's own ONNX file on onnxruntime (no PyTorch, about 160 MB instead of 480 MB). Entity tags are emails, handles, tickets, files, domains, money, dates, capitalised names, and the people and projects in your profile. |
 | Store | `store.py` | One SQLite file, `data/afterthought.db`. Vectors sit in a numpy matrix, so search is one matrix multiply (well under a millisecond for thousands of rows). Not ChromaDB: at this size, a new dependency buys nothing. |
 | Consolidation | `consolidate.py` | Nightly at 3:00, or on the next start if the PC was off. Groups the day's chunks by meaning and shared entities, then applies Mem0's write logic: UPDATE an existing entry (similarity ≥ 0.7), ADD a new one, or NO-OP (a lone, unimportant chunk just expires). Summaries are extractive, so nothing in the knowledge base was written by a model. |
 | Early promotion | `consolidate.promote` | A chunk recalled or accepted twice goes to long-term memory immediately. "Remember this" goes there directly. |

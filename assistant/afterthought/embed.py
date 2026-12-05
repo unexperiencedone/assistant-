@@ -1,8 +1,13 @@
 """Text to vectors, on this machine.
 
-all-MiniLM-L6-v2 through sentence-transformers (already installed, model already in
-the Hugging Face cache): 384 dimensions, ~80 MB, tens of milliseconds a sentence on
-CPU. It loads lazily on the watcher's thread, so Nova starts as fast as before.
+all-MiniLM-L6-v2 as the ONNX file its own Hugging Face repo ships, run by onnxruntime
+(already loaded for voice ID) with the model's tokenizer: 384 dimensions, a few
+milliseconds a sentence on CPU. It loads lazily on the watcher's thread.
+
+Why not sentence-transformers: it pulls PyTorch into Nova, about 480 MB resident for a
+22M-parameter model. The ONNX run is the same weights, the same 256-token truncation,
+mean pooling and L2 norm, so its vectors match the ones already stored (cosine 1.000000
+on all 246 stored memories, 2026-12-05), and nothing needs re-embedding.
 
 If it cannot load, a hashing embedder stands in: word and character-trigram buckets.
 Much weaker at meaning, but honest about it (`name` says which is in use), and it
@@ -37,37 +42,67 @@ class HashEmbedder:
         return out / np.where(norms == 0, 1, norms)
 
 
+MAX_TOKENS = 256   # sentence-transformers' max_seq_length for this model
+BATCH = 16
+
+
 class MiniLMEmbedder:
     def __init__(self, model: str = "sentence-transformers/all-MiniLM-L6-v2") -> None:
         self.model_name = model
         self.name = model.split("/")[-1]
         self.dim = DIM
-        self._model = None
+        self._session = None
+        self._tokenizer = None
         self._lock = threading.Lock()
 
-    def _load(self):
-        if self._model is None:
-            from sentence_transformers import SentenceTransformer
+    def _fetch(self, filename: str) -> str:
+        from huggingface_hub import hf_hub_download
 
-            try:   # offline first: the model is cached, and capture must make no network calls
-                self._model = SentenceTransformer(self.model_name, device="cpu", local_files_only=True)
-            except Exception:
-                self._model = SentenceTransformer(self.model_name, device="cpu")
-        return self._model
+        try:   # offline first: the model is cached, and capture must make no network calls
+            return hf_hub_download(self.model_name, filename, local_files_only=True)
+        except Exception:
+            return hf_hub_download(self.model_name, filename)
+
+    def _load(self):
+        if self._session is None:
+            import onnxruntime as ort
+            from tokenizers import Tokenizer
+
+            tokenizer = Tokenizer.from_file(self._fetch("tokenizer.json"))
+            tokenizer.enable_truncation(MAX_TOKENS)
+            tokenizer.enable_padding(pad_id=0, pad_token="[PAD]")
+            self._session = ort.InferenceSession(self._fetch("onnx/model.onnx"),
+                                                 providers=["CPUExecutionProvider"])
+            self._inputs = {i.name for i in self._session.get_inputs()}
+            self._tokenizer = tokenizer
+        return self._session
 
     def encode(self, texts: list[str]) -> np.ndarray:
+        texts = [t or "" for t in texts]
+        if not texts:
+            return np.zeros((0, self.dim), dtype=np.float32)
+        out = []
         with self._lock:
-            model = self._load()
-            vectors = model.encode(list(texts), batch_size=16, normalize_embeddings=True,
-                                   show_progress_bar=False, convert_to_numpy=True)
-        return np.asarray(vectors, dtype=np.float32)
+            session = self._load()
+            for start in range(0, len(texts), BATCH):
+                batch = self._tokenizer.encode_batch(texts[start:start + BATCH])
+                ids = np.array([e.ids for e in batch], dtype=np.int64)
+                mask = np.array([e.attention_mask for e in batch], dtype=np.int64)
+                feed = {"input_ids": ids, "attention_mask": mask, "token_type_ids": np.zeros_like(ids)}
+                hidden = session.run(None, {k: v for k, v in feed.items() if k in self._inputs})[0]
+                pooled = (hidden * mask[..., None]).sum(1) / np.maximum(mask.sum(1, keepdims=True), 1)
+                norms = np.linalg.norm(pooled, axis=1, keepdims=True)
+                out.append(pooled / np.where(norms == 0, 1, norms))
+        return np.vstack(out).astype(np.float32)
 
 
 def make(model: str) -> "MiniLMEmbedder | HashEmbedder":
     if model == "hashing":
         return HashEmbedder()
     try:
-        import sentence_transformers  # noqa: F401
+        import huggingface_hub  # noqa: F401
+        import onnxruntime  # noqa: F401
+        import tokenizers  # noqa: F401
     except Exception:
         return HashEmbedder()
     return MiniLMEmbedder(model)

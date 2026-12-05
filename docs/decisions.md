@@ -21,6 +21,41 @@ Entry format:
 
 ---
 
+## 2026-12-05 — AfterThought's MiniLM runs on onnxruntime, not PyTorch
+
+**Status:** shipped.
+
+**Was it broken?** No, but it was the largest avoidable cost in Nova's memory. Nova
+measured 1.78 GB resident; PyTorch plus sentence-transformers, loaded only to run the
+22M-parameter all-MiniLM-L6-v2, accounted for 479 MB of it.
+
+**Decision:** `afterthought/embed.py` runs the model's official ONNX file
+(`onnx/model.onnx` from its own Hugging Face repo) on onnxruntime, which voice ID already
+loads, with the model's `tokenizer.json`: 256-token truncation, mean pooling over the
+attention mask, L2 norm, exactly what sentence-transformers did. Files come from the HF
+cache first, the network only if missing, as before. `make()` falls back to the hashing
+embedder when onnxruntime, tokenizers or huggingface_hub is missing.
+
+**Evidence:** on the 246 stored memories, old and new vectors for the same text have
+cosine 1.000000 (min); 492 queries scored against the stored vectors differ by at most
+0.000000, top-5 identical, top-1 identical except 5 ties between duplicate memories, and
+no decision at the 0.55 / 0.65 thresholds changes. Measured cost on top of what Nova
+already loads: 158 MB vs 479 MB. Load 0.3 s vs 2.9 s. Bulk encoding is slower (738 texts
+8.5 s vs 5.6 s with 4 threads); a single query is milliseconds either way.
+`tests/test_embed_onnx.py` pins the sentence-transformers output and checks torch is
+never imported.
+
+**Alternatives rejected:** fastembed (a new dependency for the same thing); exporting
+the ONNX file ourselves (needs the `onnx` package; the repo already ships one); a
+smaller model (would break every stored vector).
+
+**Undo:** revert the commit and `pip install sentence-transformers` plus CPU torch.
+
+**Open:** PyTorch is still installed in the venv (817 MB disk) until the owner confirms
+Nova works without it; then `pip uninstall torch sentence-transformers`.
+
+---
+
 ## 2026-11-14 — A fix to a live automation is judged on what it changes
 
 **Status:** shipped.

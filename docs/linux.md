@@ -156,7 +156,8 @@ clipboard, placement, screenshots, screen recording and pushed focus events all 
   is expanded when the settings load.
 - AfterThought was silently falling back to a hashing embedder (no `sentence-transformers`),
   which doesn't match the MiniLM vectors already stored. CPU-only PyTorch and
-  sentence-transformers are installed now.
+  sentence-transformers are installed now. (2026-12-05: replaced by the same model on
+  onnxruntime, identical vectors, no PyTorch; see docs/decisions.md.)
 - A circular import between `automation/desktop.py` and `linux/desktop.py`: the shared
   names live in `automation/controls.py`.
 - Every brain was told it was on a Windows PC with PowerShell and UI Automation. The
