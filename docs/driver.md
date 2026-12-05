@@ -28,8 +28,20 @@ couldn't finish. Claude and agy are unchanged.
   share a `cd`.
 - The same policy as below. A command that needs a yes is asked through Nova's question
   panel and by voice ("May I ...? It deletes files."), marked risky: silence is a no.
-- Unlike `nova driver`, home is not writable without asking: only `/tmp` and
-  `[driver] write_roots` are.
+- **Auto mode** (`[driver] auto = true`, the default inside Nova; the owner's rule:
+  "run commands until they are delete or write to some code"). Everything runs without
+  a question except:
+  - deleting or moving (`rm`, `gio trash`, `mv`, `find -delete`);
+  - writing code: any file inside a git repository or with a source suffix (`.py`,
+    `.js`, `.sh`, ...), `sed -i` on one, and git commit, push, checkout, reset, pull, merge;
+  - three things asked whatever the mode: sending (mail, a web form, POSTing data;
+    AGENTS.md section 6), ending the session (unsaved work is lost), and scripts
+    (`python -c`, `./tool`, a program outside the system bin folders), because a script
+    can delete or write code where the policy can't see it.
+
+  Nova's own `config.toml` is inside its repository, so `toml_set` on it is asked.
+  `auto = false` gives the careful mode below: anything unknown, and writes outside
+  `/tmp` and `[driver] write_roots`, are asked. `nova driver` always uses careful mode.
 - Every command is logged to `data/driver/nova-<date>.jsonl`.
 - Off switch: `[driver] enabled = false`.
 
@@ -101,7 +113,7 @@ Settings: `[driver]` in `config.toml` (brain, max_steps, step_timeout, output_ch
 | Verdict | Examples |
 |---|---|
 | run | read-only programs, `nova sysindex/ui/web/macro`, `wpctl`, `nmcli` queries, `xdg-open`, `setsid app &`, writes inside the task's folder or `/tmp` |
-| ask | `rm`, `gio trash`, `mv`, `kill`, installs, `git commit/push`, `systemctl start/stop`, `nova linux root`, POSTing data, `find -delete`, writes elsewhere, any program it doesn't know |
+| ask (careful mode) | `rm`, `gio trash`, `mv`, `kill`, installs, `git commit/push`, `systemctl start/stop`, `nova linux root`, POSTing data, `find -delete`, writes elsewhere, any program it doesn't know |
 | refuse | `sudo`/`pkexec`, `rm -rf` of `/`, `~`, `.` or `*`, `curl … \| sh`, writes to `/etc` `/usr` …, `git push --force`, `git reset --hard`, `dd of=/dev/…`, and anything naming `.env`, `nova_token`, SSH or key files |
 
 A compound command is as strict as its strictest part. The shell's environment has

@@ -606,7 +606,7 @@ class VoiceAssistant:
 
         self.terminal = Terminal(Path.home(), write_roots=[Path(os.path.expanduser(p)) for p in conf.write_roots],
                                  log_dir=APP_DIR / "data" / "driver", step_timeout=conf.step_timeout,
-                                 output_chars=conf.output_chars)
+                                 output_chars=conf.output_chars, auto=conf.auto)
         return self.terminal
 
     def _delegate_to_claude(self, task: str) -> str:

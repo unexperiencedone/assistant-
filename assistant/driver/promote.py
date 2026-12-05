@@ -232,13 +232,15 @@ def _policy() -> Policy:
     global _POLICY
     if _POLICY is None:
         roots: list[Path] = []
+        auto = False
         try:
             from ..config import load_settings
 
-            roots = [Path(os.path.expanduser(p)) for p in load_settings().driver.write_roots]
+            conf = load_settings().driver
+            roots, auto = [Path(os.path.expanduser(p)) for p in conf.write_roots], conf.auto
         except Exception:
             pass
-        _POLICY = Policy(roots)
+        _POLICY = Policy(roots, auto=auto)
     return _POLICY
 
 

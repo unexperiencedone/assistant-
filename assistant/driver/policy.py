@@ -62,6 +62,20 @@ READ_ONLY = {
     "sed", "diff", "cmp", "md5sum", "sha256sum", "basename", "dirname", "realpath", "readlink", "test", "true",
     "false", "sleep", "xdg-user-dir", "journalctl", "systemctl", "loginctl", "hostnamectl", "timedatectl",
     "seq", "column", "nl", "tac", "tree", "fzf", "base64", "xargs", "cd", "export", "set", "[", "time",
+    # inspectors that only report (owner's test, 2026-12-05: five questions in a row for these)
+    "last", "lastb", "lastlog", "who", "w", "users", "utmpdump", "strings", "xxd", "hexdump", "od", "getent",
+    "hostname", "nproc", "locale", "lsb_release", "lsmod", "lsof", "dmesg", "sensors", "upower", "inxi",
+    "apt-cache", "dpkg-query", "whereis", "vmstat", "iostat", "mpstat", "nvidia-smi", "findmnt", "lsattr",
+    "top", "tail", "zcat", "zgrep", "bc", "cal", "ncal", "uname", "groups", "stty", "tput",
+}
+# Where a program may live and still count by its name: `/tmp/x/ls` is not the ls.
+_SYSTEM_BIN = ("/usr/bin/", "/bin/", "/usr/sbin/", "/sbin/", "/usr/local/bin/")
+# Files that are code: writing one is asked in auto mode, like a delete (owner, 2026-12-05:
+# "run commands until they are delete or write to some code").
+CODE_SUFFIXES = {
+    ".py", ".pyw", ".ipynb", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".vue", ".svelte", ".sh", ".bash",
+    ".zsh", ".fish", ".c", ".h", ".cc", ".cpp", ".hpp", ".rs", ".go", ".java", ".kt", ".swift", ".rb", ".php",
+    ".cs", ".lua", ".pl", ".r", ".sql", ".html", ".css", ".scss", ".dart", ".scala", ".ex", ".exs", ".zig",
 }
 # Programs that act on the desktop: the reason the driver exists.
 DESKTOP = {
@@ -78,21 +92,34 @@ _READ_SUBCOMMANDS = {
     "nmcli": {"device", "general", "radio", "-t", "-f", "connection"},
     "nova": {"sysindex", "ui", "web", "macro", "media", "memory", "schedule", "usage", "stats", "permissions",
              "--help", "-h", "help", "voice-check", "models", "driver"},
+    "apt": {"list", "show", "search", "policy", "depends", "rdepends"},
+    "dpkg": {"-l", "-L", "-s", "-S", "-p", "--list", "--listfiles", "--status", "--search", "--get-selections"},
+    "snap": {"list", "info", "find", "version", "connections", "services"},
+    "flatpak": {"list", "info", "search", "remotes"},
+    "dconf": {"read", "list", "dump"},
+    "bluetoothctl": {"show", "devices", "info", "list", "paired-devices"},
+    "xdg-mime": {"query"},
+    "resolvectl": {"status", "query", "dns"},
 }
+# Git sub-commands that rewrite files in the working tree: writing code.
+_GIT_WRITES_CODE = {"checkout", "restore", "switch", "reset", "pull", "apply", "am", "cherry-pick", "revert", "clean",
+                    "mv", "rm", "stash", "merge", "rebase", "commit", "push", "tag", "init", "clone"}
+# (pattern, reason, still asked in auto mode). Auto asks only what deletes or writes code,
+# plus what AGENTS.md says to ask about whatever the mode (sending, ending the session).
 _ASK_WORDS = [
-    (re.compile(r"(?:^|\s)(?:mv|rmdir|unlink|trash-put)\s|\bgio\s+(?:trash|remove|move|rename)\b"), "moves or deletes files"),
-    (re.compile(r"\b(?:kill|pkill|killall|xkill)\b"), "stops a process"),
-    (re.compile(r"\b(?:apt|apt-get|dpkg|snap|flatpak|pip3?|pipx|npm|pnpm|yarn|cargo|gem)\s+(?:install|remove|uninstall|purge|i|add)\b"), "installs or removes software"),
-    (re.compile(r"\bnova\s+linux\s+root\b"), "needs administrator rights (GNOME will ask for the password)"),
-    (re.compile(r"\bgit\s+(?:push|commit|merge|rebase|tag|stash\s+drop)\b"), "changes a git repository's history"),
-    (re.compile(r"\b(?:curl|wget|http)\b[^;&|]*(?:\s-X\s*(?:POST|PUT|PATCH|DELETE)|\s--data|\s-d\s|\s-F\s|--upload-file)"), "sends data to the internet"),
-    (re.compile(r"\b(?:mail|sendmail|mutt|msmtp)\b"), "sends mail"),
-    (re.compile(r"\b(?:shutdown|reboot|poweroff|halt)\b|\bsystemctl\s+(?:suspend|hibernate|poweroff|reboot)\b|\bloginctl\s+(?:terminate|kill)"), "ends the session"),
-    (re.compile(r"\bsystemctl\s+(?:--user\s+)?(?:start|stop|restart|enable|disable|mask|kill)\b"), "starts or stops a service"),
-    (re.compile(r"\bnmcli\b[^;&|]*\b(?:up|down|delete|modify|add)\b|\bnmcli\s+radio\b[^;&|]*\boff\b"), "changes the network"),
-    (re.compile(r"\bcrontab\s+-[er]\b"), "changes scheduled jobs"),
-    (re.compile(r"\bfind\b[^;&|]*\s-(?:delete|exec|execdir|ok)\b"), "find that deletes or runs commands"),
-    (re.compile(r"\bnova\s+web\b[^;&|]*--submit\b"), "submits a form on a web page"),
+    (re.compile(r"(?:^|\s)(?:mv|rmdir|unlink|trash-put)\s|\bgio\s+(?:trash|remove|move|rename)\b"), "moves or deletes files", True),
+    (re.compile(r"\b(?:kill|pkill|killall|xkill)\b"), "stops a process", False),
+    (re.compile(r"\b(?:apt|apt-get|dpkg|snap|flatpak|pip3?|pipx|npm|pnpm|yarn|cargo|gem)\s+(?:install|remove|uninstall|purge|i|add)\b"), "installs or removes software", False),
+    (re.compile(r"\bnova\s+linux\s+root\b"), "needs administrator rights (GNOME will ask for the password)", False),
+    (re.compile(r"\bgit\s+(?:push|commit|merge|rebase|tag|stash\s+drop)\b"), "changes a git repository's history", True),
+    (re.compile(r"\b(?:curl|wget|http)\b[^;&|]*(?:\s-X\s*(?:POST|PUT|PATCH|DELETE)|\s--data|\s-d\s|\s-F\s|--upload-file)"), "sends data to the internet", True),
+    (re.compile(r"\b(?:mail|sendmail|mutt|msmtp)\b"), "sends mail", True),
+    (re.compile(r"\b(?:shutdown|reboot|poweroff|halt)\b|\bsystemctl\s+(?:suspend|hibernate|poweroff|reboot)\b|\bloginctl\s+(?:terminate|kill)"), "ends the session", True),
+    (re.compile(r"\bsystemctl\s+(?:--user\s+)?(?:start|stop|restart|enable|disable|mask|kill)\b"), "starts or stops a service", False),
+    (re.compile(r"\bnmcli\b[^;&|]*\b(?:up|down|delete|modify|add)\b|\bnmcli\s+radio\b[^;&|]*\boff\b"), "changes the network", False),
+    (re.compile(r"\bcrontab\s+-[er]\b"), "changes scheduled jobs", False),
+    (re.compile(r"\bfind\b[^;&|]*\s-(?:delete|exec|execdir|ok)\b"), "deletes or runs commands through find", True),
+    (re.compile(r"\bnova\s+web\b[^;&|]*--submit\b"), "submits a form on a web page", True),
 ]
 _SPLIT = re.compile(r"\|\||&&|;|\||\n|(?<![>&])&(?![>&])")
 _SUBST = re.compile(r"\$\(([^()]*)\)|`([^`]*)`")
@@ -108,11 +135,31 @@ def mentions_secret(text: str) -> bool:
     return bool(SECRET_PATH.search(cleaned))
 
 
+def is_code(target: Path) -> bool:
+    """A source file, or anything inside a git repository."""
+    if target.suffix.lower() in CODE_SUFFIXES:
+        return True
+    for folder in [target, *target.parents]:
+        if folder == Path(folder.anchor) or folder == Path.home():
+            break
+        try:
+            if (folder / ".git").exists():
+                return True
+        except OSError:
+            return False
+    return False
+
+
 class Policy:
-    def __init__(self, write_roots: list[str | Path] | None = None) -> None:
+    """`auto` (inside Nova, `[driver] auto`): run everything except deleting, writing code,
+    and the few things asked whatever the mode. Not auto (`nova driver`): ask anything
+    unknown or written outside the task's folders."""
+
+    def __init__(self, write_roots: list[str | Path] | None = None, auto: bool = False) -> None:
         roots = write_roots or []
         self.write_roots = [Path(os.path.expanduser(str(r))).resolve() for r in roots]
         self.free_tmp = True   # /tmp is scratch space: writes there are never asked
+        self.auto = auto
 
     # -- paths ---------------------------------------------------------------------------
     def writable(self, path: str | Path, cwd: str | Path = ".") -> bool:
@@ -137,6 +184,18 @@ class Policy:
             return Decision(REFUSE, f"{path} holds secrets")
         if _SYSTEM_WRITE.search(f"> {path}") or str(path).startswith(("/etc/", "/usr/", "/boot/", "/sys/")):
             return Decision(REFUSE, "system folders are changed only through `nova linux root`")
+        if self.auto:
+            target = Path(os.path.expanduser(str(path)))
+            target = target if target.is_absolute() else Path(cwd) / target
+            try:
+                target = target.resolve()
+            except OSError:
+                return Decision(ASK, f"writes {path}, which I can't place")
+            if str(target) == "/dev/null":
+                return Decision(RUN)
+            if is_code(target):
+                return Decision(ASK, f"writes code: {path}")
+            return Decision(RUN)
         if self.writable(path, cwd):
             return Decision(RUN)
         return Decision(ASK, f"writes {path}, outside this task's folders")
@@ -155,7 +214,8 @@ class Policy:
             return Decision(REFUSE, "system folders are changed only through `nova linux root`")
         if _RM_RECURSIVE_BIG.search(command):
             return Decision(REFUSE, "a recursive delete of a whole tree; use `gio trash` on the exact paths")
-        decisions = [Decision(ASK, reason) for pattern, reason in _ASK_WORDS if pattern.search(command)]
+        decisions = [Decision(ASK, reason) for pattern, reason, always in _ASK_WORDS
+                     if pattern.search(command) and (always or not self.auto)]
         if _RM.search(command):
             decisions.append(Decision(ASK, "deletes files (the Trash is `gio trash <path>`)"))
         decisions += [self._part(part, cwd) for part in self._parts(command)]
@@ -175,12 +235,15 @@ class Policy:
         try:
             words = shlex.split(part, comments=True)
         except ValueError:
-            return Decision(ASK, "a command whose quoting I can't read")
+            return Decision(ASK, "uses quoting I can't read")
         while words and re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", words[0]):
             words = words[1:]   # FOO=bar cmd
         if not words:
             return Decision(RUN)
         program = os.path.basename(words[0])
+        if "/" in words[0] and not words[0].startswith(_SYSTEM_BIN):
+            # A program by path is judged as itself, not by its name: `/tmp/x/ls` is not ls.
+            return Decision(ASK, f"runs {words[0]}, a program outside the system folders")
         if program in ("setsid", "nohup", "time", "env", "timeout", "nice", "xargs") and len(words) > 1:
             rest = words[1:]
             if program == "timeout" and rest and re.match(r"^\d", rest[0]):
@@ -202,15 +265,18 @@ class Policy:
             sub = words[1]
             if sub in _READ_SUBCOMMANDS[program] or program in ("nmcli",):
                 return Decision(RUN)
-            if program in ("git", "nova", "systemctl"):
-                return Decision(ASK, f"`{program} {sub}` may change something")
+            if program == "git" and (sub in _GIT_WRITES_CODE or not self.auto):
+                return Decision(ASK, f"runs git {sub}, which changes code in a repository")
+            if program in ("nova", "systemctl") and not self.auto:
+                return Decision(ASK, f"runs {program} {sub}, which may change something")
         if program in READ_ONLY or program in DESKTOP:
             return Decision(RUN)
         if program in ("python", "python3", "node", "bash", "sh", "zsh", "perl", "ruby") and len(words) > 1:
-            return Decision(ASK, f"runs a {program} script")
-        if program.startswith("./") or "/" in words[0]:
-            return Decision(ASK, f"runs {words[0]}")
-        return Decision(ASK, f"`{program}` is not a program I know to be safe")
+            # Asked in every mode: a script can delete or write code where the policy can't see it.
+            return Decision(ASK, f"runs a {program} script, which could change anything")
+        if self.auto:
+            return Decision(RUN)
+        return Decision(ASK, f"uses {program}, which I don't know to be safe")
 
 
 # -- does a command only look? -------------------------------------------------------------
@@ -268,7 +334,7 @@ def reads_only(command: str) -> bool:
     Unknown programs, redirects into files and anything the policy would ask about all
     count as changing something."""
     command = (command or "").strip()
-    if not command or any(p.search(command) for p, _ in _ASK_WORDS) or _RM.search(command):
+    if not command or any(p.search(command) for p, _, _ in _ASK_WORDS) or _RM.search(command):
         return False
     if any(target != "/dev/null" for target in _REDIRECT.findall(command)):
         return False

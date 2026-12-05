@@ -42,11 +42,12 @@ def current_task() -> str:
 
 class Terminal:
     def __init__(self, cwd: str | Path, write_roots: list[str | Path] | None = None, clarify: Any = None,
-                 log_dir: str | Path | None = None, step_timeout: float = 60.0, output_chars: int = 4000) -> None:
+                 log_dir: str | Path | None = None, step_timeout: float = 60.0, output_chars: int = 4000,
+                 auto: bool = False) -> None:
         self.cwd = Path(cwd).expanduser()
         # Unlike `nova driver`, the working folder is not writable by default: Nova starts in
         # home, and a write anywhere there is asked first (only /tmp and write_roots are free).
-        self.policy = Policy([*(write_roots or [])] + ([log_dir] if log_dir else []))
+        self.policy = Policy([*(write_roots or [])] + ([log_dir] if log_dir else []), auto=auto)
         self.clarify = clarify
         self.log_dir = Path(log_dir) if log_dir else None
         self.step_timeout = step_timeout
@@ -63,7 +64,8 @@ class Terminal:
             return False
         self._phase(f"waiting for your yes to {what}")
         try:
-            question, answer = self.clarify.ask(f"May I {what}? It {why}.", [YES, NO], risky=True,
+            # Said out loud: no backticks, and every reason reads after "It" (driver/policy.py).
+            question, answer = self.clarify.ask(f"May I {what}? It {why}.".replace("`", ""), [YES, NO], risky=True,
                                                 allow_other=False, source="driver")
         except Exception:
             return False

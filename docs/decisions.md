@@ -21,6 +21,47 @@ Entry format:
 
 ---
 
+## 2026-12-05 — Auto mode: only deletes and code writes are asked
+
+**Status:** on `advancing_nova`, `[driver] auto = true`.
+
+**Was it broken?** Yes. In the owner's first real test ("design a personalized roadmap…",
+18:54), the brain asked five times in 30 seconds. Each was for a read-only lookup
+(`last`, `apt-cache policy`, `dpkg -L`, `utmpdump`, `strings`), and three of those
+programs didn't exist. The spoken question also read "It `last` is not a program I
+know to be safe". The owner: "make it auto", then "run commands until they are delete
+or write to some code".
+
+**Decision:**
+- `Policy(auto=True)` inside Nova asks only for:
+  - deleting or moving;
+  - writing code (a file in a git repository or with a source suffix, and git
+    commit/push/checkout/reset/pull/merge);
+  - three things whatever the mode: sending (AGENTS.md section 6), ending the
+    session, and scripts (they can delete unseen).
+- Kill, installs, services, network changes, unknown programs and other writes in home
+  now run.
+- Also:
+  - more read-only inspectors are known (`last`, `who`, `strings`, `apt-cache`,
+    `dpkg -L`, ...);
+  - a program given by path counts by its name only under the system bin folders
+    (`/tmp/x/ls` was passing as `ls`);
+  - every reason reads after "It", and backticks are not spoken.
+
+**Evidence:** `tests/test_driver_in_nova.py` AutoMode (5 tests); the full suite.
+
+**Alternatives rejected:**
+- Asking once per task and then trusting the rest: a delete late in a task would go
+  unasked.
+- No questions at all: deletes and code writes are the owner's line.
+
+**Undo:** `[driver] auto = false`.
+
+**Open:** whether `kill` and `systemctl restart` running unasked turn out fine in a week
+of use.
+
+---
+
 ## 2026-12-05 — A terminal run becomes an automation; the live view shows the command (J3, second half)
 
 **Status:** on `advancing_nova`; `linux-port` is unchanged.

@@ -128,3 +128,54 @@ class OfferedToTheBrains(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AutoMode(unittest.TestCase):
+    """[driver] auto (owner, 2026-12-05): "run commands until they are delete or write to some code"."""
+
+    def setUp(self):
+        from assistant.driver.policy import Policy
+
+        self.dir = tempfile.TemporaryDirectory()
+        self.repo = Path(self.dir.name) / "repo"
+        (self.repo / ".git").mkdir(parents=True)
+        self.policy = Policy([], auto=True)
+        self.policy.free_tmp = False
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def kind(self, command):
+        return self.policy.check(command, self.dir.name).kind
+
+    def test_runs_without_asking(self):
+        for command in ("last -s -30days | head -30", "strings /var/log/wtmp | head", "dpkg -L util-linux",
+                        "kill 1234", "some-new-tool --flag", "echo hi > notes.txt", "mkdir -p a/b",
+                        "systemctl --user restart thing", "git add ."):
+            self.assertEqual(self.kind(command), "run", command)
+
+    def test_deleting_and_writing_code_are_asked(self):
+        for command in ("rm a.txt", "gio trash a.txt", "mv a b", "find . -name x -delete", "echo x > app.py",
+                        f"echo x > {self.repo}/README.md", "sed -i s/a/b/ app.js", "git commit -m x",
+                        "git checkout main"):
+            self.assertEqual(self.kind(command), "ask", command)
+
+    def test_still_asked_whatever_the_mode(self):
+        for command in ('python3 -c "print(1)"', "curl -d x https://example.com", "shutdown now",
+                        "/tmp/somewhere/ls"):
+            self.assertEqual(self.kind(command), "ask", command)
+
+    def test_still_refused(self):
+        for command in ("sudo ls", "cat ~/.env"):
+            self.assertEqual(self.kind(command), "refuse", command)
+
+    def test_the_spoken_question_reads_plainly(self):
+        clarify = FakeClarify(NO)
+        terminal = Terminal(self.dir.name, clarify=clarify, step_timeout=5, auto=True)
+        try:
+            terminal.call("run", command="rm nothing-here.txt")
+        finally:
+            terminal.close()
+        text = clarify.asked[0][0]
+        self.assertNotIn("`", text)
+        self.assertTrue(text.startswith("May I run rm nothing-here.txt? It deletes files"), text)
