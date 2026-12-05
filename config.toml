@@ -300,6 +300,7 @@ mode = "widgets"               # Linux: floating Nova button + task panel + mini
 hotkey = "ctrl+alt+n"          # shows/hides the canvas window (window and tray modes)
 overlay_hotkey = "ctrl+alt+h"   # "help me here": Nova over any app, reads your selection, answers in place (ctrl+alt+space is taken here)
 monitor_hotkey = "ctrl+alt+m"  # widgets mode: show or hide the mini monitor
+release_hidden_minutes = 10   # Linux: a window hidden this long closes and frees ~200 MB; reopened on demand. 0 = keep all loaded
 terminal_dashboard = true      # rich dashboard in the terminal (ignored when there's no console)
 web_dashboard = true           # the canvas server; always on in window/tray mode
 web_port = 8765

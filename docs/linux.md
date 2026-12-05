@@ -59,6 +59,12 @@ clipboard, placement, screenshots, screen recording and pushed focus events all 
   - The monitor folds to a one-line strip (−/+) or hides (×). Bring it back with
     **Ctrl+Alt+M**, a right-click on the button, the tray menu, the panel's Monitor
     toggle, or by voice ("show the monitor"). The full canvas is still Ctrl+Alt+N.
+  - Memory: every window is its own WebKit process holding a whole copy of the canvas
+    (~200 MB), seen or not. Only what is on screen at start is built; the panel, the
+    monitor and the Ctrl+Alt+H overlay are built when first shown, and anything hidden
+    for `[ui] release_hidden_minutes` (10) is closed again, its process ended. The full
+    canvas window stays (it keeps the app running) but its page is unloaded. The first
+    open after a release takes a moment longer. `0` keeps everything loaded.
   - Why the drag is done this way: a Wayland window may not move itself, and pywebview's
     frameless drag calls `window.move()` on every mouse move, which GNOME ignores, so
     nothing moved. The page asks for GTK's `begin_move_drag` / `begin_resize_drag` on

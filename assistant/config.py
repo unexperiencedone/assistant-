@@ -248,6 +248,10 @@ class UISettings:
     # first, then answers in place (assistant/screen_context.py). Empty turns it off.
     overlay_hotkey: str = "ctrl+alt+h"
     monitor_hotkey: str = "ctrl+alt+m"   # widgets mode: show or hide the mini monitor ("" = none)
+    # Linux: a window that stays hidden this long gives its memory back (about 200 MB each):
+    # the panel, monitor and overlay are closed and the canvas drops to an empty page. Each
+    # is built again the next time it is shown. 0 keeps every window loaded, as before.
+    release_hidden_minutes: float = 10
     terminal_dashboard: bool = True
     web_dashboard: bool = True  # the canvas server; needed by every mode
     web_port: int = 8765

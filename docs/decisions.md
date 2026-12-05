@@ -21,6 +21,39 @@ Entry format:
 
 ---
 
+## 2026-12-05 — Hidden windows give their memory back
+
+**Status:** shipped.
+
+**Was it broken?** No, but widgets mode kept five WebKit processes, 1,024 MB, while only
+the 60 px orb was on screen: the full canvas (hidden), the task panel (hidden), the
+monitor (hidden by the owner), and the overlay pre-built 8 s after start. Each holds a
+whole copy of the canvas, about 200 MB, visible or not.
+
+**Decision:** `ui/shell.py` builds a widget window the first time it is shown and
+releases anything hidden for `[ui] release_hidden_minutes` (default 10): the panel,
+monitor and overlay are closed, the full canvas window (which keeps `webview.start`
+running) only loses its page. The overlay is no longer pre-built. The orb never goes.
+Releasing ends the window's WebKit process with `WebView.terminate_web_process()`
+before `destroy()`: measured, pywebview's `destroy()` alone leaves the process running,
+and loading an empty page frees nothing (324 -> 325 MB). Linux only.
+
+**Evidence:** live Nova, widgets mode: 5 processes / 1,024 MB before, 1 / 200 MB after
+start. Monitor shown 2 / 406 MB, hidden for 95 s with a 1-minute setting 1 / 206 MB,
+shown again 2 / 412 MB and on screen. Canvas reopened after its process was ended:
++235 MB, the full window on screen. `tests/test_window_release.py` (9 tests).
+
+**Alternatives rejected:** one window with every view in it (a large rewrite of the
+widgets, and the transparent always-on-top widgets need their own windows); blanking
+the page instead of ending the process (measured: frees nothing).
+
+**Undo:** `[ui] release_hidden_minutes = 0` builds and keeps every window, as before.
+
+**Open:** the first summon of the overlay after a release now builds it (about a second
+on WebKitGTK). If that feels slow, a longer release time for the overlay alone.
+
+---
+
 ## 2026-12-05 — AfterThought's MiniLM runs on onnxruntime, not PyTorch
 
 **Status:** shipped.
