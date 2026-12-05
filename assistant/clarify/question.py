@@ -52,6 +52,7 @@ class Question:
     risky: bool = False          # sends, deletes or spends: never decided by a timeout
     timeout: float = 120.0
     source: str = "agent"
+    said: str = ""               # one line to say instead of the text (the panel shows the text)
     id: str = field(default_factory=lambda: uuid.uuid4().hex[:10])
     asked_at: float = field(default_factory=time.time)
 
@@ -100,11 +101,30 @@ def _norm(text: str) -> str:
     return " ".join(re.sub(r"[^\w\s']", " ", (text or "").lower()).split())
 
 
+SPOKEN_CHARS = 140
+
+
+def one_breath(text: str) -> str:
+    """A question said out loud is one line: its first sentence, cut at a word near
+    SPOKEN_CHARS. The panel shows the whole of it (owner, 2026-12-05)."""
+    text = " ".join((text or "").split())
+    first = re.split(r"(?<=[.?!])\s+", text, maxsplit=1)[0]
+    if len(first) <= SPOKEN_CHARS:
+        return first
+    cut = first[:SPOKEN_CHARS].rsplit(" ", 1)[0]
+    return cut.rstrip(",;:") + "…"
+
+
 def spoken(question: Question) -> str:
     """The question as it is said: short, numbered, ending in a question mark so the
     microphone stays open for the reply (controller.say's follow-up rule)."""
     names = ["One", "Two", "Three", "Four"]
-    lines = [question.text.rstrip("?.") + "."]
+    line = one_breath(question.said or question.text)
+    labels = [o.label.lower() for o in question.options]
+    if len(labels) == 2 and labels[0].startswith("yes") and labels[1].startswith("no"):
+        # A yes/no question is asked as one: no numbered options read out.
+        return f"{line.rstrip('?.')}? Yes or no?"
+    lines = [line if line.endswith("…") else line.rstrip("?.") + "."]
     for index, option in enumerate(question.options):
         lines.append(f"{names[index]}, {option.label}" + (", which I'd recommend." if index == 0 else "."))
     lines.append("Or say it in your own words. Which one?" if question.allow_other else "Which one?")

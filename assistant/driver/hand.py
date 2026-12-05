@@ -28,6 +28,7 @@ from typing import Any
 
 from .policy import Policy
 from .session import Session
+from .summary import one_line
 from .tools import Toolbox
 
 YES, NO = "Yes, run it", "No"
@@ -64,9 +65,11 @@ class Terminal:
             return False
         self._phase(f"waiting for your yes to {what}")
         try:
-            # Said out loud: no backticks, and every reason reads after "It" (driver/policy.py).
-            question, answer = self.clarify.ask(f"May I {what}? It {why}.".replace("`", ""), [YES, NO], risky=True,
-                                                allow_other=False, source="driver")
+            # The panel shows the whole command and why; out loud it is one line, the action
+            # in plain words ("May I delete notes.txt?"), never the command (driver/summary.py).
+            question, answer = self.clarify.ask(f"May I {what}? It {why}.", [YES, NO], risky=True,
+                                                allow_other=False, source="driver",
+                                                said=f"May I {one_line(what, why)}?")
         except Exception:
             return False
         finally:

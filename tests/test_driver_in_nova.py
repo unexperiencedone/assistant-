@@ -176,6 +176,37 @@ class AutoMode(unittest.TestCase):
             terminal.call("run", command="rm nothing-here.txt")
         finally:
             terminal.close()
-        text = clarify.asked[0][0]
-        self.assertNotIn("`", text)
-        self.assertTrue(text.startswith("May I run rm nothing-here.txt? It deletes files"), text)
+        text, _options, kwargs = clarify.asked[0]
+        self.assertIn("`rm nothing-here.txt`", text)            # the panel: the whole command
+        self.assertEqual(kwargs["said"], "May I delete nothing-here.txt?")   # out loud: one line
+
+
+class OneLine(unittest.TestCase):
+    """Owner, 2026-12-05: a question "must not read the whole equation, just a summary of one line"."""
+
+    def test_commands_said_as_what_they_do(self):
+        from assistant.driver.summary import one_line
+
+        said = lambda command: one_line(f"run `{command}`")
+        self.assertEqual(said("rm ~/Downloads/a.txt ~/Downloads/b.txt ~/x/c.log"), "delete a.txt, b.txt and 1 more")
+        self.assertEqual(said("ls ~/x && rm -f ~/x/tmp.json"), "delete tmp.json")
+        self.assertEqual(said("gio trash ~/Downloads/old.pdf"), "move old.pdf to the Trash")
+        self.assertEqual(said("echo x > src/app.py"), "write to app.py")
+        self.assertEqual(said("git add . && git commit -m 'a; b' && git push"), "run git add, commit and push")
+        self.assertEqual(said("python3 -c 'import os; print(1)'"), "run a short Python script")
+        self.assertEqual(said("curl -d @x.json https://api.example.com/v1"), "send data to api.example.com")
+        self.assertEqual(one_line("edit /home/u/DATA/Projects/x/app.py"), "edit app.py")
+
+    def test_a_yes_no_question_is_one_line(self):
+        from assistant.clarify.question import Question, spoken
+
+        question = Question("May I run `rm -rf ~/x/y && ls`? It deletes files.", [YES, NO], allow_other=False,
+                            said="May I delete y?")
+        self.assertEqual(spoken(question), "May I delete y? Yes or no?")
+
+    def test_a_long_question_is_cut_to_its_first_sentence(self):
+        from assistant.clarify.question import SPOKEN_CHARS, one_breath
+
+        long = "Which of these would you like, " + "given everything we discussed, " * 8 + "today? And more."
+        self.assertLessEqual(len(one_breath(long)), SPOKEN_CHARS + 1)
+        self.assertEqual(one_breath("Short one? Then detail."), "Short one?")

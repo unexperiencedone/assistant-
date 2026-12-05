@@ -21,6 +21,29 @@ Entry format:
 
 ---
 
+## 2026-12-05 — A question is said in one line; the panel keeps the whole command
+
+**Status:** on `advancing_nova`.
+
+**Was it broken?** Yes. A permission question read the whole command aloud ("May I run
+last minus s minus 30days pipe head minus 30? It `last` is not a program…"), and then
+"One, Yes, run it, which I'd recommend. Two, No. Which one?". Owner: "it must not read
+the whole equation, just a summary of one line".
+
+**Decision:** `Question.said`, a one-line spoken form, while the panel shows the text.
+`driver/summary.py` turns a command into what it does: "delete a.txt, b.txt and
+1 more", "move old.pdf to the Trash", "write to app.py", "run git add, commit and
+push", "send data to api.example.com". It tokenizes like a shell, so quoted `;`
+separates nothing and what is piped into `head` is not the action. A yes/no question
+is said as "May I delete y? Yes or no?". Any other question is said as its first
+sentence, cut at about 140 characters.
+
+**Evidence:** `tests/test_driver_in_nova.py` OneLine (3) and AutoMode; the suite.
+
+**Undo:** revert the commit; `said` empty falls back to the text.
+
+---
+
 ## 2026-12-05 — Auto mode: only deletes and code writes are asked
 
 **Status:** on `advancing_nova`, `[driver] auto = true`.

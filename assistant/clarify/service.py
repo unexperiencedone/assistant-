@@ -46,9 +46,10 @@ class ClarifyService:
 
     # -- asking (any thread; blocks the caller only) ----------------------------------
     def ask(self, text: str, options: list[Any], *, task: str | None = None, allow_other: bool = True,
-            multi: bool = False, risky: bool = False, timeout: float | None = None, source: str = "agent") -> tuple[Question, Answer]:
+            multi: bool = False, risky: bool = False, timeout: float | None = None, source: str = "agent",
+            said: str = "") -> tuple[Question, Answer]:
         question = Question(text, list(options), task=task, allow_other=allow_other, multi=multi, risky=risky,
-                            timeout=float(timeout or self.default_timeout), source=source)
+                            timeout=float(timeout or self.default_timeout), source=source, said=said)
         pending = _Pending(question)
         with self._lock:
             self._queue.append(pending)
