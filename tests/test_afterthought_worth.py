@@ -66,7 +66,7 @@ class Speaking(unittest.TestCase):
         self.assertFalse(self.service([{"outcome": "accepted"}] * 3).may_speak(time.time()))
 
     def test_stops_after_three_unanswered_in_a_row(self):
-        svc = self.service([{"outcome": None}] * 3)
+        svc = self.service([{"outcome": None}, {"outcome": "shown"}, {"outcome": "shown"}])
         svc.settings.voice_per_day = 10
         self.assertFalse(svc.may_speak(time.time()))
         svc.store = SimpleNamespace(spoken_since=lambda since: [{"outcome": None}, {"outcome": None},

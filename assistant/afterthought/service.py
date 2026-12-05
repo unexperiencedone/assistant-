@@ -517,7 +517,7 @@ class AfterThoughtService:
             return False
         streak = 0
         for row in spoken:
-            if row.get("outcome"):
+            if row.get("outcome") in ("accepted", "dismissed"):   # "shown" is no answer
                 break
             streak += 1
         return streak < int(getattr(self.settings, "voice_unanswered_stop", 3))

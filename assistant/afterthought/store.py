@@ -231,7 +231,7 @@ class MemoryStore:
         with self._lock:
             row = self._db.execute(
                 "SELECT COUNT(*), SUM(spoken), SUM(outcome = 'accepted'), SUM(outcome = 'dismissed'), "
-                "SUM(outcome IS NULL OR outcome = '') FROM suggestions WHERE at >= ?", (since,)).fetchone()
+                "SUM(outcome IS NULL OR outcome NOT IN ('accepted', 'dismissed')) FROM suggestions WHERE at >= ?", (since,)).fetchone()
         keys = ("shown", "spoken", "accepted", "dismissed", "unanswered")
         return {k: int(v or 0) for k, v in zip(keys, row)}
 
