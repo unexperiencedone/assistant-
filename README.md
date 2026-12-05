@@ -22,8 +22,9 @@ the things you repeat so they stop costing anything at all.
 ![Tailscale](https://img.shields.io/badge/Tailscale-242424?style=for-the-badge&logo=tailscale&logoColor=white)
 ![Termux](https://img.shields.io/badge/Termux-000000?style=for-the-badge&logo=android&logoColor=3DDC84)
 
-![Tests](https://img.shields.io/badge/tests-908_passing-3fb950?style=flat-square)
-![Modules](https://img.shields.io/badge/python-171_modules-3776AB?style=flat-square)
+![Tests](https://img.shields.io/badge/tests-1357_passing-3fb950?style=flat-square)
+![Modules](https://img.shields.io/badge/python-247_modules-3776AB?style=flat-square)
+![Measured](https://img.shields.io/badge/never_reached_a_paid_model-70%25_of_185-3fb950?style=flat-square)
 ![API billing](https://img.shields.io/badge/API_billing-none-8957e5?style=flat-square)
 ![Speech](https://img.shields.io/badge/speech-100%25_local-0969da?style=flat-square)
 
@@ -35,53 +36,71 @@ the things you repeat so they stop costing anything at all.
 
 Most assistants cost the same on day 300 as they did on day 1, because every request
 goes to a model. **Nova treats reaching for a model as a failure to have learned
-something.** A request falls through six tiers, cheapest first, and only the last one
-costs anything.
+something.** It started on 15 September 2026 as a voice that handed everything to the
+`claude` CLI. It is now a cascade where no single place decides the route. Where a
+request goes comes out of what Nova has learned so far: its saved automations, recipes,
+command catalogue, and what it made or opened lately. The whole path from one to the
+other, with the failures that forced each step, is in [`EVOLUTION.md`](EVOLUTION.md).
+
+As the diagram below shows, a request falls through three bands: free and instant, free
+models, and only then a subscription agent.
 
 ```mermaid
 flowchart LR
-    A([You speak]) --> B{Instant<br/>intent?}
-    B -->|match| Z([Done])
-    B -->|miss| C{Saved<br/>automation?}
-    C -->|match| Z
-    C -->|miss| D{Same thing,<br/>said differently?}
-    D -->|match| Z
-    D -->|unsure| E{Free model:<br/>which script?}
-    E -->|a script| Z
-    E -->|none| G[Groq<br/>+ 25 tools, web, skills]
+    A([You speak]) --> C{Reply, correction,<br/>follow-up?}
+    C -->|yes| Z([Done])
+    C -->|no| B{Saved automation,<br/>intent, command frame?}
+    B -->|match| Z
+    B -->|miss| J{Act or talk?}
+    J -->|talk| T[Conversation]
+    J -->|act| D{Loose match /<br/>which script?}
+    D -->|a script| Z
+    D -->|none| G[NVIDIA, Groq if down<br/>tools · web · checked terminal]
     G -->|finished it| Z
-    G -->|"can't finish"| F[Claude]
+    G -->|"stalled or too big"| F[Claude ⇄ Antigravity]
     F --> Z
-    F -.->|recipe| G
-    F -.->|automation| C
+    Z -.->|recipe, items| G
+    Z -.->|repeats → reviewed automation| B
 
-    style B fill:#0d1117,stroke:#3fb950,color:#e6edf3
     style C fill:#0d1117,stroke:#3fb950,color:#e6edf3
+    style B fill:#0d1117,stroke:#3fb950,color:#e6edf3
     style D fill:#0d1117,stroke:#3fb950,color:#e6edf3
-    style E fill:#0d1117,stroke:#d29922,color:#e6edf3
+    style J fill:#0d1117,stroke:#d29922,color:#e6edf3
+    style T fill:#0d1117,stroke:#d29922,color:#e6edf3
     style G fill:#0d1117,stroke:#d29922,color:#e6edf3
     style F fill:#0d1117,stroke:#f85149,color:#e6edf3
     style Z fill:#0d1117,stroke:#8957e5,color:#e6edf3
 ```
 
+*Figure 1: The routing cascade — green costs nothing, amber a free model, red a
+subscription turn; the dotted arrows move tomorrow's answer to a cheaper tier.*
+
 | Tier | Where | Speed | Cost |
 |:--|:--|:--|:--|
-| 🟢 **Instant intent** — a regex matched | `assistant/intents.py` | microseconds | free |
-| 🟢 **Saved automation** — a TOML script matched | `automations/` | microseconds | free |
-| 🟢 **Loose match** — filler, synonyms, word order | `assistant/matching.py` | microseconds | free |
-| 🟡 **Free-model router** — which of these scripts? | `assistant/classify.py` | ~1 s | free |
-| 🟡 **Groq** *(default)* — 25 tools, web search, skills | `assistant/agents/chat_api.py` | ~1 s | free |
-| 🔴 **Claude** — what Groq couldn't finish | `assistant/agents/` | seconds | your subscription |
+| 🟢 **In context** — a reply to Nova's question, "no, I meant…", "play it again", "no, I didn't mean that" | `controller.py`, `commands/followup.py` | instant | free |
+| 🟢 **Saved automation** — a TOML script; a mood becomes one real song first | `automations/`, `automation/mood.py` | instant | free |
+| 🟢 **Instant intent / command frame** — a regex, or an action and its values | `intents.py`, `commands/` + `commands.toml` | instant | free |
+| 🟡 **Act or talk** — rules, then a free model when they can't tell | `understanding.py` | ~1 s | free |
+| 🟢 **Loose match / router** — the same thing said differently; which existing script? | `matching.py`, `classify.py` | instant – 1 s | free |
+| 🟡 **Front door** — NVIDIA Nemotron (Groq if it's down) with Nova's tools, web search, skills and a terminal where every command is checked | `agents/chat_api.py`, `driver/` | seconds | free |
+| 🔴 **Claude Code ⇄ Antigravity** — what the front door couldn't finish, told what was tried | `agents/`, `agents/failover.py` | tens of seconds | your subscription |
 
-**The two dotted arrows are the whole point.** When Claude does solve something, it
-doesn't just answer — it leaves the answer behind. A [recipe](docs/recipes.md) records
-*how* the job went so Groq can do it next time; three repeats and it becomes a saved
-[automation](automations/README.md) that needs no model at all. Work migrates **down**
-the cascade over the assistant's life instead of sitting at the top forever.
+**Measured, not just designed.** Over 30 days (7 Oct – 6 Nov 2026), 70 % of the owner's
+185 requests never reached a paid model: 24 % were answered by scripts and 46 % by the
+free model alone. The [preprint](paper/) reports that, along with the three counting
+errors that had inflated it before. The front door, command frames and terminal came
+after that window, so a second measurement is the next number that matters.
+
+**The dotted arrows are the whole point.** When a brain solves something, it leaves the
+answer behind. A [recipe](docs/recipes.md) records *how* the job went, so a cheaper tier
+can do it next time. A terminal run that worked is written up as an automation from the
+commands that actually ran. Three repeats of anything turn into a proposed
+[automation](automations/README.md), which is reviewed, kept by you, and then needs no
+model at all.
 
 > **Watch it work:** `python main.py stats --routes` prints the share of requests that
-> never reached a model, one bar per week. That chart is this design's only real
-> scoreboard.
+> never reached a model, one bar per week. `python main.py usage` prints tokens and cost
+> per brain.
 
 ---
 
@@ -100,10 +119,10 @@ flowchart TD
     CASCADE -->|regex / automation / loose| LOCAL[Answered locally<br/>no model, no network]
     CASCADE -->|needs a brain| PRE[Nova adds context<br/>profile · journal · recipe · skill]
 
-    PRE --> GROQ[Groq, ~1s<br/>25 tools]
+    PRE --> GROQ[NVIDIA, Groq if down<br/>tools + checked terminal]
     GROQ --> ASK{Finished?}
     ASK -->|yes| GUARD
-    ASK -->|out of steps,<br/>tool failed,<br/>or too complex| CLA[Claude Code<br/>told what Groq already tried]
+    ASK -->|stalled,<br/>tool failed,<br/>or too complex| CLA[Claude Code ⇄ Antigravity<br/>told what was already tried]
     CLA --> GUARD[Persona guard<br/>strips borrowed identity]
 
     LOCAL --> SPEAK
@@ -128,10 +147,10 @@ flowchart TD
 |:--|:--|:--|
 | **1 · Wake word** | Speech must start with "Nova". Typed input never needs it. | The privacy boundary. Nothing leaves the mic without it. |
 | **2 · Noise gate** | Whisper's own confidence score throws away the TV, mumbling and half-words. | A wrong transcript acted on is worse than one ignored. |
-| **3 · Cascade** | Six tiers, cheapest first. Most days most requests never reach step 4. | Reaching for a model is treated as a failure to have learned. |
+| **3 · Cascade** | Seven tiers, cheapest first (see [The idea](#the-idea)). 70 % of measured requests never reached a paid model. | Reaching for a model is treated as a failure to have learned. |
 | **4 · Context** | Before any model runs, Nova adds your profile, the last few journal entries, a matching recipe, and names a fitting skill. | A model that starts knowing yesterday and knowing what worked last time needs fewer turns. |
-| **5 · Groq** | Answers in about a second with 25 tools: the local index, app clicking, web search, its own status. | Free and fast. This tier is meant to *finish* jobs, not triage them. |
-| **6 · Escalation** | Out of steps, a tool failed, or genuinely complex → the whole job goes to Claude, **told what Groq already tried.** | You should never have to do the routing by hand. |
+| **5 · Front door** | NVIDIA Nemotron, or Groq if it's down, with Nova's tools: the local index, app clicking, web search, its own status, and a terminal where every command is checked. A stall watch ends a loop that stops making progress. | Free. This tier is meant to *finish* jobs, not triage them: the long tail of one-off requests lands here. |
+| **6 · Escalation** | Stalled, a tool failed, or genuinely complex → the whole job goes to Claude (or Antigravity if Claude can't answer), **told what was already tried.** | You should never have to do the routing by hand. |
 | **7 · Guard** | A regex net catches a backend introducing itself or blaming "the API". | Whatever runs underneath is Nova's business, not yours. |
 | **8 · Learning** | A success is recorded as a recipe; three repeats writes an automation. | This is the step that makes tomorrow cheaper than today. |
 
@@ -202,7 +221,7 @@ python main.py autostart install      # start in the tray at logon
 
 | | | |
 |:--|:--|:--|
-| [User flow](#user-flow) | [Things to say](#things-to-say) | [The four brains](#the-four-brains) |
+| [User flow](#user-flow) | [Things to say](#things-to-say) | [The brains](#the-brains) |
 | [Several at once](#several-things-at-once) | [Getting cheaper](#getting-cheaper-over-time) | [Beyond answering](#beyond-answering) |
 | [The canvas](#the-canvas) | | |
 | [Voice](#voice) | [Clicking things](#clicking-things) | [Your phone](#your-phone) |
@@ -239,14 +258,15 @@ python main.py autostart install      # start in the tray at logon
 
 ---
 
-## The four brains
+## The brains
 
 Say **"use claude"**, **"use groq"**, **"use openrouter"** or **"use antigravity"**. The
 canvas header shows which is active.
 
 | | What it is | Best at |
 |:--|:--|:--|
-| **Groq** *(default)* | Open models on Groq's chips, answering in about a second, acting through *Nova's* 25 tools. Free. | Nearly everything: questions, lookups, opening things, automations, status |
+| **NVIDIA Nemotron** *(default)* | Free hosted models with reasoning for research, acting through Nova's tools and a checked terminal. No step cap; a stall watch stops a loop that gets nowhere. | Nearly everything: lookups, opening things, shell work, research reports |
+| **Groq** | Open models on Groq's chips, answering in about a second, with the same tools. Free. Takes the turn when NVIDIA is down or rate-limited. | Quick answers, and the stand-in for NVIDIA |
 | **Claude Code** | A brain with hands already attached: terminal, file editing, web. Runs on your subscription — no API key. | Coding, file edits, and whatever Groq couldn't finish |
 | **OpenRouter** | The same loop against free models. | A fallback when Groq is rate-limited |
 | **Antigravity** | Google's `agy` CLI. | An alternative coding agent |
@@ -258,8 +278,10 @@ the other one, once, and its reply is your answer, with no announcement. If the 
 already started doing things, the second is told to check what's done before repeating
 anything (`assistant/agents/failover.py`).
 
-**Groq leads on purpose.** It costs nothing and replies in about a second, so the
-question is not whether it's as good as Claude — it's how much it can finish by itself.
+**A free model leads on purpose.** It costs nothing, so the question is not whether it's
+as good as Claude, but how much it can finish by itself. The 30-day measurement answered
+that: the free tier, not the saved automations, did most of the saving, because most
+requests are one-offs (33 of 42 task types happened once).
 Nova supplies the loop and the hands, in five groups:
 
 | Group | Tools |
@@ -314,7 +336,13 @@ a fabricated action is the one failure you cannot detect for yourself.
 
 ```toml
 [agents]
-default = "groq"                 # groq | claude | antigravity | openrouter
+default = "nvidia"               # nvidia | groq | claude | antigravity | openrouter
+
+[agents.nvidia]
+model = "nvidia/nemotron-3-ultra-550b-a55b"
+api_key_env = "NVIDIA_API_KEY"   # in .env
+fallback = "groq"                # down or rate-limited: Groq takes the turn before Claude does
+max_tool_calls = 0               # no cap; the stall watch ends a loop after 3 rounds of no progress
 
 [agents.groq]
 model = "openai/gpt-oss-120b"    # python main.py models
@@ -447,11 +475,20 @@ so loading them wholesale would cost more than the answer. Hence the two stages.
 > request against skill descriptions *locally* and names the one skill that fits. Then it
 > loads it, and answers correctly.
 
+### Terminal runs — written up from what actually ran
+
+The front-door brains work through one bash session, and every command is checked first:
+run, ask by voice, or refuse ([`docs/driver.md`](docs/driver.md)). When a run works, the
+automation proposal is written from **the commands that ran**, not from a model's memory
+of them. Tools still come first: opening, finding and clicking go through Nova's own
+tools, and the terminal is for what they can't do.
+
 ### Automation promotion — the end state
 
-Three repeats of the same kind of request and Claude writes the steps as
-`automations/<task_type>.toml` itself. From then on it needs no model at all. See
-[AGENTS.md §12](AGENTS.md).
+Three repeats of the same kind of request and the steps are written as
+`automations/pending/<task_type>.toml`. Nothing in `pending/` runs: a static review
+checks it, and you keep it by saying "keep that automation". From then on it needs no
+model at all. See [AGENTS.md §12](AGENTS.md).
 
 ---
 

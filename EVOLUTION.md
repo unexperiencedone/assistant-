@@ -1,7 +1,7 @@
 # How Nova got here
 
-Nine days, 62 commits, 91 files to 241. This is the causal history: what was asked, what
-broke, and what each thing led to. It is reconstructed from the git log and the session
+Eighty-three days, 170 commits, 91 files to 664. This is the causal history: what was
+asked, what broke, and what each thing led to. It is reconstructed from the git log and the session
 transcripts rather than from memory, so the quotes are what was actually said.
 
 Not a changelog. A changelog says what changed; this says *why*, because almost every
@@ -10,10 +10,12 @@ design decision in this repo is downstream of something that went wrong once.
 | | |
 |:--|:--|
 | **Started** | 15 September 2026 |
-| **Now** | 23 September 2026 |
+| **Now** | 6 December 2026 |
 | **Then** | 91 files · 5,758 lines of Python · **0 tests** |
-| **Now** | 241 files · 16,488 lines of Python · 420 tests |
-| **Commits** | 62, in three bursts: 1 · 46 · 15 |
+| **23 September** | 241 files · 16,488 lines of Python · 420 tests |
+| **Now** | 664 files · 247 Python modules · 47,713 lines · 1,357 tests |
+| **Commits** | 170: 84 in September, 33 in October, 29 in November, 24 in December so far |
+| **Measured** | 70 % of 185 requests never reached a paid model (30 days, [preprint](paper/)) |
 
 ---
 
@@ -307,6 +309,271 @@ the whole cascade); and a blocked step named rather than dropped.
 
 ---
 
+## Phase 10 · A proposal, not a patch (23–24 September)
+
+The day the first version of this document was written, three more rules landed, each
+cutting what a model may do on its own:
+
+- **The router points at a script; it does not write the arguments.** The free-model
+  tier (`classify.py`) may only choose among scripts that already exist. Letting it fill
+  in the values meant a small model inventing a song title or a path, and the script
+  then acted on the invention.
+- **A narrator whose output is checked rather than trusted.** Same lesson as the
+  fabricated handover in phase 8: what a model says it did is compared against what
+  happened.
+- **An automation is proposed, never applied.** Promotion now writes to
+  `automations/pending/`, which nothing loads. `automation/review.py` checks a proposal
+  before it is offered, and the owner keeps it by saying so. A wrong automation is worse
+  than none: it fails silently, every time, until someone notices.
+
+So the loop that makes Nova cheaper became a loop with a gate in it. Work still moves down
+the cascade, but only through a door the owner opens.
+
+---
+
+## Phase 11 · Measuring it (7 October – 9 November)
+
+The first ledger row of this document used to read *"the cost claim is unmeasured"*. A
+30-day instrumented window, 7 October to 6 November, measured it. The result was published
+on 9 November as a Zenodo preprint ([`paper/`](paper/)).
+
+As Table 1 below shows, most of the saving came from the free tool-using model, not from
+saved automations. That was not what the design expected.
+
+| Of the owner's 185 requests | Share | What answered |
+|:--|--:|:--|
+| Scripts: intents, automations, loose match, router | **24 %** | no model at all |
+| The free model alone | **46 %** | Groq with Nova's tools |
+| Handed up by the free model | 28 % | Claude, told what was tried |
+| Straight to a paid agent | 2.7 % | asked for by name |
+| **Never reached a paid model** | **70 %** | |
+
+*Table 1: Where 30 days of requests ended — 70 % never reached a paid model, and the free
+model with tools, not the automations, did most of that. Source: the paper, §6.*
+
+Three findings changed what was built next:
+
+1. **The long tail is real.** 33 of 42 task types happened once. Promotion can only ever
+   cover the head of the distribution. The tail needs a cheap brain that can *do* things,
+   which is what the free tier with tools is.
+2. **Nova's own background work spent 55 % of the $22.39.** It started 83 requests of
+   its own, and most went straight to, or were handed to, a subscription agent. It cost
+   more than everything the owner asked for. A cost-aware assistant has to count what it
+   starts by itself.
+3. **The meter was wrong three times.** Claude's per-process running total was read as a
+   per-turn cost ($47.78 recorded against $10.13 used). A handoff counted as two answers.
+   Every model turn was counted twice. The lesson, kept in the code since: one request is
+   one record, and cost comes from the provider, per turn.
+
+A median free-model turn took 8 s and 4.6 k tokens; a median Claude turn took 24 s and
+204 k tokens. That ratio is why the next three phases all push work towards the free tier.
+
+---
+
+## Phase 12 · Two agents for one job, and "act or talk" (13–16 October)
+
+A month of work arrived on 13 October in one commit: AfterThought (a proactive memory of
+what was on screen), the usage ledger, the Today panel, the schedule, and the Manga × HUD
+canvas with its *Needs you* list. Three routing changes followed within three days:
+
+- **Every turn is judged act or talk** (`understanding.py`), by rules first and a free
+  model only when the rules can't tell. Chat goes to a tool-less conversation, and only a
+  request goes down the cascade. Talking no longer needs a talk mode switched on first.
+- **Claude Code and Antigravity stand in for each other** (`agents/failover.py`). No check
+  runs before a turn. A turn that comes back empty (signed out, out of usage, crashed) goes
+  to the other agent once, which is told to check what was already done.
+- **An automation has its own fallback.** Spotify falls back to YT Music inside the
+  automation, with no model involved.
+
+The pattern: failure handling moved *into* each tier, so a failure in one tier no longer
+meant a jump to the most expensive one.
+
+---
+
+## Phase 13 · A new machine (5–13 November)
+
+On 5 November the machine moved from Windows 11 to Ubuntu on GNOME Wayland. Wayland forbids
+what the Windows version relied on: reading other windows, sending keys, drawing over
+apps. A small GNOME Shell extension of Nova's own gives those back, one named call at a
+time ([`docs/linux.md`](docs/linux.md)).
+
+The brains changed in the same week:
+
+- **NVIDIA Nemotron became the front door**, with Groq taking the turn if NVIDIA is down,
+  and only then Claude. It has no step cap. Instead a *stall watch* stops a loop after three
+  rounds with no progress and says why. The first live research run had been cut off at
+  sixteen steps while it was still reading new sources (10 November).
+- **Research became a fixed pipeline** (`research/`): plan, gather, notes with verbatim
+  quotes checked against the source, a draft from verified facts only, then a fact check
+  with numbers checked by code. A model writing a report freely invents figures. A
+  pipeline that checks every number before saving can't let one through.
+
+---
+
+## Phase 14 · Understanding by meaning (14 November)
+
+Seven packages in one day (A1–A7, B1–B2 in [`docs/decisions.md`](docs/decisions.md)),
+all about what a phrase *means* before any model sees it:
+
+| Package | What it does |
+|:--|:--|
+| One normaliser | Every matcher sees the same cleaned text, so "pull up" and "open" stop disagreeing |
+| Command frames | `commands.toml`: an action and its values, not a phrase. "Open the news" is a site, not a file called "the news" |
+| Values filled like a person would | One question with options at most, never three in a row |
+| Follow-ups | "Play it again", "no, I meant YouTube", "pause the music and open github" |
+| A golden utterance set | Real phrases with their expected reading; it found eight misreadings on its first run |
+| Every automation ends verified, unverified or failed | A run proves what happened from the app itself, e.g. Spotify's window title |
+| `nova macro doctor` | Checks every automation against this machine, and allows one music player at a time |
+
+This tier is free and instant, and it answers requests that used to reach a model only
+because they were phrased a little differently.
+
+---
+
+## Phase 15 · Hands for the free brains (5 December)
+
+The paper's long tail meant the free tier had to *do* more, not just talk. So the online
+brains got a terminal ([`docs/driver.md`](docs/driver.md)):
+
+- **One bash session, every command checked** before it runs: run, ask by voice, or
+  refuse. In auto mode only deletes, code writes, sending, logging out and scripts are
+  asked.
+- **A terminal run that worked becomes an automation.** The proposal is written *from
+  the commands that actually ran* (`driver/promote.py`), not from a model's memory of
+  them, and it still goes through the pending door from phase 10.
+
+The same day showed the risk of that power. The owner asked to open a repository the
+brain had just cloned. The index hadn't seen the folder yet, so the brain spent eight
+minutes on `find | grep` over every Markdown file in DATA. The owner:
+
+> *"make sure open items open the items and its tool is also used insted of using
+> terminal they should be able to call tools direcctly"*
+
+The fix was not a longer prompt. Nova now records what it makes and opens
+(`agents/items.py`), and `open_item` checks there, then the usual folders, before
+anything else. The prompt says *tools before the terminal*, and searches stay bounded.
+The same log showed the brain asking ten questions in a row and asking for a token to be
+pasted. The token then went to a cloud model. Now a key is blanked before anything leaves
+the machine (`secrets_guard.py`), and a job may ask at most two questions.
+
+---
+
+## Phase 16 · Reacting to what the owner is doing (5–6 December)
+
+AfterThought had been watching the screen since October and suggesting related memories.
+Replayed over its 359 real suggestions, nearly all were noise: the window already in front,
+a menu bar, a copy, Nova's own words. After seven rules, 13 of 215 survive
+(roadmap L3). The owner was clear that this missed the point:
+
+> *"no the suggestion is not the problem like i am developing assistant so the next time
+> i open it shpould ask that the last time this was done will you like to work on that
+> subject more"*
+
+and then, more precisely:
+
+> *"No whenver i open it should ask relevant questions or answers not just read the
+> memory"*
+
+So, on returning to a project after 45 minutes or more, Nova reads how the last Claude Code
+session there ended, plus recent commits. The free model writes one question about the
+next step, and a yes starts that step (`afterthought/resume.py`, L4).
+
+The last fix in this record is the same lesson at the smallest scale:
+
+> *"i said play something refreshing and it took the it as plain fact which is wrong and
+> then went to open yt music and played the song it did it because it was a failover
+> fallback which is okay but got triggered wrongly"*
+
+Three tiers each did their job and the result was still wrong. The phrase matcher took a
+mood as a title. The typing step trusted an AT-SPI call that reported focus it didn't
+have, so the keys reached Spotify's window, where the space is play/pause. The fallback
+then repeated the misreading in another app. The fixes:
+
+- a mood becomes one real song, picked by the free model from what was played lately
+  (`automation/mood.py`);
+- typing proves the cursor is in the field before a key is sent;
+- "no, I didn't mean that" is a correction, not small talk.
+
+---
+
+## From finishing a task to routing by what has been learned
+
+Read end to end, the phases above are one change. On 15 September Nova finished tasks:
+whatever was said went to a model, and the model did it. By 6 December no single place
+decides where a request goes. The route comes out of what Nova has learned and recorded:
+
+- the automations it has saved;
+- the recipes and fallback ladders it keeps;
+- the command catalogue;
+- what it made or opened in the last day;
+- how the last session on a project ended.
+
+The same sentence takes a cheaper path in December than it did in September, and nobody
+rewrote a router to make that happen. That is what *emergent* means here.
+
+As Figure 1 below shows, the cascade the code runs today has three bands, and each tier
+only passes on what it can't do itself.
+
+```mermaid
+flowchart TD
+    IN([Said or typed]) --> SEC[Keys blanked<br/>before anything else]
+    SEC --> CTX{A reply to a question,<br/>a correction, a follow-up?}
+    CTX -->|yes| DONE
+    CTX -->|no| AUTO{Saved automation?<br/>a mood becomes a song}
+    AUTO -->|match| DONE([Done, said, recorded])
+    AUTO -->|no| INT{Instant intent or<br/>command frame?}
+    INT -->|match| DONE
+    INT -->|no| JUDGE{Act or talk?}
+    JUDGE -->|talk| TALK[Conversation<br/>free model, no tools]
+    JUDGE -->|act| LOOSE{Loose match /<br/>which script?}
+    LOOSE -->|a script| DONE
+    LOOSE -->|none| FRONT[NVIDIA Nemotron, Groq if down<br/>Nova's tools + a checked terminal<br/>+ recipe, ladder, recent items]
+    FRONT -->|finished| DONE
+    FRONT -->|stalled, failed,<br/>or too big| PAID[Claude Code ⇄ Antigravity<br/>told what was tried]
+    PAID --> DONE
+    DONE -.->|repeats| PEND[Pending automation<br/>reviewed, then kept by the owner]
+    PEND -.-> AUTO
+    DONE -.->|how it went| REC[Recipe · ladder · items]
+    REC -.-> FRONT
+
+    style AUTO fill:#0d1117,stroke:#3fb950,color:#e6edf3
+    style INT fill:#0d1117,stroke:#3fb950,color:#e6edf3
+    style CTX fill:#0d1117,stroke:#3fb950,color:#e6edf3
+    style LOOSE fill:#0d1117,stroke:#3fb950,color:#e6edf3
+    style JUDGE fill:#0d1117,stroke:#d29922,color:#e6edf3
+    style FRONT fill:#0d1117,stroke:#d29922,color:#e6edf3
+    style TALK fill:#0d1117,stroke:#d29922,color:#e6edf3
+    style PAID fill:#0d1117,stroke:#f85149,color:#e6edf3
+    style PEND fill:#0d1117,stroke:#8957e5,color:#e6edf3
+    style REC fill:#0d1117,stroke:#8957e5,color:#e6edf3
+```
+
+*Figure 1: The cascade on 6 December 2026 — green tiers cost nothing, amber ones a free
+model, red a subscription turn. The dotted arrows are how a request answered at the top
+today is answered lower down next time.*
+
+Table 2 sets the same cascade against time. Each row is a tier, and when it arrived.
+
+| When | Tier or loop added | What it took off the paid agents |
+|:--|:--|:--|
+| 15 Sep | Voice → `claude` CLI, regex intents, TOML automations | Nothing yet: everything else went to Claude |
+| 16–17 Sep | Noise gate | Requests that were never said |
+| 18 Sep | Automation promotion | Anything repeated three times |
+| 22 Sep | A free tool-using model with web search, escalation, recipes | Questions about anything current, lookups, app control |
+| 23 Sep | Orchestrator; a router that only picks scripts | Parallel errands; phrasings near a script |
+| 24 Sep | Proposals reviewed before they run | Nothing directly; it keeps the loop safe |
+| 14 Oct | Act or talk | Chat that used to start tasks |
+| 16 Oct | Claude ⇄ Antigravity; fallbacks inside automations | Failed turns no longer climb to the top |
+| 13 Nov | NVIDIA front door, stall watch, research pipeline | Long jobs that used to need Claude |
+| 14 Nov | Normaliser, command frames, follow-ups, golden set | Rephrasings, corrections, compound commands |
+| 5 Dec | A checked terminal; terminal runs become automations; items | Shell work, and opening what was just made |
+| 6 Dec | Moods, focus-proved typing, rejections | A wrong reading no longer escalates |
+
+*Table 2: Twelve steps from "send it to Claude" to "send it only where nothing cheaper
+can" — each tier was added because a real request showed the gap below it.*
+
+---
+
 ## What led to what
 
 ```mermaid
@@ -334,6 +601,16 @@ flowchart TD
     RECIPES --> ORCH[Orchestrator<br/>23 Sep]
     PLANDAG[Plan DAG, day 1] --> ORCH
 
+    PROMO --> PENDING[Proposals reviewed,<br/>never applied, 24 Sep]
+    LESSGROQ --> MEASURE[30-day measurement<br/>70% never paid, Nov]
+    MEASURE --> TAIL[Long tail: 33 of 42<br/>task types once]
+    TAIL --> FRONT[NVIDIA front door<br/>+ stall watch, 13 Nov]
+    TAIL --> DRIVER[A checked terminal<br/>for free brains, 5 Dec]
+    DRIVER --> PENDING
+    DRIVER --> ITEMS[Tools before terminal<br/>items, secrets, 5 Dec]
+    FRAMES[Command frames,<br/>follow-ups, 14 Nov] --> MOOD[A mood is music;<br/>rejections, 6 Dec]
+    AT[AfterThought, Oct] --> RESUME[Back on a project:<br/>ask the next step, 5 Dec]
+
     style NOAPI fill:#0d1117,stroke:#f85149,color:#e6edf3
     style NOISE fill:#0d1117,stroke:#f85149,color:#e6edf3
     style TEACH fill:#0d1117,stroke:#d29922,color:#e6edf3
@@ -343,7 +620,14 @@ flowchart TD
     style CASCADE fill:#0d1117,stroke:#3fb950,color:#e6edf3
     style RECIPES fill:#0d1117,stroke:#3fb950,color:#e6edf3
     style ORCH fill:#0d1117,stroke:#8957e5,color:#e6edf3
+    style MEASURE fill:#0d1117,stroke:#3fb950,color:#e6edf3
+    style DRIVER fill:#0d1117,stroke:#8957e5,color:#e6edf3
+    style RESUME fill:#0d1117,stroke:#8957e5,color:#e6edf3
 ```
+
+*Figure 2: What led to what, 15 September to 6 December — nearly every arrow starts at a
+real failure or a request in the owner's words, and the measurement in November redirected
+everything after it.*
 
 ---
 
@@ -367,6 +651,14 @@ in them first. The rule about the camera being a sensor, the reason approval is 
 draft and never a mode, the note that a persona guard would corrupt a proxy post — each
 was written before or instead of code.
 
+**The meter has to be built as carefully as the thing it measures.** Three counting errors
+inflated the savings before anyone looked, and each looked fine in isolation. A number
+that only goes in the direction you hoped deserves the most suspicion.
+
+**A tier that trusts the one above it repeats its mistakes.** The YT Music fallback
+searched for the same misread mood that Spotify had, and the typing step trusted a
+focus call that lied. Each tier now checks its own input, its own result, or both.
+
 **Irritation is a signal.** *"do i need to spell it out for you"* and *"say use claude
 for the harder parts"* are the same complaint two phases apart: the assistant made the
 user do work it should have done. Both got fixed by removing a decision from the user.
@@ -379,12 +671,15 @@ Things believed but not demonstrated, recorded so they aren't mistaken for resul
 
 | | |
 |:--|:--|
-| **The cost claim is unmeasured.** | `stats --routes` was never run before the Groq-first change, so there is no number for how many requests stopped reaching Claude. The architecture is right; the payoff is asserted. |
+| **The cost claim was measured once, not tracked.** | 70 % of 185 owner requests over 30 days never reached a paid model (the preprint). There is no measurement since: the NVIDIA front door, command frames and the terminal driver all came after the window closed. |
 | **The quality trade is unmeasured too.** | Groq is weaker than Claude. Some answers will be worse, and escalation only catches hard failures — not "answered confidently and mediocrely". |
 | **`camera_photo` has never run against the phone.** | `nova_bridge.py` needs re-copying to the phone first. Committed and documented as untested. |
 | **Chrome's default-profile CDP restriction is unverified.** | Proving it needs every Chrome window closed. What *was* verified: a dedicated profile works on Chrome 153. |
 | **A narrator layer was agreed and never built.** | Making Groq the front door removed most of its justification — Groq already speaks in Nova's voice from its own prompt. Still buildable for the Claude minority and ambient events. |
 | **Two identities are designed, not built.** | Nova on its own accounts and as a proxy on the owner's. See the last section of `docs/publishing.md`, including the guard conflict. |
+| **Background work is still the biggest spender.** | 55 % of the measured cost. Nothing since has capped it. |
+| **The talk route can invent.** | It has no tools, and on 6 December, asked about the owner's work, it listed things that may not be true. Not fixed. |
+| **L3 and L4 are unproven in use.** | The AfterThought filters and the return question pass their tests and a replay. The three-day check and the first real return are open. |
 
 ---
 
@@ -399,8 +694,11 @@ Things believed but not demonstrated, recorded so they aren't mistaken for resul
 | [`docs/standing_agent.md`](docs/standing_agent.md) | Standing goals, capture and editing |
 | [`docs/publishing.md`](docs/publishing.md) | The gate, the three arms, and the two-identity design |
 | [`docs/overview.md`](docs/overview.md) | The whole system, with its limits stated |
+| [`docs/decisions.md`](docs/decisions.md) | Every behaviour change since November: why, evidence, how to undo |
+| [`docs/jarvis_roadmap.md`](docs/jarvis_roadmap.md) | What is next, one package per session |
+| [`paper/`](paper/) | The 30-day measurement, with its three counting errors |
 
 <div align="center">
 <br>
-<sub>Nine days. The next measurement that matters is whether <code>stats --routes</code> bends downward.</sub>
+<sub>Eighty-three days. The next measurement that matters is a second window, after the front door, the frames and the driver: does the paid share keep falling?</sub>
 </div>
