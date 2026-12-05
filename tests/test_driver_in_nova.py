@@ -1,0 +1,130 @@
+"""The terminal inside Nova (roadmap J3): the online brains' run_command, asked by voice."""
+
+import json
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+
+from assistant.agents import tools
+from assistant.agents.chat_api import DELEGATE_RULE, RESEARCH_RULE, with_terminal
+from assistant.driver.hand import NO, YES, Terminal
+
+
+class FakeClarify:
+    def __init__(self, choice=None, stopped=False):
+        self.choice, self.stopped, self.asked = choice, stopped, []
+
+    def ask(self, text, options, **kwargs):
+        self.asked.append((text, options, kwargs))
+        answer = SimpleNamespace(choices=[self.choice] if self.choice else [], by_default=False,
+                                 stopped=self.stopped)
+        return SimpleNamespace(text=text), answer
+
+
+class TerminalTests(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.home = Path(self.dir.name) / "home"
+        self.home.mkdir()
+        self.logs = Path(self.dir.name) / "logs"
+
+    def tearDown(self):
+        self.terminal.close()
+        self.dir.cleanup()
+
+    def make(self, clarify=None, free_tmp=False):
+        self.terminal = Terminal(self.home, clarify=clarify, log_dir=self.logs, step_timeout=5)
+        self.terminal.policy.free_tmp = free_tmp   # this test's "home" is itself under /tmp
+        return self.terminal
+
+    def test_a_read_runs_and_is_logged(self):
+        out = self.make().call("run", command="echo hi")
+        self.assertIn("hi", out)
+        rows = [json.loads(l) for l in next(self.logs.glob("nova-*.jsonl")).read_text().splitlines()]
+        self.assertEqual(rows[-1]["decision"], "run")
+
+    def test_a_write_in_home_is_asked_and_no_means_no(self):
+        clarify = FakeClarify(NO)
+        out = self.make(clarify).call("run", command="touch made.txt")
+        self.assertIn("said no", out)
+        self.assertFalse((self.home / "made.txt").exists())
+        text, options, kwargs = clarify.asked[0]
+        self.assertEqual(options, [YES, NO])
+        self.assertTrue(kwargs["risky"])
+
+    def test_yes_runs_it(self):
+        self.make(FakeClarify(YES)).call("run", command="touch made.txt")
+        self.assertTrue((self.home / "made.txt").exists())
+
+    def test_silence_is_no(self):
+        self.make(FakeClarify(None, stopped=True)).call("run", command="touch made.txt")
+        self.assertFalse((self.home / "made.txt").exists())
+
+    def test_no_question_service_means_no(self):
+        self.make(None).call("run", command="touch made.txt")
+        self.assertFalse((self.home / "made.txt").exists())
+
+    def test_tmp_is_free(self):
+        target = Path(tempfile.gettempdir()) / f"nova-driver-test-{threading.get_ident()}"
+        clarify = FakeClarify(NO)
+        self.make(clarify, free_tmp=True).call("run", command=f"touch {target} && rm -f {target}")
+        # rm asks even in /tmp; the touch alone would not
+        self.assertEqual(len(clarify.asked), 1)
+        self.terminal.call("run", command=f"touch {target}")
+        self.assertTrue(target.exists())
+        target.unlink()
+        self.assertEqual(len(clarify.asked), 1)
+
+    def test_each_task_thread_has_its_own_shell(self):
+        terminal = self.make()
+        (self.home / "a").mkdir()
+        terminal.call("run", command="cd a")
+        seen = {}
+
+        def other():
+            seen["pwd"] = terminal.call("run", command="pwd")
+
+        worker = threading.Thread(target=other)
+        worker.start()
+        worker.join()
+        self.assertNotIn("/a\n", seen["pwd"] + "\n")
+        self.assertIn("/a", terminal.call("run", command="pwd"))
+
+    def test_a_finished_threads_shell_is_closed(self):
+        terminal = self.make()
+        worker = threading.Thread(target=lambda: terminal.call("run", command="true"))
+        worker.start()
+        worker.join()
+        terminal.call("run", command="true")
+        self.assertEqual(len(terminal._boxes), 1)
+
+
+class OfferedToTheBrains(unittest.TestCase):
+    def test_offered_only_with_a_terminal(self):
+        names = lambda ctx: {s["function"]["name"] for s in tools.schemas(ctx)}
+        self.assertNotIn("run_command", names(tools.ToolContext()))
+        self.assertIn("run_command", names(tools.ToolContext(terminal=object())))
+
+    def test_always_in_the_core_set(self):
+        offered = tools.relevant(tools.ToolContext(terminal=object()), "change the playlist")
+        self.assertIn("run_command", {s["function"]["name"] for s in offered})
+
+    def test_toml_tools_when_config_is_mentioned(self):
+        offered = tools.relevant(tools.ToolContext(terminal=object()), "set the hide time in the config to 15")
+        self.assertTrue({"toml_get", "toml_set"} <= {s["function"]["name"] for s in offered})
+
+    def test_without_terminal_it_says_so(self):
+        self.assertIn("isn't available", tools.run_command(tools.ToolContext(), "ls"))
+
+    def test_commands_are_no_longer_claudes(self):
+        for rule in (DELEGATE_RULE, RESEARCH_RULE):
+            changed = with_terminal(rule)
+            self.assertNotIn("running commands", changed)
+            self.assertIn("run_command", changed)
+            self.assertIn("delegate_to_claude", changed)
+
+
+if __name__ == "__main__":
+    unittest.main()

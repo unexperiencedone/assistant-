@@ -54,6 +54,7 @@ class ToolContext:
     reports: dict = field(default_factory=dict)  # title -> (saved .md, when): a quick rewrite replaces it
     researcher: Callable[[str], str] | None = None  # assistant.research: the checked research pipeline
     clarify: Any = None               # assistant.clarify.ClarifyService: ask the owner a question
+    terminal: Any = None              # assistant.driver.hand.Terminal: bash, every command checked
 
 
 def _text(value: Any) -> str:
@@ -216,6 +217,26 @@ def ask_user(ctx: ToolContext, question: str, options: list | None = None, risky
     except ValueError as error:
         return f"Couldn't ask that: {error}. Give two to four options."
     return answer.for_model(asked)
+
+
+def run_command(ctx: ToolContext, command: str) -> str:
+    """One bash command through the terminal driver (assistant/driver): checked first
+    (run, ask the owner by voice, or refuse), then run in this task's own shell."""
+    if ctx.terminal is None:
+        return "The terminal isn't available here."
+    return ctx.terminal.call("run", command=command)
+
+
+def toml_get(ctx: ToolContext, path: str, key: str) -> str:
+    if ctx.terminal is None:
+        return "The terminal isn't available here."
+    return ctx.terminal.call("toml_get", path=path, key=key)
+
+
+def toml_set(ctx: ToolContext, path: str, key: str, value: str) -> str:
+    if ctx.terminal is None:
+        return "The terminal isn't available here."
+    return ctx.terminal.call("toml_set", path=path, key=key, value=value)
 
 
 def research_report(ctx: ToolContext, request: str) -> str:
@@ -771,6 +792,22 @@ TOOLS: dict[str, tuple[Callable[..., str], dict]] = {
     "list_controls": (list_controls, _schema(
         "list_controls", "List an app window clickable controls with names and AutomationIds.",
         {"window": STRING, "filter": STRING, "limit": {"type": "integer"}}, ["window"])),
+    "run_command": (run_command, _schema(
+        "run_command", "Run ONE bash command on this Ubuntu GNOME (Wayland) laptop and get its exit code and "
+        "output: the general hand for anything no other tool covers (system settings, media, files, git, "
+        "services, apps). The shell persists within this task (cd carries over). Each command is checked: "
+        "safe ones run, risky ones ask the owner first, some are refused (no sudo; use `nova linux root`). "
+        "Useful: `nova sysindex find|open \"<name>\"`, `nova ui controls|click`, `nova macro run`, "
+        "`playerctl` (media), `wpctl` (volume), `nmcli` (network), `gsettings`, `xdg-open`, "
+        "`setsid <app> >/dev/null 2>&1 &` (GUI apps), `gio trash` (never rm -rf). Cap output with | head. "
+        "Check the result before saying it worked.", {"command": STRING}, ["command"])),
+    "toml_get": (toml_get, _schema(
+        "toml_get", "Read one value from a TOML file (config.toml, an automation) by dotted key.",
+        {"path": STRING, "key": STRING}, ["path", "key"])),
+    "toml_set": (toml_set, _schema(
+        "toml_set", "Set one value in a TOML file by dotted key, keeping every comment. `value` is a TOML "
+        "literal: 15, true, \"text\", [1, 2].", {"path": STRING, "key": STRING, "value": STRING},
+        ["path", "key", "value"])),
     "point_at": (point_at, _schema(
         "point_at", "Ring a button or control on the real screen, in the app the person is looking at, WITHOUT "
         "pressing it. Use for 'how do I ...', 'where is ...', 'point me to ...', 'show me where to click'. "
@@ -922,6 +959,7 @@ CORE = {
     "ask_user",
     "web_search", "read_page", "nova_status", "find_items", "open_item",
     "delegate_to_agy", "delegate_to_claude", "read_skill", "list_skills",
+    "run_command",   # the general hand (assistant/driver): whatever no specific tool covers
 }
 # The rest are offered only when the request is about them. Every schema costs tokens on
 # every turn, and the free tier's per-minute budget is small enough that the whole set
@@ -970,6 +1008,8 @@ WHEN_MENTIONED: dict[str, tuple[str, ...]] = {
     "now_playing": ("playing", "song", "track", "music", "spotify", "listening"),
     "list_controls": ("window", "button", "control", "click", "app", "field"),
     "click_control": ("window", "button", "control", "click", "app"),
+    "toml_get": ("toml", "config", "setting", "settings", "automation"),
+    "toml_set": ("toml", "config", "setting", "settings", "automation", "change", "set "),
     "point_at": ("point", "where", "button", "show me", "how do i", "how to", "draw", "click", "which", "find the"),
     "type_in_app": ("window", "type", "app", "into"),
     "press_keys": ("keys", "keyboard", "shortcut", "ctrl", "press"),
@@ -1027,6 +1067,8 @@ def schemas(ctx: ToolContext) -> list[dict]:
             continue
         if name == "ask_user" and ctx.clarify is None:
             continue
+        if name in ("run_command", "toml_get", "toml_set") and ctx.terminal is None:
+            continue
         if name.endswith("_recording") and ctx.capture is None:
             continue
         if name == "draft_post" and ctx.publisher is None:
@@ -1057,7 +1099,7 @@ def schemas(ctx: ToolContext) -> list[dict]:
 # Tools that change something on the machine. When a *model* calls these (as opposed to
 # the user saying "open spotify"), it's worth a visible log line: the prompt asks agents to
 # be careful, but a prompt is a convention, not a boundary.
-CHANGES_THINGS = {"open_item", "click_control", "type_in_app", "press_keys", "run_automation", "write_word",
+CHANGES_THINGS = {"run_command", "toml_set", "open_item", "click_control", "type_in_app", "press_keys", "run_automation", "write_word",
                   "start_recording", "stop_recording", "draft_post", "post_project", "add_goal", "schedule_add", "schedule_remove",
                   "start_task", "run_steps", "clear_plan",
                   "browse_open", "browse_click", "browse_fill", "browse_form", "draft_outreach"}

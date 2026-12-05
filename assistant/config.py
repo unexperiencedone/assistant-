@@ -634,7 +634,9 @@ class OrchestrateSettings:
 class DriverSettings:
     """The terminal driver (assistant/driver/, roadmap J1): an online brain running bash
     commands, each one checked by driver/policy.py first."""
-    brain: str = "nvidia"        # groq | nvidia | openrouter; Groq's server rejects some of gpt-oss's tool calls
+    enabled: bool = True         # the online brains get run_command / toml_get / toml_set inside Nova
+    write_roots: list[str] = field(default_factory=list)  # folders Nova's brains may write without asking (/tmp always)
+    brain: str = "nvidia"        # `nova driver`'s brain; Groq's server rejects some of gpt-oss's tool calls
     max_steps: int = 25          # brain calls per task
     step_timeout: float = 60.0   # seconds one command may run; past it the shell is restarted
     output_chars: int = 4000     # end of a command's output the brain sees

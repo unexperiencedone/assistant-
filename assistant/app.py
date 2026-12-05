@@ -397,6 +397,7 @@ class VoiceAssistant:
             capture_settings=settings.capture, orchestrator=self.orchestrator, plan=self.plan,
             profile=self.profile, assistant_name=settings.assistant.name,
             browser=settings.browser.enabled, notifications=self.notifications,
+            terminal=self._terminal(settings),
         ))
         # Research reports through fixed, fact-checked steps (assistant/research), on the
         # brain [research] names; without that brain the tool is simply not offered.
@@ -526,6 +527,8 @@ class VoiceAssistant:
             context = getattr(backend, "context", None)
             if context is not None:
                 context.clarify = self.clarify
+                if getattr(context, "terminal", None) is not None:
+                    context.terminal.clarify = self.clarify   # "may I delete...?" is asked by voice
 
     def _restore_previous_session(self, settings: Settings) -> None:
         """Conversation and plan survive a restart (Nova is meant to run for days)."""
@@ -587,6 +590,19 @@ class VoiceAssistant:
             return "Cancelled."
         return result.summary or (f"{backend.label} finished." if result.ok
                                   else f"{backend.label} hit a problem.")
+
+    def _terminal(self, settings):
+        """The online brains' terminal (assistant/driver): one checked bash shell per task."""
+        conf = getattr(settings, "driver", None)
+        if conf is None or not conf.enabled or not sys.platform.startswith("linux"):
+            return None
+        from .driver.hand import Terminal
+        from .paths import APP_DIR
+
+        self.terminal = Terminal(Path.home(), write_roots=[Path(os.path.expanduser(p)) for p in conf.write_roots],
+                                 log_dir=APP_DIR / "data" / "driver", step_timeout=conf.step_timeout,
+                                 output_chars=conf.output_chars)
+        return self.terminal
 
     def _delegate_to_claude(self, task: str) -> str:
         return self._delegate("claude", task, "Claude Code isn't installed on this machine.")

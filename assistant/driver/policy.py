@@ -112,6 +112,7 @@ class Policy:
     def __init__(self, write_roots: list[str | Path] | None = None) -> None:
         roots = write_roots or []
         self.write_roots = [Path(os.path.expanduser(str(r))).resolve() for r in roots]
+        self.free_tmp = True   # /tmp is scratch space: writes there are never asked
 
     # -- paths ---------------------------------------------------------------------------
     def writable(self, path: str | Path, cwd: str | Path = ".") -> bool:
@@ -122,7 +123,7 @@ class Policy:
             target = target.resolve()
         except OSError:
             return False
-        if target.parts[:2] == ("/", "tmp") or str(target) == "/dev/null":
+        if str(target) == "/dev/null" or (self.free_tmp and target.parts[:2] == ("/", "tmp")):
             return True
         return any(target == root or root in target.parents for root in self.write_roots)
 

@@ -16,6 +16,23 @@ paths; they are not used here. Roadmap Part J; this page covers J1, the core.
   answer + data/driver/<id>.jsonl
 ```
 
+## Inside Nova (J3)
+
+Nova's online brains (NVIDIA by default, Groq, OpenRouter) have `run_command` in their
+core tools, plus `toml_get` and `toml_set` when a request mentions config or settings.
+Their rules say: anything on the machine that no specific tool covers, do it yourself
+with `run_command` and check it; Claude is for writing code and for what the terminal
+couldn't finish. Claude and agy are unchanged.
+
+- One shell per task thread (`driver/hand.py`), so tasks running side by side never
+  share a `cd`.
+- The same policy as below. A command that needs a yes is asked through Nova's question
+  panel and by voice ("May I ...? It deletes files."), marked risky: silence is a no.
+- Unlike `nova driver`, home is not writable without asking: only `/tmp` and
+  `[driver] write_roots` are.
+- Every command is logged to `data/driver/nova-<date>.jsonl`.
+- Off switch: `[driver] enabled = false`.
+
 ## Use
 
 ```bash

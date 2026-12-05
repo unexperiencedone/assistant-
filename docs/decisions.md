@@ -21,6 +21,43 @@ Entry format:
 
 ---
 
+## 2026-12-05 — The online brains run commands themselves (J3, first half)
+
+**Status:** on `advancing_nova`. Running live from that branch for the owner to test;
+`linux-port` is unchanged.
+
+**Was it broken?** Partly. The rules sent "running commands" to Claude, so "which
+Wi-Fi am I on, how strong" either went to Claude (slow, costly) or failed with the free
+brain's fixed tool list.
+
+**Decision:**
+- The chat brains get `run_command` in their core tools, and `toml_get`/`toml_set`
+  when config or settings come up. They go straight into the existing tool loop rather
+  than through a `use_terminal(task)` call: a second brain loop behind one tool would
+  add a model round trip to every step and lose the conversation.
+- Their delegate rule now keeps commands with the brain; Claude is for writing code
+  and for what the terminal couldn't finish.
+- Commands pass through the same policy as `nova driver`. One that needs a yes is asked
+  through the question service, marked risky, so silence is a no.
+- Writes in home are asked too, which is stricter than `nova driver`, where the working
+  folder is free.
+
+**Evidence:**
+- Through the real NVIDIA brain with Nova's rules: "what's playing and what's my
+  volume" used `now_playing` and `wpctl`, 7.7 s, correct (`Volume: 1.00` in the log).
+- "Which Wi-Fi and how strong": one `nmcli` command, 8.0 s, correct.
+- `tests/test_driver_in_nova.py`: 13 tests. Yes runs, no and silence don't, one shell
+  per thread, offered only with a terminal, the rule rewritten. The full suite passes.
+
+**Undo:** `[driver] enabled = false`, or revert the commit.
+
+**Open:**
+- Turning a run that worked into an automation in `automations/pending/` (promotion).
+- Showing the running command in the live view.
+- A week of `nova usage` to see fewer turns escalated to Claude.
+
+---
+
 ## 2026-12-05 — The terminal driver core (J1)
 
 **Status:** shipped on `advancing_nova`; not wired into the voice path yet (J3).

@@ -106,6 +106,24 @@ RESEARCH_RULE = (
     "\n- If a tool fails in a way that leaves you unable to finish at all, hand the whole request to "
     "delegate_to_claude rather than reporting a dead end.")
 
+# With a terminal (assistant/driver), work on the machine is the brain's own job; Claude is
+# kept for code and for what the terminal could not finish (roadmap J3).
+TERMINAL_RULE = (
+    "\n- Anything on this machine that no specific tool covers (media, volume, settings, network, apps, "
+    "windows, files, services, a config value, git status): do it yourself with run_command, one command "
+    "at a time, reading each result, and check that it worked before you say so. It is fast and free. "
+    "If the owner says no to a command, don't retry it; say what you didn't do.")
+
+
+def with_terminal(rule: str) -> str:
+    """The delegate rule for a brain that has run_command: commands are no longer Claude's."""
+    return TERMINAL_RULE + rule.replace("Coding, editing or creating files, running commands, git, or a job "
+                                        "that needs several careful steps", "Writing or changing code, or a "
+                                        "job run_command could not finish").replace(
+        "Coding, editing or creating files, running commands, git, or a job that needs several careful "
+        "steps on the machine itself", "Writing or changing code, or a job run_command could not finish")
+
+
 from ..automation.report import STANDARD as REPORT_STANDARD  # noqa: E402  (shared with the research pipeline)
 
 
@@ -271,7 +289,8 @@ class ChatAgent(AgentBackend):
             name=self.assistant_name,
             delivery=delivery.TASK_GUIDE,
             tools=", ".join(names) or "none",
-            delegate=self.delegate_rule if "delegate_to_claude" in names else "",
+            delegate=(with_terminal(self.delegate_rule) if "run_command" in names else self.delegate_rule)
+            if "delegate_to_claude" in names else "",
             skills=SKILLS_RULE.format(names=skill_registry.names(installed))
             if installed and "read_skill" in names else "")
         # Naming the one skill that fits, rather than leaving the model to notice it.

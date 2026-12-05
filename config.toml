@@ -557,7 +557,9 @@ sim_slot = 0
 [driver]
 # The terminal driver: `nova driver "<task>"` hands a task to an online brain that works
 # through bash, one checked command at a time (assistant/driver/, docs/driver.md).
-brain = "nvidia"     # groq | nvidia | openrouter (keys in .env)
+enabled = true       # Nova's online brains get a terminal (run_command); every command checked, risky ones asked by voice
+write_roots = []     # folders they may write in without asking (/tmp always); everything else is asked
+brain = "nvidia"     # `nova driver`'s brain: groq | nvidia | openrouter (keys in .env)
 max_steps = 25       # brain calls per task
 step_timeout = 60    # seconds one command may run
 output_chars = 4000  # how much of a command's output the brain sees (the end of it)
