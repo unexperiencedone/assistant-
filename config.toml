@@ -553,3 +553,11 @@ confirm_destructive = true # a text message is always confirmed first, wherever 
 # Dual-SIM phones: which card sends the texts. 0 is SIM 1, 1 is SIM 2. Calls follow the
 # phone's own default calling SIM (Android setting) -- Termux cannot pick a slot to dial on.
 sim_slot = 0
+
+[driver]
+# The terminal driver: `nova driver "<task>"` hands a task to an online brain that works
+# through bash, one checked command at a time (assistant/driver/, docs/driver.md).
+brain = "nvidia"     # groq | nvidia | openrouter (keys in .env)
+max_steps = 25       # brain calls per task
+step_timeout = 60    # seconds one command may run
+output_chars = 4000  # how much of a command's output the brain sees (the end of it)

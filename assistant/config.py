@@ -631,6 +631,16 @@ class OrchestrateSettings:
 
 
 @dataclass
+class DriverSettings:
+    """The terminal driver (assistant/driver/, roadmap J1): an online brain running bash
+    commands, each one checked by driver/policy.py first."""
+    brain: str = "nvidia"        # groq | nvidia | openrouter; Groq's server rejects some of gpt-oss's tool calls
+    max_steps: int = 25          # brain calls per task
+    step_timeout: float = 60.0   # seconds one command may run; past it the shell is restarted
+    output_chars: int = 4000     # end of a command's output the brain sees
+
+
+@dataclass
 class RecipeSettings:
     """What worked last time, recorded and fed back (docs/recipes.md).
 
@@ -705,6 +715,7 @@ class Settings:
     reader: ReaderSettings = field(default_factory=ReaderSettings)
     browser: BrowserSettings = field(default_factory=BrowserSettings)
     commands: CommandSettings = field(default_factory=CommandSettings)
+    driver: DriverSettings = field(default_factory=DriverSettings)
     # Folder containing config.toml; relative paths in the config resolve against it.
     base_dir: Path = field(default_factory=lambda: APP_DIR)
 

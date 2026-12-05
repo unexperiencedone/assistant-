@@ -21,6 +21,52 @@ Entry format:
 
 ---
 
+## 2026-12-05 — The terminal driver core (J1)
+
+**Status:** shipped on `advancing_nova`; not wired into the voice path yet (J3).
+
+**Was it broken?** No. It's new. The free brains could only use the tools Nova lists.
+Anything else ("which Wi-Fi am I on, and how full is the disk") went to Claude or
+failed.
+
+**Decision:** `assistant/driver/` lets an online brain work through one bash session
+per task, with `run`, `read_file`, `edit_file`, `toml_get`, `toml_set` and `done`.
+- Every command is classified first: run, ask or refuse (docs/driver.md has the
+  table). A compound command is as strict as its strictest part.
+- Secrets never reach the shell: their variables are removed from its environment, and
+  any command naming `.env`, the token or key files is refused.
+- Each run leaves a transcript in `data/driver/`.
+- `nova driver "<task>"` runs it from a terminal.
+
+Three changes from the J1 plan:
+- **No tomlkit.** `tomledit.py` changes one `key = value` line in place, then checks
+  that the result parses and reads back. That keeps every comment without adding a
+  dependency. A value that spans several lines goes through `edit_file`.
+- **Default brain is NVIDIA, not Groq.** Groq's server rejected gpt-oss-120b's final
+  `done` call twice in a row (400 `tool_use_failed`). The driver now tells the brain
+  once, then asks for a plain-words answer with no tools. Groq still answers
+  correctly, in 23 s instead of 7.
+- **Handover to Claude/agy, and questions by voice, move to J3.** J1 returns
+  `stalled` or `max_steps` with the transcript, and asks its questions on the terminal.
+
+**Evidence:**
+- Free space in Downloads: NVIDIA, 4 steps, 6.9 s, correct.
+- Volume, Wi-Fi and disk: NVIDIA, 7.7 s; Groq, 22.9 s after the fallback. Both correct.
+- `release_hidden_minutes` to 15 on a copy of `config.toml`: Groq, 3.5 s, comment kept.
+- `tests/test_driver.py`: 38 tests (policy table, session, TOML edits with the real
+  `config.toml`, tools, and the loop with a scripted brain). The full suite passes.
+
+**Alternatives rejected:** a container or bubblewrap sandbox. The driver has to reach
+the real desktop (D-Bus, PipeWire, the GNOME extension). Driving the brains through
+Claude Code headless would cost API money the owner doesn't have.
+
+**Undo:** delete `assistant/driver/`, the `driver` branch in `main.py` and `[driver]`.
+
+**Open:** J2 (desktop vocabulary and an eval set), J3 (the brains call the driver;
+voice questions; handover), J4 (yesterday/today review).
+
+---
+
 ## 2026-12-05 — An overlay session is one conversation about one screen
 
 **Status:** shipped (the selection part takes effect at the next login).

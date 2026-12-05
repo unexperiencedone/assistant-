@@ -155,6 +155,10 @@ def main(argv: list[str] | None = None) -> int:
         from assistant.afterthought.__main__ import main as memory_main
 
         return memory_main(argv[1:])
+    if argv and argv[0] == "driver":
+        from assistant.driver.__main__ import main as driver_main
+
+        return driver_main(argv[1:])
     if argv and argv[0] == "schedule":
         from assistant.schedule.__main__ import main as schedule_main
 

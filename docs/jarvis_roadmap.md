@@ -223,7 +223,7 @@ Table 1 is the whole plan. Do them in this order unless a dependency says otherw
 | G2 | CI and documentation drift | — | S | todo |
 | H1 | The creator: named to anyone, confirmed only by voice | — | S | **done** 2026-11-13; follow-ups open |
 | H2 | Knowing the owner's voice in a noisy room | — | M | todo |
-| J1 | The driver core (branch `advancing_nova`) | — | M | todo |
+| J1 | The driver core (branch `advancing_nova`) | — | M | done 2026-12-05 |
 | J2 | The desktop vocabulary and its evals | J1 | M | todo |
 | J3 | Brains act through the driver | J1, J2 | M | todo |
 | J4 | Yesterday and today, in one answer | — | M | todo |

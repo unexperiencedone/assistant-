@@ -1,0 +1,212 @@
+"""What the driver may run: every command is classified before it reaches bash.
+
+    run      read-only, a desktop action, or a write inside the task's own folders
+    ask      deletes or moves files, stops a process, installs, pushes, sends, needs
+             root, writes elsewhere, or a program the policy doesn't know
+    refuse   sudo and friends, recursive deletes of big trees, piping the network into
+             a shell, writing system folders, force-pushing, wiping disks, and reading
+             secrets (.env, Nova's token, SSH keys, key files)
+
+A compound command (`a && b | c`, `$(d)`) is as strict as its strictest part. This is a
+seatbelt, not a sandbox: `permissions.py` stays the authority, nothing here changes a
+permission, and anything unclear is asked rather than guessed.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import shlex
+from dataclasses import dataclass
+from pathlib import Path
+
+RUN, ASK, REFUSE = "run", "ask", "refuse"
+_ORDER = {RUN: 0, ASK: 1, REFUSE: 2}
+
+
+@dataclass
+class Decision:
+    kind: str
+    reason: str = ""
+
+    def __bool__(self) -> bool:
+        return self.kind == RUN
+
+
+# Files no command may read or touch, whatever else it does.
+SECRET_PATH = re.compile(
+    r"(?:^|[/\s'\"=])(?:\.env(?:\.[\w.-]+)?|nova_token|keys\.env|\.git-credentials|credentials(?:\.json)?|"
+    r"id_(?:rsa|ed25519|ecdsa|dsa)(?:\.pub)?|\.netrc|\.pgpass|[\w.-]*\.(?:pem|key|p12|pfx|kdbx)|"
+    r"\.ssh(?:/|$)|\.gnupg(?:/|$)|secrets?\.(?:json|ya?ml|toml))(?=$|[\s'\";|&)])", re.I)
+_SAFE_ENV_EXAMPLE = re.compile(r"\.env\.(?:example|sample|template)\b", re.I)
+
+_REFUSE = [
+    (re.compile(r"(?:^|\s)(?:sudo|su|doas|pkexec)(?:\s|$)"), "root goes through `nova linux root <action>`, never sudo"),
+    (re.compile(r"\b(?:curl|wget|fetch)\b[^|]*\|\s*(?:sudo\s+)?(?:ba|z|da|k)?sh\b"), "piping a download into a shell"),
+    (re.compile(r"\bmkfs(?:\.\w+)?\b|\bdd\b[^|;&]*\bof=/dev/|\bwipefs\b|\bshred\b"), "wipes a disk or a file for good"),
+    (re.compile(r":\(\)\s*\{\s*:\s*\|\s*:\s*&\s*\}"), "a fork bomb"),
+    (re.compile(r"\bgit\s+push\b[^;&|]*(?:\s--force(?:-with-lease)?\b|\s-f\b)"), "force-pushing rewrites history"),
+    (re.compile(r"\bgit\s+(?:reset\s+--hard|clean\s+-[a-z]*f|checkout\s+(?:--\s+)?\.)(?:\s|$)"), "throws away uncommitted work"),
+    (re.compile(r"\bchmod\s+(?:-R\s+)?[0-7]*777\s+/(?:\s|$)|\bchown\s+-R\b[^;&|]*\s/(?:\s|$)"), "changes the whole system"),
+]
+_SYSTEM_WRITE = re.compile(r"(?:>>?|\btee\s+(?:-a\s+)?|\b(?:cp|mv|install|ln)\b[^;&|]*\s)\s*/(?:etc|usr|boot|sys|proc|bin|sbin|lib|lib64|opt|var)/")
+_RM = re.compile(r"(?:^|[\s;&|(])rm\s")
+_RM_RECURSIVE_BIG = re.compile(r"(?:^|[\s;&|(])rm\s+(?:-[a-zA-Z]*[rR][a-zA-Z]*\s+|--recursive\s+)+(?:[^;&|]*?\s)?"
+                               r"(?:/|~|\$HOME|/home/[^/\s]+|\.\.?|\*)(?:/)?(?:\s|$)")
+
+# Programs that only read or report.
+READ_ONLY = {
+    "ls", "cat", "head", "tail", "less", "wc", "grep", "rg", "find", "file", "stat", "du", "df", "free", "pwd",
+    "echo", "printf", "date", "whoami", "id", "uname", "uptime", "which", "command", "type", "env", "printenv",
+    "ps", "pgrep", "ss", "lsblk", "lscpu", "lsusb", "lspci", "ip", "jq", "sort", "uniq", "cut", "tr", "awk",
+    "sed", "diff", "cmp", "md5sum", "sha256sum", "basename", "dirname", "realpath", "readlink", "test", "true",
+    "false", "sleep", "xdg-user-dir", "journalctl", "systemctl", "loginctl", "hostnamectl", "timedatectl",
+    "seq", "column", "nl", "tac", "tree", "fzf", "base64", "xargs", "cd", "export", "set", "[", "time",
+}
+# Programs that act on the desktop: the reason the driver exists.
+DESKTOP = {
+    "xdg-open", "gtk-launch", "gio", "wpctl", "pactl", "playerctl", "gsettings", "notify-send", "nmcli",
+    "gnome-control-center", "gnome-extensions", "setsid", "nohup", "code", "google-chrome", "spotify",
+    "nautilus", "gnome-text-editor", "loupe", "evince", "totem", "mkdir", "touch", "cp", "ln",
+}
+# Sub-commands that are read-only even though the program can change things.
+_READ_SUBCOMMANDS = {
+    "git": {"status", "log", "diff", "show", "branch", "remote", "rev-parse", "ls-files", "grep", "blame", "config"},
+    "systemctl": {"status", "show", "is-active", "is-enabled", "list-units", "list-timers", "cat"},
+    "gio": {"info", "list", "mime", "open"},
+    "gsettings": {"get", "list-keys", "list-schemas", "list-recursively", "range", "describe", "set", "reset"},
+    "nmcli": {"device", "general", "radio", "-t", "-f", "connection"},
+    "nova": {"sysindex", "ui", "web", "macro", "media", "memory", "schedule", "usage", "stats", "permissions",
+             "--help", "-h", "help", "voice-check", "models", "driver"},
+}
+_ASK_WORDS = [
+    (re.compile(r"(?:^|\s)(?:mv|rmdir|unlink|trash-put)\s|\bgio\s+(?:trash|remove|move|rename)\b"), "moves or deletes files"),
+    (re.compile(r"\b(?:kill|pkill|killall|xkill)\b"), "stops a process"),
+    (re.compile(r"\b(?:apt|apt-get|dpkg|snap|flatpak|pip3?|pipx|npm|pnpm|yarn|cargo|gem)\s+(?:install|remove|uninstall|purge|i|add)\b"), "installs or removes software"),
+    (re.compile(r"\bnova\s+linux\s+root\b"), "needs administrator rights (GNOME will ask for the password)"),
+    (re.compile(r"\bgit\s+(?:push|commit|merge|rebase|tag|stash\s+drop)\b"), "changes a git repository's history"),
+    (re.compile(r"\b(?:curl|wget|http)\b[^;&|]*(?:\s-X\s*(?:POST|PUT|PATCH|DELETE)|\s--data|\s-d\s|\s-F\s|--upload-file)"), "sends data to the internet"),
+    (re.compile(r"\b(?:mail|sendmail|mutt|msmtp)\b"), "sends mail"),
+    (re.compile(r"\b(?:shutdown|reboot|poweroff|halt)\b|\bsystemctl\s+(?:suspend|hibernate|poweroff|reboot)\b|\bloginctl\s+(?:terminate|kill)"), "ends the session"),
+    (re.compile(r"\bsystemctl\s+(?:--user\s+)?(?:start|stop|restart|enable|disable|mask|kill)\b"), "starts or stops a service"),
+    (re.compile(r"\bnmcli\b[^;&|]*\b(?:up|down|delete|modify|add)\b|\bnmcli\s+radio\b[^;&|]*\boff\b"), "changes the network"),
+    (re.compile(r"\bcrontab\s+-[er]\b"), "changes scheduled jobs"),
+    (re.compile(r"\bfind\b[^;&|]*\s-(?:delete|exec|execdir|ok)\b"), "find that deletes or runs commands"),
+    (re.compile(r"\bnova\s+web\b[^;&|]*--submit\b"), "submits a form on a web page"),
+]
+_SPLIT = re.compile(r"\|\||&&|;|\||\n|(?<![>&])&(?![>&])")
+_SUBST = re.compile(r"\$\(([^()]*)\)|`([^`]*)`")
+_REDIRECT = re.compile(r"(?<![<&0-9])(?:\d?>>?|&>)\s*([^\s;&|]+)")
+
+
+def _strictest(*decisions: Decision) -> Decision:
+    return max(decisions, key=lambda d: _ORDER[d.kind]) if decisions else Decision(RUN)
+
+
+def mentions_secret(text: str) -> bool:
+    cleaned = _SAFE_ENV_EXAMPLE.sub(" ", text)
+    return bool(SECRET_PATH.search(cleaned))
+
+
+class Policy:
+    def __init__(self, write_roots: list[str | Path] | None = None) -> None:
+        roots = write_roots or []
+        self.write_roots = [Path(os.path.expanduser(str(r))).resolve() for r in roots]
+
+    # -- paths ---------------------------------------------------------------------------
+    def writable(self, path: str | Path, cwd: str | Path = ".") -> bool:
+        target = Path(os.path.expanduser(str(path)))
+        if not target.is_absolute():
+            target = Path(cwd) / target
+        try:
+            target = target.resolve()
+        except OSError:
+            return False
+        if target.parts[:2] == ("/", "tmp") or str(target) == "/dev/null":
+            return True
+        return any(target == root or root in target.parents for root in self.write_roots)
+
+    def reading(self, path: str) -> Decision:
+        if mentions_secret(f" {path} "):
+            return Decision(REFUSE, f"{path} holds secrets (keys, tokens, passwords)")
+        return Decision(RUN)
+
+    def writing(self, path: str, cwd: str | Path = ".") -> Decision:
+        if mentions_secret(f" {path} "):
+            return Decision(REFUSE, f"{path} holds secrets")
+        if _SYSTEM_WRITE.search(f"> {path}") or str(path).startswith(("/etc/", "/usr/", "/boot/", "/sys/")):
+            return Decision(REFUSE, "system folders are changed only through `nova linux root`")
+        if self.writable(path, cwd):
+            return Decision(RUN)
+        return Decision(ASK, f"writes {path}, outside this task's folders")
+
+    # -- commands ------------------------------------------------------------------------
+    def check(self, command: str, cwd: str | Path = ".") -> Decision:
+        command = command.strip()
+        if not command:
+            return Decision(REFUSE, "an empty command")
+        if mentions_secret(command):
+            return Decision(REFUSE, "it touches a file that holds secrets (.env, a token, a key)")
+        for pattern, reason in _REFUSE:
+            if pattern.search(command):
+                return Decision(REFUSE, reason)
+        if _SYSTEM_WRITE.search(command):
+            return Decision(REFUSE, "system folders are changed only through `nova linux root`")
+        if _RM_RECURSIVE_BIG.search(command):
+            return Decision(REFUSE, "a recursive delete of a whole tree; use `gio trash` on the exact paths")
+        decisions = [Decision(ASK, reason) for pattern, reason in _ASK_WORDS if pattern.search(command)]
+        if _RM.search(command):
+            decisions.append(Decision(ASK, "deletes files (the Trash is `gio trash <path>`)"))
+        decisions += [self._part(part, cwd) for part in self._parts(command)]
+        for target in _REDIRECT.findall(command):
+            decisions.append(self.writing(target, cwd))
+        return _strictest(*decisions)
+
+    def _parts(self, command: str) -> list[str]:
+        inner = [a or b for a, b in _SUBST.findall(command)]
+        outer = _SUBST.sub(" ", command)
+        parts = [p.strip() for p in _SPLIT.split(outer) if p.strip()]
+        for piece in inner:
+            parts.extend(p.strip() for p in _SPLIT.split(piece) if p.strip())
+        return parts
+
+    def _part(self, part: str, cwd: str | Path) -> Decision:
+        try:
+            words = shlex.split(part, comments=True)
+        except ValueError:
+            return Decision(ASK, "a command whose quoting I can't read")
+        while words and re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", words[0]):
+            words = words[1:]   # FOO=bar cmd
+        if not words:
+            return Decision(RUN)
+        program = os.path.basename(words[0])
+        if program in ("setsid", "nohup", "time", "env", "timeout", "nice", "xargs") and len(words) > 1:
+            rest = words[1:]
+            if program == "timeout" and rest and re.match(r"^\d", rest[0]):
+                rest = rest[1:]
+            while rest and rest[0].startswith("-"):
+                rest = rest[1:]
+            if rest and program != "env":
+                return self._part(shlex.join(rest), cwd)
+        if program == "sed" and any(w == "-i" or w.startswith("-i") for w in words[1:]):
+            files = [w for w in words[1:] if not w.startswith("-") and not re.match(r"^s.|^/|^\d", w)]
+            return _strictest(*(self.writing(f, cwd) for f in files[-1:])) if files else Decision(ASK, "edits files in place")
+        if program in ("cp", "ln", "install") and len(words) > 2:
+            return self.writing(words[-1], cwd)
+        if program in ("mkdir", "touch") and len(words) > 1:
+            return _strictest(*(self.writing(w, cwd) for w in words[1:] if not w.startswith("-")))
+        if program == "tee":
+            return _strictest(*(self.writing(w, cwd) for w in words[1:] if not w.startswith("-")))
+        if program in _READ_SUBCOMMANDS and len(words) > 1:
+            sub = words[1]
+            if sub in _READ_SUBCOMMANDS[program] or program in ("nmcli",):
+                return Decision(RUN)
+            if program in ("git", "nova", "systemctl"):
+                return Decision(ASK, f"`{program} {sub}` may change something")
+        if program in READ_ONLY or program in DESKTOP:
+            return Decision(RUN)
+        if program in ("python", "python3", "node", "bash", "sh", "zsh", "perl", "ruby") and len(words) > 1:
+            return Decision(ASK, f"runs a {program} script")
+        if program.startswith("./") or "/" in words[0]:
+            return Decision(ASK, f"runs {words[0]}")
+        return Decision(ASK, f"`{program}` is not a program I know to be safe")
