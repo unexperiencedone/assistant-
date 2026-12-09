@@ -29,8 +29,13 @@ def _action(action_id: str, label: str, primary: bool = False, enabled: bool = T
 
 class InboxService:
     def __init__(self, bus: EventBus, publisher: Any = None, automations: Path | None = None,
-                 matches_intent: Callable[[str], Any] | None = None, poll_seconds: float = 30.0) -> None:
+                 matches_intent: Callable[[str], Any] | None = None, poll_seconds: float = 30.0,
+                 signin: Callable[[], dict[str, Any]] | None = None) -> None:
         self.bus = bus
+        # Reads the LinkedIn sign-in record. Injectable because the real one is the
+        # owner's token file: tests read it and failed on 2026-12-09, three days
+        # before it lapsed.
+        self._signin_record = signin
         self.publisher = publisher
         self.automations = Path(automations) if automations else None
         self.matches_intent = matches_intent
@@ -155,9 +160,10 @@ class InboxService:
         return out
 
     def _signin(self) -> list[dict[str, Any]]:
-        from .publish import linkedin_auth
-
-        data = linkedin_auth.load()
+        if self._signin_record is None:
+            from .publish import linkedin_auth
+            self._signin_record = linkedin_auth.load
+        data = self._signin_record() or {}
         expires = float(data.get("expires_at") or 0)
         if not expires:
             return []

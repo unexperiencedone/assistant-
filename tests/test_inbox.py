@@ -31,11 +31,21 @@ class Inbox(unittest.TestCase):
         self.sent = []
         self.publisher.gate.register("linkedin_post", lambda d: (self.sent.append(d["id"]) or (True, "Posted.")))
         (self.root / "automations" / "pending").mkdir(parents=True)
-        self.inbox = InboxService(self.bus, publisher=self.publisher, automations=self.root / "automations")
+        self.inbox = InboxService(self.bus, publisher=self.publisher, automations=self.root / "automations",
+                                  signin=lambda: {})
 
     def tearDown(self):
         self.publisher.close()
         shutil.rmtree(self.root, ignore_errors=True)
+
+    def test_a_sign_in_about_to_lapse_waits_for_the_owner(self):
+        soon = time.time() + 2 * 86400
+        inbox = InboxService(self.bus, automations=self.root / "automations",
+                             signin=lambda: {"expires_at": soon})
+        self.assertEqual([i["id"] for i in inbox.items()], ["signin:linkedin"])
+        far = InboxService(self.bus, automations=self.root / "automations",
+                           signin=lambda: {"expires_at": time.time() + 90 * 86400})
+        self.assertEqual(far.items(), [])
 
     def test_a_draft_waits_with_its_actions_and_approving_sends_it(self):
         draft = self.publisher.gate.stage("linkedin_post", "hello", extra={"name": "Tasker"})
