@@ -21,6 +21,39 @@ Entry format:
 
 ---
 
+## 2026-12-19 — Acting first from the active projects; AfterThought's suggestions are off
+
+**Why.** The owner: AfterThought is "still producing gibberish although the tracking itself is
+useful". The last one, at 12:41 that day, was "Claude, Claude had '✳ Claude Code'. Useful?".
+Matching what is on screen to similar text finds similar text, not work. What he asked for is
+a directory of his projects, the ones opened or altered in the last 7 days as context, mail,
+calendar, notes and Notion beside it, and long-term goals that Nova moves forward by itself,
+asking or not by how severe the change is.
+
+**What changed.**
+- `[afterthought] suggest = false`. It still watches, remembers and answers "recall ...", and
+  the return-to-a-project question stays.
+- New package `assistant/proactive/` (docs/proactive.md): `data/projects.json`, a daily brief,
+  long-term goals in `data/objectives.json`, and a background worker on a free model.
+- The worker has no shell. Classifying commands suits an owner there to say yes; unattended,
+  one misjudged command is an action. It can read the goal's project (never a secret file),
+  search the web, and write in the goal's own folder. All else comes back as a question, graded
+  by `severity.py`; a yes runs through the ordinary pipeline and its checks.
+- The brief is worded by a free model and dropped for plain sentences if it has a number that is
+  not in the facts. A source that can't be read is said, never passed off as empty.
+- Every agent turn gets one line naming the active projects.
+
+**Evidence.** Live: 38 projects scanned in 0.4 s, 3 active, all right. A real unattended step
+(NVIDIA, 44 s) reviewed nine uncommitted files correctly and changed nothing. The first brief
+offered a goal only the owner could do and the first review guessed its date: both fixed. 28
+new tests.
+
+**Undo.** `[proactive] enabled = false`; `[afterthought] suggest = true`.
+
+**Open.** Not yet heard in daily use. Notion is tested against sample data only (no key yet).
+Gmail's sign-in had lapsed, so the mail part ran only as far as saying so. Code changes on a
+goal's own branch, unasked, need F2.
+
 ## 2026-12-06 — "Play something refreshing" is a kind of music; typing proves the cursor first
 
 **Status:** on `advancing_nova`.

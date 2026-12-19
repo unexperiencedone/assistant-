@@ -495,6 +495,25 @@ class AfterThoughtSettings:
 
 
 @dataclass
+class ProactiveSettings:
+    """Acting first, from the projects that are really active (docs/proactive.md)."""
+    enabled: bool = True
+    roots: list[str] = field(default_factory=lambda: ["~/DATA/Projects"])
+    ignore: list[str] = field(default_factory=list)   # folder names or paths never looked at
+    active_days: float = 7           # opened or altered this recently: active
+    refresh_minutes: float = 30
+    notes_folders: list[str] = field(default_factory=list)
+    brief_daily: bool = True         # the day's brief, said once when you are there and free
+    work: bool = True                # take steps on long-term goals unasked (look and draft only)
+    brain: str = "nvidia"            # a free model: groq | nvidia | openrouter
+    work_every_hours: float = 3      # per goal
+    steps_per_day: int = 8           # all goals together
+    calls_per_step: int = 18
+    spoken_per_day: int = 4          # briefs and questions said unasked; the rest waits in Needs you
+    max_goals: int = 5
+
+
+@dataclass
 class TodaySettings:
     """What today is: date, weather, markets, news, holidays and your calendar.
 
@@ -722,6 +741,7 @@ class Settings:
     browser: BrowserSettings = field(default_factory=BrowserSettings)
     commands: CommandSettings = field(default_factory=CommandSettings)
     driver: DriverSettings = field(default_factory=DriverSettings)
+    proactive: ProactiveSettings = field(default_factory=ProactiveSettings)
     # Folder containing config.toml; relative paths in the config resolve against it.
     base_dir: Path = field(default_factory=lambda: APP_DIR)
 

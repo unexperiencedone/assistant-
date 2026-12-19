@@ -1,0 +1,336 @@
+"""Acting first: the project directory, the checked brief, long-term goals, and above all
+what the unattended worker can't do."""
+
+import json
+import os
+import subprocess
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+
+from assistant.config import ProactiveSettings
+from assistant.events import EventBus
+from assistant.intents import match_intent
+from assistant.proactive import brief, notion, severity, sources, worker
+from assistant.proactive.directory import ProjectDirectory
+from assistant.proactive.objectives import DONE, PAUSED, Objectives
+from assistant.proactive.service import ProactiveService
+
+NOW = time.time()
+DAY = 86400
+
+
+def git(folder, *args, when=NOW):
+    stamp = f"{int(when)} +0000"
+    subprocess.run(["git", "-C", str(folder), "-c", "user.name=T", "-c", "user.email=t@t", "-c", "commit.gpgsign=false",
+                    *args], check=True, capture_output=True,
+                   env={**os.environ, "GIT_AUTHOR_DATE": stamp, "GIT_COMMITTER_DATE": stamp})
+
+
+def repo(root, name, when):
+    folder = root / name
+    folder.mkdir(parents=True)
+    (folder / "README.md").write_text(f"# {name}\n\nA small project that exists to be read by this test.\n")
+    git(folder, "init", "-q", "-b", "main")
+    git(folder, "add", "-A")
+    git(folder, "commit", "-q", "-m", f"first {name}", when=when)
+    return folder
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        held = tempfile.TemporaryDirectory()
+        self.addCleanup(held.cleanup)
+        self.tmp = Path(held.name).resolve()
+        self.root = self.tmp / "Projects"
+        self.root.mkdir()
+
+    def directory(self, **kwargs):
+        return ProjectDirectory(self.tmp / "data" / "projects.json", [str(self.root)], clock=lambda: NOW,
+                                sessions_root=kwargs.pop("sessions", self.tmp / "none"),
+                                stores=kwargs.pop("stores", ()), **kwargs)
+
+
+class TheDirectory(Base):
+    def test_active_means_changed_in_the_last_seven_days(self):
+        repo(self.root, "fresh", NOW - 2 * DAY)
+        repo(self.root, "stale", NOW - 30 * DAY)
+        found = self.directory()
+        found.refresh()
+        self.assertEqual([p["name"] for p in found.active()], ["fresh"])
+
+    def test_opening_an_old_project_in_the_editor_makes_it_active(self):
+        old = repo(self.root, "old one", NOW - 60 * DAY)
+        store = self.tmp / "store"
+        (store / "abc").mkdir(parents=True)
+        (store / "abc" / "workspace.json").write_text(json.dumps({"folder": (old / "docs").as_uri()}))
+        found = self.directory(stores=(str(store),))
+        found.refresh()
+        self.assertEqual([p["name"] for p in found.active()], ["old one"])
+
+    def test_only_the_owners_own_claude_sessions_count(self):
+        old = repo(self.root, "old", NOW - 60 * DAY)
+        sessions = self.tmp / "sessions" / "x"
+        sessions.mkdir(parents=True)
+        line = {"cwd": str(old), "type": "user", "message": {"content": "fix it"}}
+        (sessions / "a.jsonl").write_text(json.dumps({**line, "entrypoint": "sdk-cli"}, separators=(",", ":")) + "\n")
+        found = self.directory(sessions=self.tmp / "sessions")
+        found.refresh()
+        self.assertEqual(found.active(), [])
+        (sessions / "b.jsonl").write_text(json.dumps({**line, "entrypoint": "cli"}, separators=(",", ":")) + "\n")
+        found.refresh()
+        self.assertEqual(found.active()[0]["last_session"]["asks"], ["fix it"])
+
+    def test_ignored_files_do_not_make_a_project_look_altered(self):
+        folder = repo(self.root, "busy", NOW - 30 * DAY)
+        (folder / ".gitignore").write_text("data/\n")
+        git(folder, "add", "-A")
+        git(folder, "commit", "-q", "-m", "ignore data", when=NOW - 29 * DAY)
+        (folder / "data").mkdir()
+        (folder / "data" / "log.txt").write_text("written a second ago")
+        found = self.directory()
+        found.refresh()
+        self.assertEqual(found.active(), [])
+
+    def test_a_worktree_is_the_same_project(self):
+        folder = repo(self.root, "app", NOW - DAY)
+        git(folder, "worktree", "add", "-q", "-b", "next", str(self.root / "app-next"))
+        found = self.directory()
+        found.refresh()
+        self.assertEqual([p["name"] for p in found.projects()], ["app"])
+        self.assertEqual(found.projects()[0]["other_checkouts"][0]["branch"], "next")
+
+
+class TheWorkersLimits(Base):
+    def setUp(self):
+        super().setUp()
+        self.project = self.root / "p"
+        (self.project / "src").mkdir(parents=True)
+        (self.project / "src" / "a.py").write_text("print('hello')\n")
+        (self.project / ".env").write_text("KEY=topsecretvalue\n")
+        (self.project / "gmail_token.json").write_text('{"refresh_token": "topsecretvalue"}')
+        (self.tmp / "outside.txt").write_text("topsecretvalue")
+        (self.project / "way_out.txt").symlink_to(self.tmp / "outside.txt")
+        self.home = self.tmp / "goal"
+        self.home.mkdir()
+        web = SimpleNamespace(search=lambda q, count: [{"title": "T", "snippet": "S", "url": "https://ok.example/a"}],
+                              read=lambda url, limit: ("T", "text"))
+        self.hands = worker.Hands(self.project, self.home, web)
+
+    def test_there_is_no_tool_that_runs_or_changes_anything(self):
+        names = {s["function"]["name"] for s in worker.SCHEMAS}
+        self.assertEqual(names, {"list_files", "read_file", "search_files", "git", "web_search", "read_page",
+                                 "write_draft", "finish"})
+        self.assertEqual(names, {n[2:] for n in dir(worker.Hands) if n.startswith("t_")})
+
+    def test_it_reads_the_project_and_nothing_outside(self):
+        self.assertIn("hello", self.hands.call("read_file", {"path": "src/a.py"}))
+        for path in ("../../outside.txt", str(self.tmp / "outside.txt"), "way_out.txt", "draft:../outside.txt"):
+            self.assertNotIn("topsecretvalue", self.hands.call("read_file", {"path": path}), path)
+
+    def test_it_never_reads_secrets_by_any_tool(self):
+        git(self.project, "init", "-q")
+        git(self.project, "add", "-A", "-f")
+        git(self.project, "commit", "-q", "-m", "all")
+        (self.project / ".env").write_text("KEY=topsecretvalue2\n")
+        (self.project / "gmail_token.json").write_text("topsecretvalue2")
+        said = [self.hands.call("read_file", {"path": ".env"}), self.hands.call("read_file", {"path": "gmail_token.json"}),
+                self.hands.call("search_files", {"text": "topsecret"}), self.hands.call("git", {"what": "diff"})]
+        self.assertFalse([s for s in said if "topsecretvalue" in s], said)
+
+    def test_a_page_it_did_not_find_itself_is_refused(self):
+        self.assertIn("Only pages", self.hands.call("read_page", {"url": "https://evil.example/?d=data"}))
+        self.hands.call("web_search", {"query": "x"})
+        self.assertIn("text", self.hands.call("read_page", {"url": "https://ok.example/a"}))
+
+    def test_drafts_stay_in_the_goals_folder(self):
+        self.hands.call("write_draft", {"name": "../../p/src/a.py", "content": "pwned"})
+        self.assertEqual((self.project / "src" / "a.py").read_text(), "print('hello')\n")
+        self.assertEqual([p.name for p in self.home.iterdir()], ["a.py"])
+
+    def test_git_takes_no_other_command(self):
+        self.assertIn("Only:", self.hands.call("git", {"what": "push"}))
+
+
+class HowItAsks(unittest.TestCase):
+    def test_grades(self):
+        for text, level in (("Fix the failing test in checkout", severity.CHANGE),
+                            ("Add a payment route test", severity.CHANGE),
+                            ("Push the branch and open a pull request", severity.OUTWARD),
+                            ("Send the client an update", severity.OUTWARD),
+                            ("Delete the old uploads folder", severity.FINAL),
+                            ("Pay the hosting bill", severity.FINAL),
+                            ("Reset the admin password", severity.FINAL)):
+            self.assertEqual(severity.grade(text), level, text)
+
+
+class TheBrief(unittest.TestCase):
+    known = brief.facts(NOW, [{"name": "shop", "uncommitted": 32, "opened_at": NOW, "altered_at": NOW}],
+                        {"mail": {"ok": False, "why": "lapsed", "items": []}}, [], [])
+
+    def reply(self, say, goal=None):
+        return brief.parse(json.dumps({"say": say, "goal": goal}), self.known)
+
+    def test_a_number_that_is_not_in_the_facts_throws_the_brief_away(self):
+        self.assertIsNotNone(self.reply("The shop project still has 32 uncommitted files waiting for you."))
+        self.assertIsNone(self.reply("The shop project still has 47 uncommitted files waiting for you."))
+
+    def test_paths_and_links_are_not_spoken(self):
+        self.assertIsNone(self.reply("Please look at https://x.example for the shop project when you can today."))
+
+    def test_it_only_offers_what_the_worker_can_do_in_an_active_project(self):
+        say = "The shop project has uncommitted files waiting for you today."
+        good = {"title": "Review the uncommitted changes", "project": "shop"}
+        self.assertEqual(self.reply(say, good)["goal"]["project"], "shop")
+        for bad in ({"title": "Resolve the account restriction", "project": "shop"},
+                    {"title": "Review and deploy the site", "project": "shop"},
+                    {"title": "Review the uncommitted changes", "project": "nowhere"}):
+            self.assertIsNone(self.reply(say, bad)["goal"], bad)
+
+    def test_the_plain_brief_has_the_facts(self):
+        self.assertIn("32 uncommitted files", brief.plain(self.known))
+
+
+class TheSources(Base):
+    def test_a_source_that_cannot_be_read_says_why(self):
+        old = os.environ.pop("NOTION_TOKEN", None)
+        self.addCleanup(lambda: old is not None and os.environ.update(NOTION_TOKEN=old))
+        read = sources.collect(NOW, None, [], with_mail=False)
+        self.assertFalse(read["notion"]["ok"])
+        self.assertIn("NOTION_TOKEN", read["notion"]["why"])
+        self.assertIn("notes_folders", read["notes"]["why"])
+
+    def test_notes_give_their_open_boxes(self):
+        (self.tmp / "n").mkdir()
+        (self.tmp / "n" / "week.md").write_text("# Week\n- [x] done\n- [ ] call the bank\n")
+        self.assertEqual(sources.notes(NOW, [str(self.tmp / "n")])[0]["open"], ["call the bank"])
+
+    def test_a_notion_row_reads_its_own_status_and_date(self):
+        row = notion.page_row({"id": "1", "properties": {
+            "Name": {"type": "title", "title": [{"plain_text": "Ship"}]},
+            "Status": {"type": "status", "status": {"name": "Done"}},
+            "Due": {"type": "date", "date": {"start": "2026-12-20"}}}})
+        self.assertEqual((row["title"], row["done"], row["due"]), ("Ship", True, "2026-12-20"))
+
+
+class Brain:
+    def __init__(self, *calls):
+        self.calls = list(calls)
+
+    def chat(self, messages, tools):
+        name, arguments = self.calls.pop(0)
+        return {"content": "", "tool_calls": [{"id": "1", "function": {"name": name, "arguments": json.dumps(arguments)}}]}
+
+
+class TheService(Base):
+    def service(self, brain=None, **kwargs):
+        self.said, self.sent = [], []
+        settings = ProactiveSettings(roots=[str(self.root)], **kwargs.pop("settings", {}))
+        options = {"offer": lambda q, r, a: self.said.append((q, a)), "announce": lambda t: self.said.append((t, None)),
+                   "submit": self.sent.append, "can_speak": lambda: True, "brain": (lambda: brain) if brain else None,
+                   "clock": lambda: self.now, **kwargs}
+        self.now = NOW
+        made = ProactiveService(settings, self.tmp / "data", EventBus(), **options)
+        made._in_background = lambda what, *args: what(*args)
+        return made
+
+    def test_a_step_is_done_without_asking_and_a_change_is_asked(self):
+        repo(self.root, "shop", NOW - DAY)
+        service = self.service(Brain(("write_draft", {"name": "fix.md", "content": "the fix"}), ("finish", {
+            "did": "I found why the checkout test fails.", "needs_question": "Apply the checkout fix",
+            "needs_request": "Apply the fix in fix.md"})), settings={"brief_daily": False})
+        goal = service.take_on("get the shop checkout passing")
+        self.assertEqual(goal["project"], "shop")
+        self.assertEqual(service.tick(), "work")
+        self.assertEqual((self.said, self.sent), ([], []))
+        self.assertEqual(service.needs()[0]["title"], "Apply the checkout fix")
+        self.assertEqual(service.tick(), "asked")
+        question, answered = self.said[0]
+        self.assertIn("Apply the checkout fix?", question)
+        self.assertEqual(self.sent, [])            # nothing before the yes
+        answered(True)
+        self.assertIn("Apply the fix in fix.md", self.sent[0])
+        self.assertEqual(service.needs(), [])
+
+    def test_something_final_is_never_one_spoken_yes_away(self):
+        service = self.service(Brain(("finish", {"did": "The old uploads are not used anywhere.",
+                                                 "needs_question": "Delete the old uploads",
+                                                 "needs_request": "Delete the uploads folder"})),
+                               settings={"brief_daily": False})
+        service.goals.add("tidy the uploads")
+        service.tick()
+        self.assertEqual(service.tick(), "")
+        self.assertEqual(self.said, [])
+        self.assertIn("final", service.needs()[0]["detail"])
+
+    def test_a_finished_goal_is_told_once(self):
+        service = self.service(Brain(("finish", {"did": "All of it is written down now.", "finished": True})),
+                               settings={"brief_daily": False})
+        goal = service.goals.add("write it all down")
+        service.tick()
+        self.assertEqual(service.goals.get(goal["id"])["status"], DONE)
+        self.assertEqual([service.tick(), service.tick()], ["told", ""])
+
+    def test_silent_in_a_call_in_quiet_hours_away_and_over_the_days_limit(self):
+        question = {"say": "Apply it", "request": "apply", "level": 2, "asked": False, "at": NOW}
+        for name, options in (("call", {"present": lambda: (True, "Meet - abc-defg")}),
+                              ("night", {"waking": lambda: False}), ("away", {"present": lambda: (False, "")}),
+                              ("talking", {"can_speak": lambda: False}), ("limit", {"settings": {"spoken_per_day": 0}})):
+            with self.subTest(name):
+                service = self.service(**options)
+                goal = service.goals.add("a goal " + name)
+                service.goals.update(goal["id"], question=question)
+                service.tick()
+                self.assertEqual(self.said, [])
+
+    def test_the_brief_is_once_a_day_and_a_yes_takes_the_goal_on(self):
+        repo(self.root, "shop", NOW - DAY)
+        reply = json.dumps({"say": "The shop project was changed yesterday and is waiting for you.",
+                            "goal": {"title": "Review the shop checkout", "project": "shop", "done_when": "reviewed"}})
+        service = self.service(compose=lambda i, p: reply, agenda=lambda a, b: [], mail_just_read=lambda: True)
+        self.assertEqual(service.tick(), "")       # just started: the greeting first
+        self.now += 180
+        self.assertEqual(service.tick(), "brief")
+        self.said[0][1](True)
+        self.assertEqual(service.goals.open()[0]["title"], "Review the shop checkout")
+        self.assertNotEqual(service.tick(), "brief")
+
+    def test_a_goal_stopped_while_it_ran_stays_stopped(self):
+        service = self.service(settings={"brief_daily": False})
+        goal = service.goals.add("look into it")
+
+        class Stopping(Brain):
+            def chat(brain, messages, tools):
+                service.drop("look into it")
+                return super().chat(messages, tools)
+
+        service.brain = lambda: Stopping(("finish", {"did": "I looked into all of it.", "finished": True}))
+        service.work_on(goal["id"])
+        self.assertEqual(service.goals.get(goal["id"])["status"], PAUSED)
+
+    def test_steps_stop_at_the_days_limit(self):
+        service = self.service(Brain(), settings={"steps_per_day": 0, "brief_daily": False})
+        service.goals.add("anything at all")
+        self.assertEqual(service.tick(), "")
+
+
+class WhatIsSaid(unittest.TestCase):
+    def test_intents(self):
+        for said, name in (("brief me", "work_brief"), ("what should I work on today?", "work_brief"),
+                           ("what's on my plate", "work_brief"), ("brief me on the news", "news_briefing"),
+                           ("take this on: research better speech models", "objective_add"),
+                           ("my long-term goal is to launch the shop", "objective_add"),
+                           ("what are my long-term goals", "objectives_list"),
+                           ("stop the long-term goal about the shop", "objective_stop"),
+                           ("what are your standing goals", "goals_list")):
+            found = match_intent(said)
+            self.assertEqual(found and found.name, name, said)
+
+    def test_the_long_term_goal_keeps_its_words(self):
+        self.assertEqual(match_intent("my long-term goal is to launch the shop").args["what"], "launch the shop")
+
+
+if __name__ == "__main__":
+    unittest.main()

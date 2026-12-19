@@ -40,6 +40,7 @@ class ToolContext:
     publisher: Any = None             # assistant.publish.PublishService
     goals: Any = None                 # assistant.goals.GoalsService
     schedule: Any = None              # assistant.schedule.ScheduleService
+    proactive: Any = None             # assistant.proactive.ProactiveService
     afterthought: Any = None          # assistant.afterthought.AfterThoughtService
     skills: dict = field(default_factory=dict)   # name -> agents.skills.Skill
     skill_limit: int = 6000
@@ -695,6 +696,24 @@ def post_project(ctx: ToolContext, project: str = "") -> str:
     return showcase.draft((project or "").strip())
 
 
+def active_projects(ctx: ToolContext, name: str = "") -> str:
+    """The project directory: one project in full, or every active one in short."""
+    directory = ctx.proactive.directory
+    if name:
+        project = directory.find(name)
+        return json.dumps(project, ensure_ascii=False)[:5000] if project else f"No project called {name}."
+    return directory.table() + "\n" + ctx.proactive.goals.spoken()
+
+
+def take_on_goal(ctx: ToolContext, goal: str, project: str = "", done_when: str = "") -> str:
+    """A long-term goal Nova works on by itself from then on."""
+    found = ctx.proactive.directory.find(project) if project else None
+    if project and found is None:
+        return f"No project called {project}; see active_projects."
+    row = ctx.proactive.goals.add(goal, found["name"], done_when) if found else ctx.proactive.take_on(goal)
+    return f"Taken on: {row['title']}. Research and drafts happen unasked; changes are asked." if row else "Say what the goal is."
+
+
 def add_goal(ctx: ToolContext, task: str, cadence: str = "daily") -> str:
     """Add a standing goal: something Nova starts on its own from then on."""
     if ctx.goals is None:
@@ -979,6 +998,14 @@ TOOLS: dict[str, tuple[Callable[..., str], dict]] = {
         "draft_post", "Write a linkedin or instagram post and stage it for approval. Does not publish.",
         {"platform": {"type": "string", "enum": ["linkedin", "instagram"]}, "text": STRING},
         ["platform", "text"])),
+    "active_projects": (active_projects, _schema(
+        "active_projects", "The user's projects opened or changed in the last 7 days: branch, uncommitted work, last "
+        "session. With a name: everything known about that project.", {"name": {"type": "string"}}, [])),
+    "take_on_goal": (take_on_goal, _schema(
+        "take_on_goal", "Take on a long-term goal the user asked for, worked on in the background over days. Only when "
+        "they ask for that; not for a request to do now.",
+        {"goal": {"type": "string"}, "project": {"type": "string"},
+         "done_when": {"type": "string", "description": "How to tell it is finished"}}, ["goal"])),
     "add_goal": (add_goal, _schema(
         "add_goal", "Add a standing goal Nova starts by itself, e.g. every morning.",
         {"task": STRING, "cadence": {"type": "string", "enum": ["hourly", "daily", "weekly"]}}, ["task"])),
@@ -1043,6 +1070,8 @@ WHEN_MENTIONED: dict[str, tuple[str, ...]] = {
     "draft_outreach": ("email", "mail", "outreach", "customer", "client", "prospect", "draft", "reach out"),
     "start_recording": ("record", "recording", "screen", "capture", "demo", "video"),
     "stop_recording": ("record", "recording", "stop", "screen", "capture"),
+    "active_projects": ("project", "working on", "work on", "repo", "uncommitted", "branch", "left off"),
+    "take_on_goal": ("goal", "take this on", "take on", "over the next", "long-term", "long term", "keep working"),
     "add_goal": ("goal", "every morning", "every day", "daily", "weekly", "remind", "standing"),
     "list_goals": ("goal", "standing", "unprompted", "by yourself"),
     "schedule_add": ("schedule", "remind", "reminder", "calendar", "meeting", "appointment", "agenda",
@@ -1145,6 +1174,8 @@ def schemas(ctx: ToolContext) -> list[dict]:
                 continue
         if name.startswith("schedule_") and ctx.schedule is None:
             continue
+        if name in ("active_projects", "take_on_goal") and ctx.proactive is None:
+            continue
         if name in ("recall_memory", "remember_note") and ctx.afterthought is None:
             continue
         if name.endswith("_skill") or name == "list_skills":
@@ -1165,7 +1196,7 @@ def schemas(ctx: ToolContext) -> list[dict]:
 # the user saying "open spotify"), it's worth a visible log line: the prompt asks agents to
 # be careful, but a prompt is a convention, not a boundary.
 CHANGES_THINGS = {"run_command", "toml_set", "open_item", "click_control", "type_in_app", "press_keys", "run_automation", "write_word",
-                  "start_recording", "stop_recording", "draft_post", "post_project", "add_goal", "schedule_add", "schedule_remove",
+                  "start_recording", "stop_recording", "draft_post", "post_project", "add_goal", "take_on_goal", "schedule_add", "schedule_remove",
                   "start_task", "run_steps", "clear_plan",
                   "browse_open", "browse_click", "browse_fill", "browse_form", "draft_outreach"}
 

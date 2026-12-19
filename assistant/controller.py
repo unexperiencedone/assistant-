@@ -140,6 +140,7 @@ class Controller(CaptureCommands, PointingCommands):
         # What today is and what's on it (assistant/today, assistant/schedule); set by the app.
         self.today: Any = None
         self.schedule: Any = None
+        self.proactive: Any = None      # assistant.proactive.ProactiveService
         self.afterthought: Any = None   # assistant.afterthought.AfterThoughtService
         # A question Nova asked on its own ("want to plan tomorrow?"): (request on yes, callback).
         self._pending_offer: tuple[str, Callable[[bool], None] | None] | None = None
@@ -1199,6 +1200,10 @@ class Controller(CaptureCommands, PointingCommands):
                 prompt = f"{self.today.context()}\n{prompt}"
             except Exception as error:
                 self.bus.log(f"today's context unavailable: {error}", "warn")
+        if self.proactive is not None:
+            active = self.proactive.directory.line()
+            if active:
+                prompt = f"{active}\n{prompt}"
         # How a job like this went last time. Silent unless a stored request really
         # resembles this one -- a hint about the wrong task is worse than no hint, since
         # a model given a confident irrelevant instruction follows it anyway.
@@ -2219,6 +2224,45 @@ class Controller(CaptureCommands, PointingCommands):
         when = {"hourly": "every hour", "weekly": "once a week"}.get(every, "every morning"
                 if spoken in ("morning", "monday") else "every day")
         self.say(f"Right. {when}, I'll {what}. Say what are your standing goals to hear them back.")
+
+    # -- acting first (assistant/proactive) ------------------------------------------------
+    def _proactive_off(self) -> bool:
+        if self.proactive is None:
+            self.say("Working on projects by myself is turned off in the config.")
+        return self.proactive is None
+
+    def _intent_work_brief(self, _text: str) -> None:
+        if not self._proactive_off():
+            self.speaker.say("Let me look.")
+            threading.Thread(target=self._brief, name="work-brief", daemon=True).start()
+
+    def _brief(self) -> None:
+        try:
+            self.proactive.brief_now()
+        except Exception as error:
+            self.bus.log(f"brief failed: {error}", "warn")
+            self.announce("I couldn't put the brief together. The log says why.")
+
+    def _intent_objective_add(self, _text: str, what: str = "") -> None:
+        if self._proactive_off():
+            return
+        goal = self.proactive.take_on(what)
+        if goal is None:
+            self.say("I didn't catch what you want done.")
+            return
+        place = f" in {goal['project'].replace('_', ' ')}" if goal["project"] else ""
+        self.say(f"Taken on{place}. I'll research and draft by myself, and ask before I change anything.")
+
+    def _intent_objectives_list(self, _text: str) -> None:
+        if not self._proactive_off():
+            self.say(self.proactive.goals.spoken())
+
+    def _intent_objective_stop(self, _text: str, what: str = "", finished: str = "") -> None:
+        if self._proactive_off():
+            return
+        goal = self.proactive.finish(finished) if finished else self.proactive.drop(what)
+        self.say((f"Marked done: {goal['title']}." if finished else f"Stopped working on {goal['title']}.")
+                 if goal else "I don't have a long-term goal like that.")
 
     def _intent_recap(self, _text: str, when: str = "") -> None:
         if self.history is None:

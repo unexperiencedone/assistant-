@@ -218,6 +218,10 @@ def main(argv: list[str] | None = None) -> int:
         from assistant.persona.__main__ import main as drift_main
 
         return drift_main(argv[1:])
+    if argv and argv[0] == "proactive":
+        from assistant.proactive.__main__ import main as proactive_main
+
+        return proactive_main(argv[1:])
     if argv and argv[0] == "mail":
         from assistant.mail import main as mail_main
 

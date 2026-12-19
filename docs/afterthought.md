@@ -1,5 +1,8 @@
 # AfterThought: Nova's proactive memory
 
+> Since 2026-12-19 its suggestions are off (`[afterthought] suggest = false`). It still watches,
+> remembers and answers when asked. Acting unasked is `docs/proactive.md`.
+
 AfterThought is the layer that lets Nova speak first. It remembers what you work on, in
 the apps you allow, and when what's in front of you connects to something you did
 before, it brings that memory up with its source attached. You don't have to search.

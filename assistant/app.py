@@ -19,6 +19,7 @@ if __name__ == "__main__" and not __package__:
 
 import os
 import queue
+import subprocess
 import sys
 import threading
 import time
@@ -193,6 +194,9 @@ class VoiceAssistant:
                 can_speak=self._free_to_speak,
                 known=lambda: [w for w in self.profile.hotwords().split(", ") if w],
                 resume=self._resume_watcher(settings, data_path("data/resume.json")))
+
+        # Acting first: the active projects, the daily brief, long-term goals (docs/proactive.md).
+        self.proactive = self._proactive(settings, data_path("data")) if settings.proactive.enabled else None
 
         # Linux: the desktop's notifications, for "what did I miss" (assistant/linux/notifications.py).
         # Off with the `notifications` permission; AfterThought's excluded apps are never kept.
@@ -392,7 +396,7 @@ class VoiceAssistant:
             delegate=self._delegate_to_claude, delegate_agy=self._delegate_to_agy,
             workspace=settings.workspace,
             runner=self.runner, capture=self.capture, publisher=self.publisher, goals=self.goals,
-            schedule=self.schedule, afterthought=self.afterthought,
+            schedule=self.schedule, afterthought=self.afterthought, proactive=self.proactive,
             watcher=self.watcher,
             skills=installed_skills, skill_limit=settings.skills.read_limit,
             capture_settings=settings.capture, orchestrator=self.orchestrator, plan=self.plan,
@@ -471,6 +475,7 @@ class VoiceAssistant:
         self.controller.restore_queue(self._saved_queue)
         self.controller.today, self.controller.schedule = self.today, self.schedule
         self.controller.afterthought = self.afterthought
+        self.controller.proactive = self.proactive
         if self.server is not None:
             self.server.afterthought = self.afterthought
         # Needs you: one list of every decision waiting on the owner (assistant/inbox.py).
@@ -794,6 +799,8 @@ class VoiceAssistant:
                 self.journal.stop()
             if self.goals:
                 self.goals.stop()
+            if self.proactive:
+                self.proactive.stop()
             if self.schedule:
                 self.schedule.stop()
             if self.afterthought:
@@ -1033,6 +1040,30 @@ class VoiceAssistant:
             can_speak=self._free_to_speak, state_path=state_path,
             log=lambda text: self.bus.log(text), think=think)
 
+    def _proactive(self, settings, data: Path):
+        from .agents import web
+        from .afterthought import capture
+        from .driver.loop import ChatBrain
+        from .proactive import ProactiveService
+
+        def present() -> tuple[bool, str]:
+            front = capture.foreground()
+            return capture.idle_seconds() < 120, front[1] if front else ""
+
+        return ProactiveService(
+            settings.proactive, data, self.bus, compose=self._compose,
+            brain=lambda: ChatBrain(settings.proactive.brain, settings), web=web,
+            offer=lambda question, request, answered: self.controller.offer(question, request, answered),
+            announce=lambda text: self.controller.announce(text),
+            submit=lambda text: self.submit(text, "goal"),
+            can_speak=self._free_to_speak, busy=lambda: bool(self.runner.running or not self.inbox.empty()),
+            waking=lambda: self.goals.waking() if self.goals else True, present=present,
+            agenda=self.schedule.lines if self.schedule else None,
+            open_file=lambda path: subprocess.Popen(["xdg-open", str(path)], stdout=subprocess.DEVNULL,
+                                                    stderr=subprocess.DEVNULL, start_new_session=True),
+            mail_just_read=lambda: bool(self.today) and
+            time.time() - float(self.today.state().get("mail_digest_at") or 0) < 2 * 3600)
+
     def _tray_note(self, text: str) -> None:
         tray = getattr(getattr(self, "shell", None), "tray", None)
         if tray is not None:
@@ -1088,7 +1119,10 @@ class VoiceAssistant:
             self.goals.start()
         if self.today:
             self.today.start()
+        self.needs_you.proactive = self.proactive
         self.needs_you.start()
+        if self.proactive:
+            self.proactive.start()
         if self.publisher is not None:
             self.publisher.notify = self._tray_note
             self.publisher.start()          # sends scheduled posts when their time comes

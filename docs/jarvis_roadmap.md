@@ -213,11 +213,11 @@ Table 1 is the whole plan. Do them in this order unless a dependency says otherw
 | I7 | What Nova says when something goes wrong | — | S | todo |
 | D1 | The situation snapshot | — | M | todo |
 | E1 | AfterThought stops talking nonsense | — | S | todo |
-| E2 | The initiative engine | D1 | L | todo |
+| E2 | The initiative engine | D1 | L | in progress (brief, questions and finished goals with speaking limits: 2026-12-19; other triggers and per-kind feedback open) |
 | E3 | Long-task companion | E2 | S | todo |
 | F1 | Jobs: hand work over and get it back | D1 | L | todo |
 | F2 | The coding worker | F1 | L | todo |
-| F3 | The autonomy ladder | F1 | M | todo |
+| F3 | The autonomy ladder | F1 | M | in progress (levels 0–1 unasked, 2–4 asked, for long-term goals: 2026-12-19; standing rules and the audit file open) |
 | F4 | Workflow agents for mail and posting | F1, F3 | L | todo |
 | G1 | One pending-question mechanism in the controller | — | M | todo |
 | G2 | CI and documentation drift | — | S | todo |
@@ -226,7 +226,7 @@ Table 1 is the whole plan. Do them in this order unless a dependency says otherw
 | J1 | The driver core (branch `advancing_nova`) | — | M | done 2026-12-05 |
 | J2 | The desktop vocabulary and its evals | J1 | M | todo |
 | J3 | Brains act through the driver | J1, J2 | M | in progress (tools, voice asks, live view, promotion done 2026-12-05; the week of `nova usage` open) |
-| J4 | Yesterday and today, in one answer | — | M | todo |
+| J4 | Yesterday and today, in one answer | — | M | in progress (the brief from active projects, mail, calendar, notes, Notion: 2026-12-19, docs/proactive.md; done/now/later states open) |
 | K1 | OCR targets for pointing | — | M | todo |
 | K2 | Icon controls by a vision model | K1 | M | todo |
 | K3 | Verify after pressing | K1 | S | todo |

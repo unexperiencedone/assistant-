@@ -275,6 +275,17 @@ _RULES: list[tuple[str, re.Pattern[str]]] = [
                           r"|what(?:'s|\s+is)\s+(?:on\s+)?(?:the\s+)?(?:schedule|plan))"
                           r"(?:\s+(?:for|on))?\s*(?P<day>today|tonight|tomorrow|day after tomorrow"
                           r"|(?:mon|tues|wednes|thurs|fri|satur|sun)day)?\s*[?.!]*$"),
+        # -- acting first (assistant/proactive): the work brief and long-term goals ------
+        ("work_brief", r"^(?:brief me|catch me up|fill me in)(?:\s+(?:on|about)\s+(?:my|the)\s+(?:work|projects?|day))?[.!?]*$"
+                       r"|^what(?:'?s| is)\s+on\s+my\s+plate(?:\s+today)?[.!?]*$"
+                       r"|^what\s+(?:should|do)\s+i\s+(?:need\s+to\s+)?(?:work\s+on|do|get\s+done)(?:\s+(?:today|now|next|first))?[.!?]*$"
+                       r"|^what\s+needs\s+(?:doing|to\s+be\s+done)(?:\s+today)?[.!?]*$"),
+        ("objectives_list", r"^(?:what\s+are|list|show(?:\s+me)?)\s+(?:my|your|our|the)\s+long[- ]term\s+goals\b"
+                            r"|^how\s+are\s+(?:my|your|our|the)\s+long[- ]term\s+goals\b"),
+        ("objective_stop", r"^(?:stop|drop|pause|cancel)\s+(?:the\s+|my\s+)?long[- ]term\s+goal\s+(?:to\s+|of\s+|about\s+|on\s+)?(?P<what>.{3,200})$"
+                           r"|^(?:the\s+|my\s+)?long[- ]term\s+goal\s+(?:to\s+|of\s+|about\s+|on\s+)?(?P<finished>.{3,200}?)\s+is\s+(?:done|finished|complete)[.!]*$"),
+        ("objective_add", r"^(?:take\s+this\s+on|(?:add|set|new)\s+(?:a\s+|as\s+a\s+)?long[- ]term\s+goal|(?:my|a|our)\s+long[- ]term\s+goal\s+is)"
+                          r"\s*[:,]?\s*(?:to\s+)?(?P<what>.{4,300})$"),
         # -- standing goals (assistant/goals): the things Nova starts by itself ------
         ("goals_list", r"^(?:what|which)\s+(?:are\s+)?(?:your|the|my)?\s*standing\s+goals?\b"
                        r"|^what\s+(?:are\s+you|do\s+you)\s+do(?:ing)?\s+(?:on\s+your\s+own|by\s+yourself|without\s+me)\b"

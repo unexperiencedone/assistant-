@@ -35,6 +35,7 @@ class InboxService:
         self.automations = Path(automations) if automations else None
         self.matches_intent = matches_intent
         self.clarify: Any = None   # assistant.clarify.ClarifyService, set by the app
+        self.proactive: Any = None   # assistant.proactive.ProactiveService, set by the app
         self.poll = poll_seconds
         self._acknowledged: set[str] = set()   # "looks good" on a scheduled post: seen, keep it out of the way
         self._lock = threading.Lock()
@@ -61,6 +62,7 @@ class InboxService:
     def items(self) -> list[dict[str, Any]]:
         found: list[dict[str, Any]] = []
         found += self._questions()
+        found += self._goals()
         found += self._drafts()
         found += self._proposals()
         found += self._signin()
@@ -94,6 +96,11 @@ class InboxService:
                  "text": " · ".join(f"{i}. {o['label']}" + (f" — {o['description']}" if o["description"] else "")
                                     for i, o in enumerate(question["options"], 1)),
                  "media": [], "actions": actions + [_action("cancel", "Don't ask")]}]
+
+    def _goals(self) -> list[dict[str, Any]]:
+        """What a long-term goal needs a yes for (assistant/proactive)."""
+        rows = self.proactive.needs() if self.proactive is not None else []
+        return [{**row, "actions": [_action("yes", "Do it", primary=True), _action("no", "No")]} for row in rows]
 
     def _drafts(self) -> list[dict[str, Any]]:
         if self.publisher is None:
@@ -182,6 +189,8 @@ class InboxService:
                     ok, said = self.clarify.answer(ref, [int(action[4:])], how="inbox")
                 else:
                     ok, said = False, "That isn't one of the options."
+            elif kind == "objective" and self.proactive is not None and ref.isdigit() and action in ("yes", "no"):
+                ok, said = self.proactive.answer(int(ref), action == "yes")
             elif kind == "automation" and self.automations is not None:
                 ok, said = self._act_automation(ref, action)
             else:
