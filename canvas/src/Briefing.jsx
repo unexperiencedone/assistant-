@@ -41,7 +41,7 @@ const TONE = { up: "up", down: "down" };
 
 function Market({ row }) {
   const tone = TONE[row.direction] ?? "flat";
-  const color = tone === "up" ? "#a6f5cf" : tone === "down" ? "#ff8a8a" : "#9a92aa";
+  const color = tone === "up" ? "#2f6a4e" : tone === "down" ? "#a13d35" : "#4a5e54";
   return (
     <div className="brief-row">
       <span className="name">{row.name}</span>

@@ -13,7 +13,7 @@ html.w-root, html.w-root body, html.w-root #root {
   margin: 0; height: 100%; overflow: hidden;
 }
 html.w-root body { font-family: var(--text); color: var(--pen); }
-html.w-root button:focus-visible { outline: 3px solid var(--spot); outline-offset: 1px; }
+html.w-root button:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
 
 /* Screen readers only: what Nova is doing, announced as it changes. */
 .w-sr {
@@ -30,25 +30,25 @@ html.w-root button:focus-visible { outline: 3px solid var(--spot); outline-offse
 .w-orb-btn .m-orb { width: 44px; height: 44px; transition: transform 160ms var(--ease-ink); }
 .w-orb-btn:hover .m-orb { transform: scale(1.06); }
 .w-orb-btn:active .m-orb { transform: scale(.94); }
-html.w-root .w-orb-btn:focus-visible { outline: 3px solid var(--spot); outline-offset: 0; }
+html.w-root .w-orb-btn:focus-visible { outline: 3px solid var(--focus); outline-offset: 0; }
 .w-badge {
   position: absolute; z-index: 2; top: 2px; right: 2px; min-width: 18px; height: 18px; padding: 0 4px;
   display: grid; place-items: center; background: var(--spot); color: var(--pen);
-  border: 2px solid var(--pen); font: 900 11px var(--text); pointer-events: none;
+  border: 2px solid var(--edge); font: 900 11px var(--text); pointer-events: none;
 }
 
 /* -- shared frame ------------------------------------------------------------------------ */
 .w-frame {
   position: absolute; inset: 6px; display: flex; flex-direction: column;
-  background: rgba(245, 245, 242, .94); border: 3px solid var(--pen); overflow: hidden;
+  background: rgba(242, 245, 238, .94); border: 3px solid var(--edge); overflow: hidden;
 }
 .w-head {
   display: flex; align-items: center; gap: 6px; padding: 4px 4px 4px 9px; min-height: 30px;
-  border-bottom: 2px solid var(--pen); user-select: none; flex: none;
+  border-bottom: 2px solid var(--edge); user-select: none; flex: none;
 }
 .w-handle { cursor: grab; touch-action: none; }
 .w-handle:active { cursor: grabbing; }
-.w-handle:focus-visible { outline: 3px solid var(--spot); outline-offset: -3px; }
+.w-handle:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
 .w-title {
   font: 400 15px/1 var(--sfx); letter-spacing: .02em;
   min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
@@ -57,11 +57,11 @@ html.w-root .w-orb-btn:focus-visible { outline: 3px solid var(--spot); outline-o
 .w-tools { margin-left: auto; display: flex; align-items: center; gap: 4px; flex: none; }
 .w-x {
   width: 24px; height: 24px; display: grid; place-items: center; padding: 0;
-  border: 2px solid var(--pen); background: var(--paper); font: 900 15px/1 var(--text); color: var(--pen); cursor: pointer;
+  border: 2px solid var(--edge); background: var(--paper); font: 900 15px/1 var(--text); color: var(--pen); cursor: pointer;
 }
 .w-x:hover { background: var(--pen); color: var(--paper); }
 .w-toggle {
-  height: 24px; padding: 0 6px; border: 2px solid var(--pen); background: var(--paper); color: var(--pen);
+  height: 24px; padding: 0 6px; border: 2px solid var(--edge); background: var(--paper); color: var(--pen);
   font: 700 11.5px var(--text); cursor: pointer;
 }
 .w-toggle.on { background: var(--pen); color: var(--paper); }
@@ -97,12 +97,12 @@ html.w-root .w-orb-btn:focus-visible { outline: 3px solid var(--spot); outline-o
 .w-monitor .w-idle { padding: 0 10px; }
 .w-monitor.folded .w-head { border-bottom: 0; }
 .w-cmd {
-  margin: 6px 0 0 20px; padding: 4px 7px; background: #fff; border: 2px solid var(--pen);
+  margin: 6px 0 0 20px; padding: 4px 7px; background: var(--sheet); border: 2px solid var(--edge);
   font: 400 12px/1.35 var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .w-more { margin: 5px 0 0 20px; font-size: 11.5px; color: var(--pen-2); }
 .w-chips { list-style: none; display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 10px 0; padding: 0; }
-.w-chip { border: 2px solid var(--pen); padding: 0 6px; font: 700 11px var(--text); background: var(--paper); }
+.w-chip { border: 2px solid var(--edge); padding: 0 6px; font: 700 11px var(--text); background: var(--paper); }
 .w-chip.brain { background: var(--pen); color: var(--paper); }
 .w-chip.failed { border-style: dashed; color: var(--pen-2); }
 .w-recent { list-style: none; margin: 6px 10px 4px; padding: 0; display: grid; gap: 3px; }
@@ -111,14 +111,14 @@ html.w-root .w-orb-btn:focus-visible { outline: 3px solid var(--spot); outline-o
 .w-recent .m-mark { width: 9px; height: 9px; border-width: 2px; margin-top: 3px; flex: none; }
 
 /* -- the panel --------------------------------------------------------------------------- */
-.w-ask { display: flex; gap: 6px; padding: 8px 10px; border-bottom: 2px solid var(--pen); flex: none; }
+.w-ask { display: flex; gap: 6px; padding: 8px 10px; border-bottom: 2px solid var(--edge); flex: none; }
 .w-ask input {
-  flex: 1; min-width: 0; border: 2px solid var(--pen); background: #fff; padding: 6px 8px;
+  flex: 1; min-width: 0; border: 2px solid var(--edge); background: var(--sheet); padding: 6px 8px;
   font: 400 13.5px var(--text); color: var(--pen);
 }
-.w-ask input:focus { outline: 3px solid var(--spot); outline-offset: -1px; }
+.w-ask input:focus { outline: 3px solid var(--focus); outline-offset: -1px; }
 .w-ask .m-btn { padding: 0 10px; }
-/* Nothing typed yet: a quiet outline, still readable (the spot fill was pink on pink). */
+/* Nothing typed yet: a quiet outline, still readable (the spot fill was clay on clay). */
 .w-ask .m-btn:disabled { background: var(--paper); color: var(--pen-2); border: 2px dashed var(--pen-2); opacity: 1; }
 .w-scroll { overflow-y: auto; padding: 2px 10px 16px; flex: 1; min-height: 0; }
 .w-section { margin-top: 10px; }
@@ -130,20 +130,20 @@ html.w-root .w-orb-btn:focus-visible { outline: 3px solid var(--spot); outline-o
 .w-steps li { display: flex; gap: 8px; font-size: 12.5px; line-height: 1.35; }
 .w-steps li.done span { color: var(--pen-2); text-decoration: line-through; text-decoration-color: var(--guide); }
 .w-steps .m-mark { width: 9px; height: 9px; border-width: 2px; flex: none; }
-.w-request { border: 2px solid var(--pen); background: var(--paper); margin-top: 6px; }
+.w-request { border: 2px solid var(--edge); background: var(--paper); margin-top: 6px; }
 .w-asked {
   width: 100%; display: flex; justify-content: space-between; gap: 8px; align-items: baseline; text-align: left;
   border: 0; background: none; padding: 6px 8px; cursor: pointer; font: 700 13px/1.35 var(--text); color: var(--pen);
 }
 .w-asked small { flex: none; font-weight: 400; color: var(--pen-2); font-size: 11px; }
-.w-request.open .w-asked { border-bottom: 2px solid var(--pen); }
+.w-request.open .w-asked { border-bottom: 2px solid var(--edge); }
 .w-answer {
   margin: 8px; padding: 8px 12px 9px; font: 400 13px/1.45 var(--text);
   max-height: 200px; overflow-y: auto; white-space: pre-wrap; border-width: 2px; border-radius: 16px;
 }
 .w-needs { margin-top: 10px; width: 100%; justify-content: center; }
 .w-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-.w-card { border: 2px solid var(--pen); background: var(--paper); padding: 6px 8px; min-width: 0; }
+.w-card { border: 2px solid var(--edge); background: var(--paper); padding: 6px 8px; min-width: 0; }
 .w-card:first-child:nth-last-child(odd), .w-card:only-child { grid-column: 1 / -1; }
 .w-card h4 { margin: 0 0 4px; font: 900 11px var(--text); text-transform: uppercase; letter-spacing: .06em; }
 .w-card h4 small { font-weight: 700; color: var(--pen-2); margin-left: 4px; }
@@ -170,28 +170,28 @@ html.w-root .w-orb-btn:focus-visible { outline: 3px solid var(--spot); outline-o
 /* -- a question a job is waiting on (QuestionCard) ------------------------------------------
    The one place the panel interrupts itself: above everything, the spot colour on the
    recommended answer (the next action), numbered keys like the canvas's spoken choices. */
-.w-question { flex: none; padding: 8px 10px 6px; border-bottom: 3px solid var(--pen); background: var(--paper); }
+.w-question { flex: none; padding: 8px 10px 6px; border-bottom: 3px solid var(--edge); background: var(--paper); }
 .w-q-text { margin: 0 0 8px; font-weight: 700; font-size: 13px; line-height: 1.35; }
 .w-q-options { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .w-q-option {
   width: 100%; display: flex; gap: 8px; align-items: flex-start; text-align: left; cursor: pointer;
-  padding: 5px 7px; border: 2px solid var(--pen); background: var(--paper); color: var(--pen); font: inherit;
+  padding: 5px 7px; border: 2px solid var(--edge); background: var(--paper); color: var(--pen); font: inherit;
 }
-.w-q-option:hover { background: color-mix(in srgb, var(--rule, #a9c8e8) 35%, var(--paper)); }
-.w-q-option.recommended { border-width: 3px; border-color: var(--spot); }
+.w-q-option:hover { background: color-mix(in srgb, var(--rule, #b7d0c6) 35%, var(--paper)); }
+.w-q-option.recommended { border-width: 3px; border-color: var(--focus); }
 .w-q-option.picked { background: var(--pen); color: var(--paper); }
 .w-q-option kbd {
   flex: none; width: 18px; height: 18px; display: grid; place-items: center;
   border: 2px solid currentColor; font: 900 11px var(--text);
 }
 .w-q-option strong { display: block; font-size: 12.5px; }
-.w-q-option strong em { font: 700 10px var(--text); font-style: normal; color: var(--spot); text-transform: uppercase; letter-spacing: .05em; margin-left: 4px; }
+.w-q-option strong em { font: 700 10px var(--text); font-style: normal; color: var(--focus); text-transform: uppercase; letter-spacing: .05em; margin-left: 4px; }
 .w-q-option small { display: block; font-size: 11px; color: var(--pen-2); margin-top: 1px; }
 .w-q-option.picked small, .w-q-option.picked strong em { color: var(--paper); }
 .w-q-done { margin-top: 6px; width: 100%; }
 .w-q-other { display: flex; gap: 6px; margin-top: 6px; }
-.w-q-other input { flex: 1; min-width: 0; border: 2px solid var(--pen); padding: 3px 6px; font: inherit; font-size: 12px; background: var(--paper); color: var(--pen); }
-.w-q-other input:focus { outline: 3px solid var(--spot); outline-offset: -1px; }
+.w-q-other input { flex: 1; min-width: 0; border: 2px solid var(--edge); padding: 3px 6px; font: inherit; font-size: 12px; background: var(--paper); color: var(--pen); }
+.w-q-other input:focus { outline: 3px solid var(--focus); outline-offset: -1px; }
 .w-q-other .m-btn { padding: 0 8px; }
 .w-q-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 6px; font-size: 11px; color: var(--pen-2); }
 .w-q-foot .w-link { margin-left: auto; }

@@ -20,8 +20,8 @@ THESIS: Nova is a manga character who works inside your screen. It refuses the c
 floating chat window and command palette: help arrives as an inked panel over the app you are
 in, pointing at what it read, ending in choices you can say out loud.
 
-OWN-WORLD: manuscript paper (#f5f5f2), G-pen ink (#0d0d0d), non-repro guide blue (#a9c8e8)
-for structure only, one spot pink (#ff1f6f) for the next action and live state. Square
+OWN-WORLD: manuscript paper (#f2f5ee), G-pen ink (#24382f), non-repro guide green (#b7d0c6)
+for structure only, one spot clay (#e6ab8c) for the next action and live state. Square
 frames at 2 / 3 / 5px over a rough blue underdrawing; speech balloons are the only curves,
 because Nova speaks. Dela Gothic One for SFX beats, Zen Kaku Gothic New for reading, Klee
 pencil notes, Rozha and Mukta for Devanagari answering lines. Screentone, never gradients.

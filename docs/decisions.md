@@ -21,6 +21,21 @@ Entry format:
 
 ---
 
+## 2026-12-19 — A calmer palette: sage, deep green and clay
+
+**Why.** Shown new designs, the owner picked the map-sheet one, then said "just change the
+colour palette to more soothing and complimentary ones". So the colours moved and nothing else did.
+
+**What changed.** Black ink on off-white with hot pink became deep green on pale sage with a warm
+clay, green's complement. Frames have their own softer green (`--edge`), and outlines a darker clay
+(`--focus`), because the clay fill is too light for a line. Leftover tints from the first, dark look
+were recoloured too, along with the chart colours. Layout, type and sizes are untouched.
+
+**Evidence.** Text 11.3:1, secondary text 5.7:1, ink on clay 6.3:1, frames and chart colours 3:1
+or better. Eight screens and three widget windows were looked at.
+
+**Undo.** Revert this commit; the tokens are at the top of `canvas/src/manga.css`.
+
 ## 2026-12-19 — Social apps: the same two rights for each, through the owner's own Chrome
 
 **Why.** The owner asked for "every social app", all with posting rights and all feeding the

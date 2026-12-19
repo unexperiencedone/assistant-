@@ -201,7 +201,7 @@ export default function Now({ snapshot, graph, say, active, onSetup }) {
         <form className="m-panel m-compose" onSubmit={submit}>
           <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Say it, or type it. Nova decides when to act." aria-label="Message Nova" />
           <button type="submit" className="send" aria-label="Send">
-            <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="#0d0d0d" strokeWidth="2.8" strokeLinecap="square">
+            <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="square">
               <path d="M2 9h12M9 3l6 6-6 6" />
             </svg>
           </button>

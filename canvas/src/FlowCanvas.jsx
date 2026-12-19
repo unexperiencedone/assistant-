@@ -4,7 +4,7 @@ import StepNode from "./StepNode.jsx";
 import { layoutGraph } from "./layout.js";
 
 const nodeTypes = { step: StepNode };
-const STATUS_COLOR = { pending: "#6b6577", running: "#c9a0ff", done: "#ff8a65", failed: "#ff8a8a" };
+const STATUS_COLOR = { pending: "#8fa69b", running: "#3f7f94", done: "#2f6a4e", failed: "#a13d35" };
 
 const stepNumber = (id) => Number(String(id).replace("step", "")) || 0;
 
@@ -47,7 +47,7 @@ function Graph({ graph, onSelect, selectedId, onMoveStep }) {
       <Background gap={22} size={1} />
       <Controls showInteractive={false} position="bottom-left" />
       {nodes.length > 6 ? (
-        <MiniMap pannable zoomable nodeColor={(n) => STATUS_COLOR[n.data?.status] ?? "#6b6577"} nodeStrokeWidth={2} />
+        <MiniMap pannable zoomable nodeColor={(n) => STATUS_COLOR[n.data?.status] ?? "#8fa69b"} nodeStrokeWidth={2} />
       ) : null}
     </ReactFlow>
   );

@@ -2,16 +2,18 @@
 name: Nova
 description: Manga x HUD. Nova is a manga character who works inside your screen, inked on manuscript paper.
 colors:
-  paper: "#f5f5f2"
-  paper-shade: "#e9e9e4"
-  sheet-white: "#ffffff"
-  pen: "#0d0d0d"
-  pen-grey: "#3b3b3b"
-  body-ink: "#1b1b1b"
-  faint-graphite: "#6a6a66"
-  guide-blue: "#a9c8e8"
-  spot-pink: "#ff1f6f"
-  failed-red: "#b3001f"
+  paper: "#f2f5ee"
+  paper-shade: "#e3ebdf"
+  sheet-white: "#fbfdf9"
+  pen: "#24382f"
+  pen-grey: "#4a5e54"
+  body-ink: "#2c4036"
+  faint-graphite: "#5d6f66"
+  guide-green: "#b7d0c6"
+  spot-clay: "#e6ab8c"
+  failed-red: "#a13d35"
+  edge: "#6d8a7d"
+  focus-clay: "#a8573a"
 typography:
   sfx:
     fontFamily: "Dela Gothic One, Rozha One, sans-serif"
@@ -80,13 +82,13 @@ components:
     backgroundColor: "{colors.pen}"
     textColor: "{colors.paper}"
   button-spot:
-    backgroundColor: "{colors.spot-pink}"
+    backgroundColor: "{colors.spot-clay}"
     textColor: "{colors.pen}"
     rounded: "{rounded.frame}"
     padding: "6px 12px"
   button-spot-hover:
     backgroundColor: "{colors.pen}"
-    textColor: "{colors.spot-pink}"
+    textColor: "{colors.spot-clay}"
   key:
     backgroundColor: "{colors.paper}"
     textColor: "{colors.pen}"
@@ -124,10 +126,10 @@ components:
     rounded: "{rounded.frame}"
     padding: "8px 14px"
   choice-first:
-    backgroundColor: "{colors.spot-pink}"
+    backgroundColor: "{colors.spot-clay}"
     textColor: "{colors.pen}"
   count-badge:
-    backgroundColor: "{colors.spot-pink}"
+    backgroundColor: "{colors.spot-clay}"
     textColor: "{colors.pen}"
     size: "21px"
 ---
@@ -138,7 +140,7 @@ components:
 
 **Creative North Star: "The Character on Your Page"**
 
-Nova is drawn, not rendered. Every surface is a page of manuscript: off-white paper, G-pen black ink, a non-repro blue underdrawing that structure hangs from, and exactly one spot ink, pink, for what happens next or what is live right now. Panels are square ink frames whose stroke weight carries hierarchy; the only curves on the page are the speech balloon and Nova's screentone orb, because those are the parts that speak and breathe. The HUD half of the world contributes mechanics, not chrome: keycaps for the four spaces (1-4) and the first three decisions (F1-F3), numbered spoken choices, and ink lock brackets that close onto what Nova read.
+Nova is drawn, not rendered. Every surface is a page of manuscript: pale sage paper, deep green G-pen ink, a non-repro green underdrawing that structure hangs from, and exactly one spot ink, clay, for what happens next or what is live right now. Panels are square ink frames whose stroke weight carries hierarchy; the only curves on the page are the speech balloon and Nova's screentone orb, because those are the parts that speak and breathe. The HUD half of the world contributes mechanics, not chrome: keycaps for the four spaces (1-4) and the first three decisions (F1-F3), numbered spoken choices, and ink lock brackets that close onto what Nova read.
 
 The canvas and the overlay are the same page. Opened in its window, Nova's page splits into the conversation (7/12) and the quests waiting on the owner (5/12), with today as a single inked timeline along the bottom gutter. Summoned over another app, the same grammar appears as one tilted splash panel over a dimmed still of the screen: portrait with nameplate, the heard question as a caption, the answer as a balloon, numbered choices with the first in spot. Density is moderate and reading-first; paper stays visible around every frame.
 
@@ -147,20 +149,22 @@ Every reading surface is bilingual by construction: an English line in Zen Kaku 
 **Key Characteristics:**
 - Paper and ink, light scheme only (`color-scheme: light`); depth is frame weight and underdrawing, never shadow.
 - Square frames at 2 / 3 / 5px; balloons (26px) and the orb (circle) are the only curves.
-- One spot pink, used as a fill under ink: next action, live state, now.
+- One spot clay, used as a fill under ink: next action, live state, now.
 - Screentone dots (radial-gradient dot grids) for tone; no airbrushed gradients.
 - Keycaps and numbered choices mirror the voice path; every button has a spoken twin.
 - English paired with Devanagari on navigation, headings and caption tabs.
 
 ## Colors
 
-Monochrome manuscript with one spot ink and one non-printing structural blue.
+Monochrome manuscript with one spot ink and one non-printing structural green.
 
 ### Primary
-- **Spot Pink** (spot-pink): the single accent. Fills the primary action of each quest, the first overlay choice, the send button, the live orb, the Needs-you count badge, the timeline's now tick, the active-space underline, link underlines, the selection highlight, and the 3px focus outline. Always carries ink text or ink outline on top of it.
+- **Spot Clay** (spot-clay): the single accent. Fills the primary action of each quest, the first overlay choice, the send button, the live orb, the Needs-you count badge, the timeline's now tick, the active-space underline, link underlines, the selection highlight, and the 3px focus outline. Always carries ink text or ink outline on top of it.
 
 ### Secondary
-- **Guide Blue** (guide-blue): the non-repro pencil of a manuscript page. Two fixed 1px margin rules 12px inside the window edges, the rough underdrawing offset behind every panel (1.5px, rotated -0.4deg, 65% opacity), and the legacy grid tint (`rgba(169,200,232,.45)`). Structure only; never text, never a fill, never a state.
+- **Edge** (edge): every frame and rule. The same ink, quieter than the words inside it (3.4:1 on paper).
+- **Focus Clay** (focus-clay): focus outlines and the few small words that need the accent; the spot itself is too light for either.
+- **Guide Green** (guide-green): the non-repro pencil of a manuscript page. Two fixed 1px margin rules 12px inside the window edges, the rough underdrawing offset behind every panel (1.5px, rotated -0.4deg, 65% opacity), and the legacy grid tint (`rgba(169,200,232,.45)`). Structure only; never text, never a fill, never a state.
 
 ### Neutral
 - **Manuscript Paper** (paper): the ground of every surface, every panel interior, every caption, every keycap.
@@ -175,11 +179,11 @@ Monochrome manuscript with one spot ink and one non-printing structural blue.
 Legacy status tokens re-pointed by the world: running `#8a0b3c` on `rgba(255,31,111,.1)`, done ink on `rgba(13,13,13,.06)`, `--violet` collapsed to ink, `--accent-soft` `#c4004f`. They exist so older screens read on paper; new surfaces use the spot/ink pair instead.
 
 ### Named Rules
-**The One Spot Rule.** Pink marks the next action or the live state, one per cluster: the primary button of a quest, the first of the choices, the now tick, the live orb. A second pink element in the same panel means one of them is lying.
+**The One Spot Rule.** Clay marks the next action or the live state, one per cluster: the primary button of a quest, the first of the choices, the now tick, the live orb. A second clay element in the same panel means one of them is lying.
 
-**The Spot Is a Fill Rule.** Pink sits under ink, never as text on paper (pink on paper is about 3.4:1). Where pink text appears it is on ink (the spot button's hover).
+**The Spot Is a Fill Rule.** Clay sits under ink, never as text on paper (clay on paper is about 1.8:1). Where clay text appears it is on ink (the spot button's hover).
 
-**The Non-Repro Rule.** Guide blue draws structure that a printer would drop: margins and underdrawing. If removing it loses information, it was the wrong color.
+**The Non-Repro Rule.** Guide green draws structure that a printer would drop: margins and underdrawing. If removing it loses information, it was the wrong color.
 
 ## Typography
 
@@ -206,7 +210,7 @@ Legacy status tokens re-pointed by the world: running `#8a0b3c` on `rgba(255,31,
 
 ## Layout
 
-Full-window, desktop only, no breakpoints. A masthead (12px 32px 10px, 3px ink rule below) holds brand, the four spaces keyed 1-4, Briefing, the live line, the SFX status and the orb. Content sits inside 32px horizontal gutters; two fixed guide-blue rules run 12px inside the window edges.
+Full-window, desktop only, no breakpoints. A masthead (12px 32px 10px, 3px ink rule below) holds brand, the four spaces keyed 1-4, Briefing, the live line, the SFX status and the orb. Content sits inside 32px horizontal gutters; two fixed guide-green rules run 12px inside the window edges.
 
 - **Now:** grid `minmax(0,7fr) minmax(320px,5fr)`, 16px gap, padding 20px 32px 16px. Left: conversation splash panel over the compose panel (14px gap). Right: the Needs-you rail (14px gap, scrolls). Bottom row spans both: a 300px running panel beside an inked timeline (3px rule, ticks positioned by time, clamped 2-98%).
 - **Studio / You / Work:** a scrolling space, padding 20px 32px 24px; the week is 7 equal columns (10px gap, 118px min day height); side-by-side content uses `minmax(0,1fr) 380px`, 16px gap.
@@ -216,7 +220,7 @@ Rhythm: 8 / 12 / 16 / 20 / 32. Panels pad 12-16px; conversation 20px 24px.
 
 ## Elevation & Depth
 
-Flat. No box-shadows anywhere on the page; legacy shadows are explicitly reset to none. Depth is drawn: frame weight says importance (2px inset, 3px panel, 5px splash), the guide-blue underdrawing offset behind each panel says "this was sketched first", and small rotations (-0.4deg panel, 0.5deg tracker, -2deg stamps and notes) say "this was pasted on". Screentone dot grids (`radial-gradient(ink .95px, transparent 1.15px)` at 6px) supply tone in progress bars and on the orb.
+Flat. No box-shadows anywhere on the page; legacy shadows are explicitly reset to none. Depth is drawn: frame weight says importance (2px inset, 3px panel, 5px splash), the guide-green underdrawing offset behind each panel says "this was sketched first", and small rotations (-0.4deg panel, 0.5deg tracker, -2deg stamps and notes) say "this was pasted on". Screentone dot grids (`radial-gradient(ink .95px, transparent 1.15px)` at 6px) supply tone in progress bars and on the orb.
 
 The single box-shadow in the system is functional: the overlay lock brackets carry a 2px paper halo (`0 0 0 2px paper, inset 0 0 0 2px paper`) so ink stays legible over any app's pixels.
 
@@ -236,7 +240,7 @@ Blunt ink boxes that invert on contact.
 - **Shape:** square (0px), 2px ink border.
 - **Default:** paper fill, ink text, Zen Kaku 900 13.5px, padding 6px 12px, 8px gap to an inline keycap.
 - **Hover:** inverts to ink fill, paper text (120ms).
-- **Spot:** the primary action; spot fill, 3px border; hover goes ink fill with pink text.
+- **Spot:** the primary action; spot fill, 3px border; hover goes ink fill with clay text.
 - **Disabled:** dashed border, faint graphite text, not-allowed cursor.
 - **Focus:** global 3px spot outline, 3px offset.
 
@@ -271,7 +275,7 @@ Nova's portrait, sized 36px (masthead), 40px (conversation), 70px (overlay). Pap
 
 ### Do:
 - **Do** express hierarchy with frame weight: 2px inset, 3px panel, 5px splash (conversation, overlay panel, today's day cell).
-- **Do** keep spot pink to one live or next-action element per cluster, always with ink on or around it.
+- **Do** keep spot clay to one live or next-action element per cluster, always with ink on or around it.
 - **Do** pair every nav item, section head and caption tab with a Devanagari line (`lang="hi"`).
 - **Do** give every primary action a key or a spoken number, and show the keycap only where the key works.
 - **Do** use dashed borders for anything scheduled, proposed or unavailable.
@@ -280,7 +284,7 @@ Nova's portrait, sized 36px (masthead), 40px (conversation), 70px (overlay). Pap
 
 ### Don't:
 - **Don't** add box-shadows or rounded corners to frames, cards, buttons or inputs; curves belong to balloons and the orb.
-- **Don't** set pink text on paper, or use guide blue for anything but structure.
+- **Don't** set clay text on paper, or use guide green for anything but structure.
 - **Don't** blend colors in gradients; tone is screentone dots.
 - **Don't** put a caption tab or uppercase tracked label above a section heading as decoration; tabs attribute speech and sources.
 - **Don't** animate the orb or entity without a real status behind it.

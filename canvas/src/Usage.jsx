@@ -4,18 +4,18 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
  * Tokens spent and saved (assistant/usage). Spent is measured from each provider's own
  * counts; saved is an estimate whose method is printed at the bottom of the screen.
  *
- * Series colours are the dataviz reference's dark steps, validated against this surface
- * (#12101a) for the stacked order below: Claude, Antigravity, free models, scripted.
+ * Series colours are the palette's own clay, blue, sage and ochre, checked against this surface
+ * (#f2f5ee) for the stacked order below: Claude, Antigravity, free models, scripted.
  */
 
 const WHO = [
-  { key: "claude", label: "Claude", color: "#d95926" },
-  { key: "antigravity", label: "Antigravity", color: "#3987e5" },
-  { key: "free_model", label: "Free models", color: "#199e70" },
-  { key: "scripted", label: "Scripted", color: "#c98500" },
+  { key: "claude", label: "Claude", color: "#b8623c" },
+  { key: "antigravity", label: "Antigravity", color: "#3b7f9b" },
+  { key: "free_model", label: "Free models", color: "#4f8a56" },
+  { key: "scripted", label: "Scripted", color: "#b0871f" },
 ];
-const SPENT = "#d95926";
-const SAVED = "#199e70";
+const SPENT = "#b8623c";
+const SAVED = "#4f8a56";
 const RANGES = [
   { days: 7, label: "7 days" },
   { days: 30, label: "30 days" },
@@ -380,7 +380,7 @@ export default function Usage({ onClose, revision }) {
                     {spent.by_backend.map((b) => (
                       <tr key={b.backend}>
                         <td>
-                          <i className="us-key" style={{ background: WHO.find((w) => w.key === b.backend)?.color ?? (b.free ? SAVED : "#6b6577") }} />
+                          <i className="us-key" style={{ background: WHO.find((w) => w.key === b.backend)?.color ?? (b.free ? SAVED : "#8fa69b") }} />
                           {b.backend}
                           {b.delegated ? <span className="us-note"> · {b.delegated} delegated</span> : null}
                         </td>

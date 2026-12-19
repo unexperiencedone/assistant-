@@ -144,9 +144,9 @@ function Mermaid({ code, index }) {
         mermaid.initialize({
           startOnLoad: false,
           securityLevel: "strict",
-          theme: "dark",
+          theme: "base",
           fontFamily: "IBM Plex Mono, ui-monospace, monospace",
-          themeVariables: { background: "#12101a", primaryColor: "#17131f", primaryTextColor: "#f2ece2", lineColor: "#6b6577" },
+          themeVariables: { background: "#f2f5ee", primaryColor: "#e3ebdf", primaryTextColor: "#24382f", lineColor: "#6d8a7d" },
         });
         const { svg: rendered } = await mermaid.render(`reader-d${index}-${Date.now()}`, code);
         if (live) setSvg(rendered);

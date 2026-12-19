@@ -9,12 +9,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
  */
 
 const CATEGORY_COLOR = {
-  editor: "#ff8a65",
-  browser: "#7c5cff",
-  call: "#a6f5cf",
-  terminal: "#c9a0ff",
-  idle: "rgba(255,255,255,0.18)",
-  other: "#6b6577",
+  editor: "#bd6a44",
+  browser: "#3f7f94",
+  call: "#2f6a4e",
+  terminal: "#8a7a3c",
+  idle: "rgba(36,56,47,0.18)",
+  other: "#5d6f66",
 };
 
 const clock = (ts) => new Date(ts * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
@@ -155,7 +155,7 @@ export default function Awareness({ onClose, revision }) {
         <div className="profile-bar-actions">
           {state?.watching ? (
             <>
-              <span className="save-state" style={{ color: "#a6f5cf" }}>
+              <span className="save-state" style={{ color: "#2f6a4e" }}>
                 <i className="live-dot" />
                 watching
               </span>
@@ -272,7 +272,7 @@ export default function Awareness({ onClose, revision }) {
                 <h3>
                   Coding · in progress <span>since {clock(coding.since)}</span>
                 </h3>
-                <div style={{ fontSize: 15, color: "#f2ece2", marginBottom: 6 }}>{coding.project}</div>
+                <div style={{ fontSize: 15, color: "#24382f", marginBottom: 6 }}>{coding.project}</div>
                 {coding.files?.map((file) => (
                   <div key={file} className="detail-cmd" style={{ padding: "5px 0" }}>
                     <span className="n">·</span>
@@ -292,7 +292,7 @@ export default function Awareness({ onClose, revision }) {
                       <b>{span(seconds)}</b>
                     </div>
                     <div className="bar">
-                      <i style={{ width: `${(seconds / totals[0][1]) * 100}%`, background: "#ff8a65" }} />
+                      <i style={{ width: `${(seconds / totals[0][1]) * 100}%`, background: "#bd6a44" }} />
                     </div>
                   </div>
                 ))}
@@ -307,7 +307,7 @@ export default function Awareness({ onClose, revision }) {
                   <b>{state?.retention?.raw_days ?? 7} days</b>
                 </div>
                 <div className="bar">
-                  <i style={{ width: "33%", background: "#7c5cff" }} />
+                  <i style={{ width: "33%", background: "#3f7f94" }} />
                 </div>
               </div>
               <div className="aw-meter">
@@ -316,7 +316,7 @@ export default function Awareness({ onClose, revision }) {
                   <b>{state?.retention?.session_days ?? 19} days</b>
                 </div>
                 <div className="bar">
-                  <i style={{ width: "78%", background: "#ff8a65" }} />
+                  <i style={{ width: "78%", background: "#bd6a44" }} />
                 </div>
               </div>
               <div className="aw-meter">
@@ -328,7 +328,7 @@ export default function Awareness({ onClose, revision }) {
                   <i style={{ width: "4%", background: "rgba(255,255,255,0.3)" }} />
                 </div>
               </div>
-              <button type="button" className="ghost-btn danger" onClick={forget} style={{ color: "#ff8a8a" }}>
+              <button type="button" className="ghost-btn danger" onClick={forget} style={{ color: "#a13d35" }}>
                 Forget everything
               </button>
             </div>
