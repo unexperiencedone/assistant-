@@ -139,6 +139,7 @@ class ChatAgentSettings:
     # short ones do while trimming identically. See ChatAgent._fit and _digest_stale_tools.
     tool_result_chars: int = 2000    # a fresh tool result entering the history
     stale_tool_chars: int = 240      # an older one, once a newer round has superseded it
+    stale_read_chars: int = 0        # ...and an older page or file it read (0: the same as above)
     history_chars: int = 12000       # the whole history, trimmed oldest-first
     # When this tier runs out of steps, or can't be reached at all, pass the whole job
     # to Claude Code instead of handing the user a dead end and asking them to re-route
@@ -193,6 +194,9 @@ class NvidiaAgentSettings(ChatAgentSettings):
     timeout: float = 180
     tool_result_chars: int = 6000
     stale_tool_chars: int = 600
+    # What it read stays whole while the job lasts: cut to 600, five subjects of a syllabus were
+    # each forgotten by the time the next was open, and it read them in circles (2026-12-19).
+    stale_read_chars: int = 6000
     history_chars: int = 60000
 
 

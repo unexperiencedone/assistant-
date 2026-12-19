@@ -33,6 +33,7 @@ import urllib.error
 import urllib.request
 from typing import Any, Callable, Iterable
 
+from ..understanding import GOAL_NOTE
 from ..config import ChatAgentSettings
 from . import keypool
 from . import tools as tool_registry
@@ -61,6 +62,7 @@ You are {name}, a voice assistant on the user's {pc}. The user speaks; your repl
 - Write for the ear: commas where a person would pause, a full stop at the end of every sentence, and symbols as words ("50 percent", "and").
 - {delivery}
 - Act with your tools instead of explaining what could be done. Never claim you did something a tool didn't do.
+- When you ask something, say only the question. Never add "yes or no" and never list the options in the sentence: ask_user shows them on the screen.
 - Chat, questions and quick reasoning: just answer, no tools.
 - Opening apps or files, clicking inside apps, saved automations, Word documents: use the matching tool.
 - Transcripts can contain misheard words ("cloud" for Claude). Interpret them sensibly.
@@ -180,6 +182,10 @@ def _fit(text: str, limit: int) -> str:
     room = max(0, limit - len(marker))
     head = room * 2 // 3
     return text[:head] + marker + (text[len(text) - (room - head):] if room - head else "")
+
+
+# Tools whose result is a source being worked from, not a step that is over.
+READING = {"read_page", "read_file", "browse_read", "mail_read", "read_notes"}
 
 
 class ChatAgent(AgentBackend):
@@ -429,6 +435,7 @@ class ChatAgent(AgentBackend):
         cap = int(self.settings.max_tool_calls or 0)
         watch = StallWatch(getattr(self.settings, "stall_rounds", 3))
         self._research = "write_report" in {schema["function"]["name"] for schema in self._offered}
+        self._research = self._research or GOAL_NOTE in prompt   # a plan made from a source is worth the thought
         step = 0
         while cap <= 0 or step < cap:
             step += 1
@@ -753,9 +760,15 @@ class ChatAgent(AgentBackend):
                 break
         # Tight: the turn alone is over budget, so older results keep only their gist.
         limit = 120 if tight else max(40, self.settings.stale_tool_chars)
-        for message in self.history[:fresh]:
+        kept = limit if tight else max(limit, int(getattr(self.settings, "stale_read_chars", 0) or 0))
+        reads = {call.get("id") for message in self.history[:fresh] for call in (message.get("tool_calls") or [])
+                 if (call.get("function") or {}).get("name") in READING}
+        # Only this turn's reading: what the last request read is stale like anything else.
+        anchor = next((i for i, m in enumerate(self.history) if m is getattr(self, "_anchor", None)), fresh)
+        for i, message in enumerate(self.history[:fresh]):
             if message.get("role") == "tool":
-                message["content"] = _fit(str(message.get("content") or ""), limit)
+                whole = i > anchor and message.get("tool_call_id") in reads
+                message["content"] = _fit(str(message.get("content") or ""), kept if whole else limit)
 
     def _note_usage(self, payload: dict[str, Any]) -> None:
         """Accumulate the provider's own token counts across a turn's rounds."""

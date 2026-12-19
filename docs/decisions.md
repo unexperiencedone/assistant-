@@ -21,6 +21,39 @@ Entry format:
 
 ---
 
+## 2026-12-19 — A question is only the question; a repair replaces its file; a goal is the job
+
+**Status:** shipped
+
+**Was it broken?** Yes, four ways, all from one evening's use. "May I write to spotify.toml? Yes or
+no?" and numbered options were read aloud. The repair for `play_song.toml` was written as
+`spotify.toml` (named after its title), with made-up steps and no phrases, so "Keep it" was greyed
+out; kept, it would have been a second automation for the same words. "Check the 6th sem subjects
+so that I can complete the syllabus in 10 days" ran a web search and stopped. And no PDF on the web
+could be read at all.
+
+**Decision.**
+- Speech goes through `speakable.only_the_question`: no "yes or no", no choices. They are buttons in
+  the panel and Needs you, now for every question Nova asks out loud (`controller.asking`). The
+  options are read only when asked for by name.
+- A proposal is checked as soon as it is written, unknown steps included. A broken one goes back
+  once with the reasons, then is dropped. A repair carries the name of the file it replaces.
+- `understanding.wants_more`: a lookup that says what it is for goes to a brain, with a note to
+  finish the thing itself. `read_page` reads PDFs, with `find` for the part that matters.
+- What was read stays whole while the job lasts (`stale_read_chars`, NVIDIA 6000). Cut to 600, the
+  model read five subjects in circles until the stall watch stopped it.
+- Word documents get real tables.
+
+**Evidence.** The syllabus request on a clean copy: before, a search; after, the CSJMU PDF read subject
+by subject and a 10-day plan from its units saved to Word in 1 min 54 s or less. Tests:
+`test_only_the_question`, `test_goal_requests`, `test_token_budget`, `test_word_tables`.
+
+**Undo:** `stale_read_chars = 0` under `[agents.nvidia]`; the rest by reverting the commit.
+
+**Open:** why Spotify's own check failed on the request that started the repair.
+
+---
+
 ## 2026-12-19 — Dropping a project post means no, not "ask me again"
 
 **Why.** The owner dropped the same project's LinkedIn draft five times and it came back after

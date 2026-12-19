@@ -280,6 +280,36 @@ def search(query: str, count: int = 5, timeout: float = 10.0) -> list[dict[str, 
     return rows
 
 
+NOT_TEXT = "That page isn't text I can read."
+_PDFS: dict[str, str] = {}    # the last few read, so paging through one downloads it once
+
+
+def read_pdf(url: str, timeout: float = 45.0, sure: bool = False) -> str | None:
+    """The whole text of a PDF on the web, "" when it can't be read, None when the address
+    isn't a PDF's (`sure`: the server already said it is one)."""
+    from . import pdf
+
+    if not (sure or urllib.parse.urlparse(url).path.lower().endswith(".pdf")) or allowed(url):
+        return None
+    if url in _PDFS:
+        return _PDFS[url]
+    request = urllib.request.Request(url, headers={"User-Agent": _AGENT, "Accept": "application/pdf,*/*;q=0.5"})
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            if allowed(response.geturl()):
+                return ""
+            data = response.read(pdf.MAX_BYTES + 1)
+    except Exception:
+        return ""
+    if not data.startswith(b"%PDF"):
+        return None                        # a web page at a .pdf address: the page reader's job
+    text = pdf.to_text(data) if len(data) <= pdf.MAX_BYTES else ""
+    while len(_PDFS) >= 4:
+        _PDFS.pop(next(iter(_PDFS)))
+    _PDFS[url] = text
+    return text
+
+
 def read(url: str, limit: int = 2500, timeout: float = 12.0) -> tuple[str, str]:
     """(title, text) for one page, truncated to `limit` characters.
 
@@ -294,7 +324,7 @@ def read(url: str, limit: int = 2500, timeout: float = 12.0) -> tuple[str, str]:
     except Exception as error:
         return "", f"I couldn't open that page ({type(error).__name__})."
     if not html:
-        return "", "That page isn't text I can read."
+        return "", NOT_TEXT
     title, text = to_text(html)
     if len(text) > limit:
         text = text[:limit].rsplit(" ", 1)[0] + " ..."

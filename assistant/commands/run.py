@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING, Any
 
 from .catalogue import Action, Catalogue
 from .parse import Frame
+from ..understanding import wants_more
 from .resolve import Question, RecentValues, resolve, site_url, top_result
 
 if TYPE_CHECKING:
@@ -30,6 +31,9 @@ if TYPE_CHECKING:
 # Local commands that system/voice.py already has: they return False when nothing on disk
 # matched, and the request then goes to an agent, as it did before frames.
 VOICE_LOCALS = {"open_item", "find_item", "find_duplicates", "reveal_result"}
+# Shortcuts that only find something. Asked for a reason ("...so that I can finish it in 10
+# days"), the finding is an agent's first step, not the answer (understanding.wants_more).
+LOOKUPS = {"web.search", "files.find", "web.read_page"}
 SETTINGS_PAGES = {"wifi": "wifi", "network": "network", "bluetooth": "bluetooth", "display": "display",
                   "sound": "sound", "power": "power", "apps": "applications", "keyboard": "keyboard",
                   "mouse": "mouse", "printers": "printers", "privacy": "privacy", "users": "system",
@@ -61,6 +65,8 @@ class FrameRunner:
         action = self.catalogue.get(frame.action)
         if action is None:
             return False
+        if frame.action in LOOKUPS and wants_more(text):
+            return False           # finding it is only the first step of what was asked
         resolution = resolve(frame, self.catalogue, self.recent)
         if resolution is None:
             return False

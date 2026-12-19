@@ -187,13 +187,28 @@ def write_prompt(task_type: str, utterance: str) -> str:
     )
 
 
+def _steps() -> list[str]:
+    from .macros import STEP_LABELS
+
+    return list(STEP_LABELS)
+
+
+def redo_prompt(name: str, problems: list[str]) -> str:
+    """The proposal just written would not work: say exactly why, once."""
+    return (f"The automation you proposed, automations/pending/{name}.toml, can't be used: " + "; ".join(problems[:6])
+            + ". Rewrite that one file so every point is fixed, in the format of automations/README.md, using only "
+            "these steps: " + ", ".join(_steps()) + ". Touch no other file. Reply with one short spoken sentence.")
+
+
 def fix_prompt(macro_name: str, macro_path: str, utterance: str, step: int | None, error: str) -> str:
     """Ask Claude to repair an automation that just failed, using its own successful
     fallback run of the same request as the evidence for what should have happened."""
     where = f"step {step}" if step else "a step"
-    # The proposal is a copy, so it needs a file name of its own that the loader will
-    # not pick up until it is approved.
-    macro_name_slug = re.sub(r"\W+", "_", macro_name.strip().lower()).strip("_") or "automation"
+    # The proposal is a copy, in the pending folder where the loader will
+    # not pick up until it is approved: the running file's own name, so keeping it replaces
+    # that file. Named after the title instead, "Spotify" became spotify.toml beside
+    # play_song.toml, two automations for the same words (2026-12-19).
+    macro_name_slug = Path(macro_path).stem or "automation"
     return (
         f'The automation "{macro_name}" ({macro_path}) just failed at {where}: {error or "no detail"}, while '
         f'trying to do: "{utterance}". You completed that exact request yourself just now, successfully. Read '
@@ -201,7 +216,8 @@ def fix_prompt(macro_name: str, macro_path: str, utterance: str, step: int | Non
         f"not edit {macro_path} itself, and do not edit any source file. It is a proposal the user approves out "
         "loud before it replaces the one that is running. Fix the one thing that broke: a selector, a control "
         "name, the phrase capture, or an existing step made optional. Keep the change minimal and don't break "
-        "its other phrases. Two things to avoid, because both have been done here before: never add a step that "
+        "its other phrases. Keep the file's layout and use only these steps: "
+        + ", ".join(_steps()) + ". Two things to avoid, because both have been done here before: never add a step that "
         "repeats the previous one unconditionally -- that runs the work twice every time rather than retrying on "
         "failure -- and never add a phrase built from a complaint about the automation failing. Reply with "
         "exactly one short spoken sentence confirming what you proposed."

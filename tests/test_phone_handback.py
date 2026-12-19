@@ -130,7 +130,7 @@ class TestWhatAMarkerMayDoWithoutAsking(TestRunningWhatWasHandedBack):
         self.finished('[[PHONE: open target="evil.example"]]')
         self.assertEqual(self.did, [], "it asked instead of opening")
         self.assertEqual(self.controller._pending_phone[0], "open")
-        self.assertTrue(any("Shall I?" in line for line in self.said), self.said)
+        self.assertTrue(any(line.startswith("May I ") and line.endswith("?") for line in self.said), self.said)
 
     def test_writing_the_clipboard_is_confirmed_too(self):
         self.finished('[[PHONE: clipboard_set text="x"]]')

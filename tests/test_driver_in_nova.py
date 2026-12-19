@@ -202,7 +202,7 @@ class OneLine(unittest.TestCase):
 
         question = Question("May I run `rm -rf ~/x/y && ls`? It deletes files.", [YES, NO], allow_other=False,
                             said="May I delete y?")
-        self.assertEqual(spoken(question), "May I delete y? Yes or no?")
+        self.assertEqual(spoken(question), "May I delete y?")
 
     def test_a_long_question_is_cut_to_its_first_sentence(self):
         from assistant.clarify.question import SPOKEN_CHARS, one_breath

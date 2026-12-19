@@ -16,6 +16,7 @@ import re
 import sys
 import threading
 import time
+import zlib
 from typing import TYPE_CHECKING, Any, Callable
 
 from .agent_runner import AgentRunner
@@ -36,7 +37,7 @@ from .persona import delivery
 from .persona import guard as persona_guard
 from .classify import classify
 from .intents import example_corpus as intent_examples
-from .speakable import for_the_ear
+from .speakable import for_the_ear, only_the_question, without_choices
 from .phone import PhoneError, bridge as phone_bridge
 from .planning import Plan
 from .planning.plan import PLAN_BLOCK, strip_markup
@@ -217,7 +218,9 @@ class Controller(CaptureCommands, PointingCommands):
         self._pending_sms_number = ""
         self._last_sms_body = ""
         self._pending_macro: dict | None = None
+        self._last_question = ""     # the last thing said that ended in a question mark
         self._macro_fixes: dict[str, dict] = {}
+        self._proposing: dict[str, tuple[str, bool]] = {}   # task id -> (proposal, already sent back once)
         self._last_command = ""
         self._last_task_type = ""
         self._last_task_id = ""
@@ -259,7 +262,9 @@ class Controller(CaptureCommands, PointingCommands):
         talking to an empty room. Opening the desktop microphone for a follow-up would
         be wrong for the same reason.
         """
-        heard = text if spoken is None else spoken
+        heard = only_the_question(text if spoken is None else spoken)
+        if heard.rstrip().endswith("?"):
+            self._last_question = fish_tts.strip_tags(text)
         self._recent.append(("Nova", fish_tts.strip_tags(text)[:300]))
         if not self._agent_replying:      # a brain already knows its own answer
             self._unseen.append(("Nova", fish_tts.strip_tags(text)[:300]))
@@ -281,7 +286,15 @@ class Controller(CaptureCommands, PointingCommands):
         asked last and from wherever, and never opening the microphone after it."""
         self._recent.append(("Nova", fish_tts.strip_tags(text)[:300]))
         self.bus.publish("transcript", role="assistant", text=fish_tts.strip_tags(text), origin="desktop")
-        self.speaker.say(text)
+        self.speaker.say(only_the_question(text))
+
+    def asking(self) -> dict[str, Any] | None:
+        """The question Nova put to the owner that a yes or a no settles, for the buttons in
+        Needs you: what it says out loud is only the question. None when there is none."""
+        if not self._last_question or not (self._pending_promotion or self._pending_offer or self._pending_guess
+                                           or self._pending_system or self._pending_phone):
+            return None
+        return {"id": f"{zlib.crc32(self._last_question.encode()):08x}", "text": self._last_question}
 
     def offer(self, question: str, request: str, on_answer: Callable[[bool], Any] | None = None) -> None:
         """Ask something unprompted; a yes runs `request` (if any), and `on_answer` hears
@@ -796,6 +809,8 @@ class Controller(CaptureCommands, PointingCommands):
         # and whatever else has been said on the desktop meanwhile.
         self.reply_to = self.task_origins.pop(task_id, "desktop")
         fix_ctx = self._macro_fixes.pop(task_id, None) if task_id else None
+        if task_id and self._proposal_sent_back(*self._proposing.pop(task_id, ("", False)), result):
+            return
         if result.cancelled:
             if self.orchestrator is not None and self.orchestrator.owns(task_id):
                 self.orchestrator.cancel()   # one cancelled step abandons its group
@@ -1040,7 +1055,34 @@ class Controller(CaptureCommands, PointingCommands):
             self.promotion.mark_promoted(task_type)
         if self._propose_from_terminal(task_type, command, task_id):
             return
-        self.dispatch(promotion.write_prompt(task_type, command), label=f"learning: {task_type}")
+        made = self.dispatch(promotion.write_prompt(task_type, command), label=f"learning: {task_type}")
+        if made:
+            self._proposing[made] = (task_type, False)
+
+    def _proposal_sent_back(self, name: str, again: bool, result: AgentResult) -> bool:
+        """A proposal is checked the moment it is written. One that can't work goes back once
+        with the reasons; still broken, it is thrown away. The owner is never handed an
+        automation with "Keep it" greyed out (2026-12-19). True when it was dealt with here."""
+        if not name or result.cancelled:
+            return False
+        from .automation import staging
+
+        folder = self._staging_folder()
+        if folder is None:
+            return False
+        broken = next((p for p in staging.waiting(folder, match_intent) if p.name == name and not p.clean), None)
+        if broken is None:
+            return False
+        if not again:
+            self.bus.log(f"the proposal for {name} can't work ({broken.problems[0]}); sending it back once", "warn")
+            made = self.dispatch(promotion.redo_prompt(name, broken.problems), label=f"fixing: {name}")
+            if made:
+                self._proposing[made] = (name, True)
+                return True
+        staging.reject(folder, name)
+        self.bus.log(f"dropped the proposal for {name}: {broken.problems[0]}", "warn")
+        self.bus.publish("automation", name=name, action="discard", ok=True)
+        return True
 
     def _propose_from_terminal(self, task_type: str, command: str, task_id: str) -> bool:
         """A request the online brain did through the terminal (roadmap J3): its commands
@@ -1083,7 +1125,9 @@ class Controller(CaptureCommands, PointingCommands):
     def _queue_automation_fix(self, ctx: dict) -> None:
         prompt = promotion.fix_prompt(ctx["macro_name"], ctx["macro_path"], ctx["utterance"], ctx.get("step"),
                                       ctx.get("error", ""))
-        self.dispatch(prompt, label=f"fixing: {ctx['macro_name']}")
+        made = self.dispatch(prompt, label=f"fixing: {ctx['macro_name']}")
+        if made:
+            self._proposing[made] = (Path(ctx["macro_path"]).stem, False)
 
     def restore_queue(self, items: list[str]) -> None:
         """Requests still waiting when Nova last closed. Not started on their own: a big job
@@ -1192,6 +1236,8 @@ class Controller(CaptureCommands, PointingCommands):
             prompt = (f"Said since your last turn, answered without you (so a short follow-up like \"open it\" "
                       f"or \"not that one\" is most likely about the latest of these):\n{unseen}\n\nRequest: {prompt}")
         # Asked over another app: what was on that screen, for this question only.
+        if not executing_plan and not self.plan_mode and understanding.wants_more(text):
+            prompt = f"{prompt}\n\n{understanding.GOAL_NOTE}"
         if self.screen_context and self.screen_context[0] == text:
             prompt = f"{self.screen_context[1]}\n\nQuestion: {prompt}"
             self.screen_context = None
@@ -1939,7 +1985,7 @@ class Controller(CaptureCommands, PointingCommands):
             detail = ", ".join(f"{key}={value}" for key, value in sorted(args.items()))
             described = f"{action.replace('_', ' ')}{' (' + detail + ')' if detail else ''}"
             self._pending_phone = (action, args, described)
-            self.say(f"The agent wants to {described} on your phone. Shall I?")
+            self.say(f"May I {described} on your phone?", spoken=f"May I {action.replace('_', ' ')} on your phone?")
             return
 
         def ask(who: str, dial: str) -> None:
@@ -1968,8 +2014,10 @@ class Controller(CaptureCommands, PointingCommands):
             return
         self._pending_system = (action, args)
         self.awaiting_reply = True
-        self.say(f"That needs administrator rights: {system_root.describe(action, args)}. "
-                 "Shall I? Your password will be asked on screen.")
+        what = system_root.describe(action, args)
+        what = what[:1].lower() + what[1:]
+        self.say(f"May I {what}? It needs administrator rights, so your password will be asked on screen.",
+                 spoken="May I " + re.sub(r"\s*\([^)]*\)", "", what) + "?")
 
     def _run_system(self, action: str, args: list[str]) -> None:
         from .linux import root as system_root
@@ -2371,6 +2419,7 @@ def spoken_reply(text: str, max_sentences: int = MAX_SPOKEN_SENTENCES,
     tests/test_spoken_reply.py) and the gap is said out loud rather than spliced over.
     """
     text = re.sub(r"```.*?```", " ", strip_markup(text), flags=re.S)
+    text = without_choices(text)  # a question's options are on the screen
     text = for_the_ear(text)      # no commands, paths, links or raw output read aloud (speakable.py)
     text = re.sub(r"[*`#]+", "", text)
     lines = [ln.strip(" -*#>") for ln in text.splitlines() if ln.strip()]

@@ -77,6 +77,31 @@ def direct_address(text: str) -> bool:
     return bool(_DIRECT.match(_clean(text)))
 
 
+# What a request is for: "check the 6th sem subjects so that I can finish them in 10 days" is
+# asking for a plan, and a web search answers a smaller question than the one asked
+# (2026-12-19). Read only when a shortcut is about to take the request.
+_PURPOSE = re.compile(
+    r"\b(?:so(?: that)? (?:i|we) (?:can|could|may|will|don'?t|know|am|get|finish|have)\b"
+    r"|so as to\b|in order to\b|(?:to|and) (?:help|let) (?:me|us)\b|help(?:s|ing)? me (?:to )?(?:finish|prepare|plan|decide|choose|"
+    r"pass|complete|learn|study)\b|because i (?:need|have|want|must)\b"
+    r"|and (?:then )?(?:plan|make|give|tell|explain|compare|summari[sz]e|list|suggest|prepare|divide|break|help|work out)\b"
+    r"|(?:finish|complete|prepare|cover|learn|revise|study|do)\b[^.?!]{0,60}?\b(?:in|within|by|before)\s+(?:the\s+|my\s+|next\s+|\d+\s+|a\s+|one\s+|two\s+|"
+    r"three\s+)?(?:days?|weeks?|months?|hours?|tomorrow|tonight|exams?|tests?|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b)",
+    re.I)
+
+
+def wants_more(text: str) -> bool:
+    """True when the request says what it is for, so finding something is only its first step."""
+    return bool(_PURPOSE.search(text or ""))
+
+
+GOAL_NOTE = ("(This request says what it is for. Looking something up is only the first step: finish with the thing "
+             "the owner needs. For something to complete by a date, read the real source first (read_page reads a PDF; "
+             "use find), then make the plan out of its actual topics: what to do each day, the heavier parts given more "
+             "time, the last day for revision. If the plan is long, save it with write_word. Say in one or two "
+             "sentences what you made and how the days are split, then ask if it should go on the schedule.)")
+
+
 _BRAINSTORM = re.compile(r"^(?:let'?s |can we |we should )?brainstorm(?:ing)?(?: (?:some )?ideas?)?(?: (?:about|on|for) (?P<topic>.+))?$", re.I)
 
 SYSTEM = """You decide, for one thing a person said to their voice assistant, whether it is a REQUEST or TALK.

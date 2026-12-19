@@ -19,7 +19,7 @@ import time
 from typing import Any, Callable
 
 from ..events import EventBus
-from .question import Answer, Question, interpret, spoken
+from .question import _CHOICES, Answer, Question, interpret, spoken, spoken_choices
 
 ATTENDED_IDLE = 300.0     # seconds without keyboard or mouse before nobody is "here"
 
@@ -159,11 +159,10 @@ class ClarifyService:
             return None
         kind, answer = interpret(pending.question, said)
         if kind == "repeat":
-            self.say(spoken(pending.question))
+            self.say(spoken_choices(pending.question) if _CHOICES.search(said) else spoken(pending.question))
             return ""
         if kind == "unclear" or answer is None:
-            count = len(pending.question.options)
-            return f"Say a number from one to {count}, or say repeat to hear them again."
+            return "I didn't get that. Which one on the screen?"
         answer.how = "cancel" if kind == "cancel" else "voice"
         self._finish(pending, answer)
         return "Okay, I won't ask." if kind == "cancel" else _confirm(answer)

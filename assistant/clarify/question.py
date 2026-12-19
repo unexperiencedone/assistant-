@@ -13,6 +13,8 @@ import uuid
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
+from ..speakable import only_the_question
+
 MAX_OPTIONS = 4
 # Words only. Sound-alikes ("for", "to", "a") are ordinary words in a reply -- "go for
 # the second" must not pick option four -- so letters count only after "option".
@@ -28,6 +30,7 @@ _FILLER = re.compile(r"\b(?:the|option|options|number|choice|please|i'?ll|go|wit
 _REPEAT = re.compile(r"\b(?:repeat|say (?:that|them|it|those|the options|the choices) again|"
                      r"(?:what|which) (?:were|are) (?:the|my) (?:options|choices)|read (?:them|the options)( again)?|"
                      r"options again|come again|once more|again please|pardon|didn'?t (?:catch|hear) (?:that|it))\b", re.I)
+_CHOICES = re.compile(r"\b(?:options|choices)\b", re.I)
 _CANCEL = re.compile(r"^\W*(?:cancel|never ?mind|forget (?:it|that)|skip(?: it| that)?|stop asking|none of (?:them|those))\W*$",
                      re.I)
 _DEFAULT = re.compile(r"\b(?:recommended|your (?:pick|choice|call)|you (?:choose|decide|pick)|whatever you (?:think|want)|"
@@ -116,19 +119,18 @@ def one_breath(text: str) -> str:
 
 
 def spoken(question: Question) -> str:
-    """The question as it is said: short, numbered, ending in a question mark so the
-    microphone stays open for the reply (controller.say's follow-up rule)."""
+    """The question as it is said: one line and nothing else. The choices are on the
+    screen (the panel and Needs you), never read out, and a permission isn't followed by
+    "yes or no" (the owner, 2026-12-19). It ends in a question mark so the microphone stays
+    open for the reply (controller.say's follow-up rule)."""
+    line = only_the_question(one_breath(question.said or question.text))
+    return line.rstrip("?.!,;: ") + "?"
+
+
+def spoken_choices(question: Question) -> str:
+    """The choices out loud, only when they were asked for by name ("read me the options")."""
     names = ["One", "Two", "Three", "Four"]
-    line = one_breath(question.said or question.text)
-    labels = [o.label.lower() for o in question.options]
-    if len(labels) == 2 and labels[0].startswith("yes") and labels[1].startswith("no"):
-        # A yes/no question is asked as one: no numbered options read out.
-        return f"{line.rstrip('?.')}? Yes or no?"
-    lines = [line if line.endswith("…") else line.rstrip("?.") + "."]
-    for index, option in enumerate(question.options):
-        lines.append(f"{names[index]}, {option.label}" + (", which I'd recommend." if index == 0 else "."))
-    lines.append("Or say it in your own words. Which one?" if question.allow_other else "Which one?")
-    return " ".join(lines)
+    return " ".join(f"{names[i]}, {option.label}." for i, option in enumerate(question.options)) or spoken(question)
 
 
 def interpret(question: Question, said: str) -> tuple[str, Answer | None]:

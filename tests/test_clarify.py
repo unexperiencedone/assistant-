@@ -63,11 +63,14 @@ class Reading(unittest.TestCase):
     def test_multi(self) -> None:
         self.assertEqual(interpret(question(multi=True), "one and three")[1].choices, ["Postgres", "SQLite in memory"])
 
-    def test_spoken_is_numbered_and_ends_as_a_question(self) -> None:
+    def test_spoken_is_only_the_question(self) -> None:
         line = spoken(question())
-        self.assertIn("One, Postgres, which I'd recommend.", line)
-        self.assertIn("Three, SQLite in memory.", line)
         self.assertTrue(line.endswith("?"))      # keeps the mic open for the reply
+        for option in question().options:
+            self.assertNotIn(option.label, line)
+        self.assertEqual(spoken(Question("Delete the build folder, yes or no?", ["Yes", "No"])),
+                         "Delete the build folder?")
+        self.assertEqual(spoken(Question("Which port: 8000 or 9000?", ["8000", "9000"])), "Which port?")
         self.assertEqual(question().options[1], Option("SQLite", "one file, no server"))
 
 
@@ -102,7 +105,7 @@ class Service(unittest.TestCase):
         box = self.ask_in_background()
         qid = self.service.current()["id"]
         self.assertEqual(self.shown, 1)
-        self.assertTrue(self.said[0].startswith("Which database."))
+        self.assertTrue(self.said[0].startswith("Which database?"))
         ok, said = self.service.answer(qid, [2])
         box["thread"].join(2)
         self.assertTrue(ok)
@@ -113,7 +116,9 @@ class Service(unittest.TestCase):
     def test_voice_answers_and_repeat_reads_it_again(self) -> None:
         box = self.ask_in_background()
         self.assertEqual(self.service.hear("say the options again"), "")
-        self.assertEqual(len(self.said), 2)                    # asked, then read again
+        self.assertEqual(self.said[-1], "One, Postgres. Two, SQLite. Three, SQLite in memory.")   # asked for by name
+        self.assertEqual(self.service.hear("repeat that"), "")
+        self.assertEqual(self.said[-1], "Which database?")     # the question alone
         self.assertEqual(self.service.hear("the first one"), "Got it: Postgres.")
         box["thread"].join(2)
         self.assertEqual(box["answer"].how, "voice")

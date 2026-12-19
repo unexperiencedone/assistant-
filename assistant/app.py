@@ -538,6 +538,8 @@ class VoiceAssistant:
                                       media_playing=media_playing, show=show)
         self.controller.clarify = self.clarify
         self.needs_you.clarify = self.clarify
+        self.needs_you.asking = self.controller.asking
+        self.needs_you.reply = lambda word: self.submit(word, "canvas")
         self.bus.subscribe("clarify", lambda event: self.needs_you.refresh())
         if self.server:
             self.server.clarify = self.clarify

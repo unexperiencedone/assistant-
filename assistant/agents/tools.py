@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
-from . import skills as skill_registry, web
+from . import pdf, skills as skill_registry, web
 from ..automation import desktop
 from ..automation.office import write_document
 from ..system.duplicates import human_size
@@ -329,9 +329,26 @@ def web_search(ctx: ToolContext, query: str, count: int = 5) -> str:
                      for i, row in enumerate(rows, 1))
 
 
-def read_page(ctx: ToolContext, url: str, limit: int = 2500) -> str:
-    """Read one web page as text. Only when the search snippets weren't enough."""
-    title, text = web.read(url, limit=max(200, min(int(limit or 2500), 6000)))
+def read_page(ctx: ToolContext, url: str, limit: int = 2500, find: str = "", start: int = 0) -> str:
+    """Read one web page as text. Only when the search snippets weren't enough. A PDF is read
+    too: `find` gives the passages about something, `start` reads on from a place in it."""
+    document = web.read_pdf(url)
+    if document is None:
+        title, text = web.read(url, limit=max(200, min(int(limit or 2500), 6000)))
+        document = web.read_pdf(url, sure=True) if text == web.NOT_TEXT else None
+    if document is not None:
+        if not document:
+            return "That PDF has no text I can read (a scan, or it didn't download). Say so; don't guess what is in it."
+        limit = max(500, min(int(limit or 6000), 12000))
+        limit = 6000 if limit == 2500 else limit
+        if find:
+            found = pdf.excerpts(document, find, limit)
+            return found or (f"Nothing in that PDF matches \"{find}\" ({len(document)} characters). Try other words, "
+                             "or read it with start.")
+        start = max(0, int(start or 0))
+        more = len(document) - start - limit
+        return document[start:start + limit] + (f"\n... {more} more characters: start={start + limit}, or find=words."
+                                                if more > 0 else "")
     return f"{title}\n\n{text}" if title else text
 
 
@@ -1032,8 +1049,10 @@ TOOLS: dict[str, tuple[Callable[..., str], dict]] = {
         "web_search", "Search the web for anything current or unknown. Snippets usually answer it.",
         {"query": STRING, "count": {"type": "integer"}}, ["query"])),
     "read_page": (read_page, _schema(
-        "read_page", "Read one web page as text. Only when search snippets were not enough.",
-        {"url": STRING, "limit": {"type": "integer"}}, ["url"])),
+        "read_page", "Read one web page or PDF as text. Only when search snippets were not enough. In a long PDF "
+        "(a syllabus, rules, a manual) pass find with a few words (\"6th semester\") for just those parts, or start "
+        "to read on.",
+        {"url": STRING, "limit": {"type": "integer"}, "find": STRING, "start": {"type": "integer"}}, ["url"])),
     "nova_status": (nova_status, _schema(
         "nova_status", "What you are doing now: tasks, recording, drafts, goals, plan.",
         {}, [])),

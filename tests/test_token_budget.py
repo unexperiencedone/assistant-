@@ -114,6 +114,30 @@ class StaleResults(unittest.TestCase):
         self.assertLessEqual(len(fast.history[2]["content"]), 100)   # superseded
         self.assertEqual(5000, len(fast.history[4]["content"]))      # this round's
 
+    def test_a_source_read_this_turn_stays_whole(self) -> None:
+        """Cut to 600 characters, each subject of a syllabus was forgotten as the next was
+        opened, and the loop read them in circles until the stall watch ended it."""
+        fast = agent(stale_tool_chars=100, stale_read_chars=3000)
+        ask = {"role": "user", "content": "plan my 6th semester"}
+        fast._anchor = ask
+        fast.history = [
+            {"role": "assistant", "content": "", "tool_calls": [{"id": "0", "function": {"name": "read_page"}}]},
+            {"role": "tool", "tool_call_id": "0", "content": "O" * 5000},
+            ask,
+            {"role": "assistant", "content": "", "tool_calls": [{"id": "1", "function": {"name": "read_page"}}]},
+            {"role": "tool", "tool_call_id": "1", "content": "A" * 5000},
+            {"role": "assistant", "content": "", "tool_calls": [{"id": "2", "function": {"name": "browse_open"}}]},
+            {"role": "tool", "tool_call_id": "2", "content": "B" * 5000},
+            {"role": "assistant", "content": "", "tool_calls": [{"id": "3", "function": {"name": "read_page"}}]},
+        ]
+        fast._digest_stale_tools()
+        sizes = [len(m["content"]) for m in fast.history if m["role"] == "tool"]
+        self.assertLessEqual(sizes[0], 100)                # read for an earlier request
+        self.assertTrue(2900 <= sizes[1] <= 3000)
+        self.assertLessEqual(sizes[2], 100)                # a step, not a source
+        fast._digest_stale_tools(tight=True)               # over budget: everything shrinks
+        self.assertLessEqual(len(fast.history[4]["content"]), 120)
+
     def test_it_is_safe_to_run_twice(self) -> None:
         fast = agent(stale_tool_chars=100)
         fast.history = [

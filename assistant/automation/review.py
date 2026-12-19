@@ -103,6 +103,8 @@ def problems(text: str, matches_intent: Callable[[str], Any] | None = None) -> l
 
 def _step_problems(steps: list[Any], declared: set[str]) -> list[str]:
     """What is wrong with the steps: duplicates, unknown slots, missing actions."""
+    from .macros import STEP_LABELS
+
     found: list[str] = []
     previous: dict[str, Any] | None = None
     for index, step in enumerate(steps, 1):
@@ -111,6 +113,8 @@ def _step_problems(steps: list[Any], declared: set[str]) -> list[str]:
             continue
         if not step.get("do"):
             found.append(f"step {index} does not say what to do")
+        elif step["do"] not in STEP_LABELS:
+            found.append(f"step {index} uses \"{step['do']}\", which isn't something I can do")
         # The duplicate-retry bug: an identical step that always runs means the work
         # happens twice every time, rather than once with a retry when it fails.
         if previous is not None and _same_work(previous, step) and not step.get("when"):

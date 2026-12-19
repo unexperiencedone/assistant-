@@ -45,19 +45,35 @@ def parse_markdown(text: str) -> list[tuple[str, str]]:
     blocks: list[tuple[str, str]] = []
     paragraph: list[str] = []
 
+    rows: list[str] = []            # a table's rows, cells joined by tabs
+
     def flush() -> None:
         if paragraph:
             blocks.append(("normal", " ".join(paragraph)))
             paragraph.clear()
+        if rows:
+            blocks.append(("table", "\n".join(rows)))
+            rows.clear()
 
     for raw in text.splitlines():
         line = raw.strip()
         if not line:
             flush()
             continue
-        if m := re.match(r"^(#{1,3})\s+(.*)", line):
+        if line.startswith("|") and line.count("|") > 1:
+            if paragraph:
+                flush()
+            cells = [cell.strip() for cell in line.strip("|").split("|")]
+            if not all(re.fullmatch(r":?-+:?", cell) for cell in cells):
+                rows.append("\t".join(cells))
+            continue
+        if rows:
             flush()
-            blocks.append(({1: "h1", 2: "h2", 3: "h3"}[len(m.group(1))], m.group(2)))
+        if re.fullmatch(r"(?:-{3,}|\*{3,}|_{3,})", line):      # a rule: headings already divide a document
+            flush()
+        elif m := re.match(r"^(#{1,6})\s+(.*)", line):
+            flush()
+            blocks.append(({1: "h1", 2: "h2"}.get(len(m.group(1)), "h3"), m.group(2)))
         elif m := re.match(r"^[-*•]\s+(.*)", line):
             flush()
             blocks.append(("bullet", m.group(1)))
@@ -118,6 +134,16 @@ def write_docx(content: str, title: str = "", out: Path | None = None, visible: 
                     para = doc.add_paragraph()
                     para.alignment = WD_ALIGN_PARAGRAPH.CENTER
                     para.add_run(caption.strip()).italic = True
+            continue
+        if style == "table":
+            lines = [row.split("\t") for row in text.split("\n")]
+            table = doc.add_table(rows=0, cols=max(len(row) for row in lines), style="Table Grid")
+            for n, row in enumerate(lines):
+                for cell, value in zip(table.add_row().cells, row):
+                    cell.text = value
+                    for run in cell.paragraphs[0].runs:
+                        run.bold = n == 0
+            doc.add_paragraph()
             continue
         if style == "quote":
             doc.add_paragraph().add_run(f"“{text}”").italic = True
@@ -186,7 +212,9 @@ def write_document(content: str, title: str = "", out: Path | None = None, visib
             selection.TypeText(f"“{text}”")
             selection.Font.Italic = False
         else:
-            selection.Style = doc.Styles(WD_STYLE[style])
+            if style == "table":      # Word by COM: one line a row, cells between bars
+                text = text.replace("\t", " | ").replace("\n", "\v")
+            selection.Style = doc.Styles(WD_STYLE.get(style, WD_STYLE["normal"]))
             selection.TypeText(text)
         if i < len(blocks) - 1:
             selection.TypeParagraph()

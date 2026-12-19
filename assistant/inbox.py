@@ -41,6 +41,9 @@ class InboxService:
         self.matches_intent = matches_intent
         self.clarify: Any = None   # assistant.clarify.ClarifyService, set by the app
         self.proactive: Any = None   # assistant.proactive.ProactiveService, set by the app
+        self.asking: Callable[[], dict[str, Any] | None] | None = None   # controller.asking, set by the app
+        self.reply: Callable[[str], Any] | None = None                   # types "yes" or "no" for a button
+        self._asked = ""
         self.poll = poll_seconds
         self._acknowledged: set[str] = set()   # "looks good" on a scheduled post: seen, keep it out of the way
         self._lock = threading.Lock()
@@ -48,6 +51,7 @@ class InboxService:
         self._last: list[dict[str, Any]] = []
         for topic in ("publish", "automation", "goal"):
             bus.subscribe(topic, lambda _event: self.refresh())
+        bus.subscribe("transcript", self._on_transcript)
 
     # -- lifecycle --------------------------------------------------------------------
     def start(self) -> None:
@@ -67,6 +71,7 @@ class InboxService:
     def items(self) -> list[dict[str, Any]]:
         found: list[dict[str, Any]] = []
         found += self._questions()
+        found += self._asking()
         found += self._goals()
         found += self._drafts()
         found += self._proposals()
@@ -101,6 +106,21 @@ class InboxService:
                  "text": " · ".join(f"{i}. {o['label']}" + (f" — {o['description']}" if o["description"] else "")
                                     for i, o in enumerate(question["options"], 1)),
                  "media": [], "actions": actions + [_action("cancel", "Don't ask")]}]
+
+    def _asking(self) -> list[dict[str, Any]]:
+        """What Nova just asked out loud and a yes or no settles: the buttons for it."""
+        asked = self.asking() if self.asking is not None else None
+        self._asked = asked["id"] if asked else ""
+        if not asked:
+            return []
+        return [{"id": f"asking:{asked['id']}", "kind": "asking", "tag": "Question", "title": asked["text"],
+                 "detail": "", "when": 0, "actions": [_action("yes", "Yes", primary=True), _action("no", "No")]}]
+
+    def _on_transcript(self, _event: Any) -> None:
+        """Something was said: a question may have come up, or been answered."""
+        asked = self.asking() if self.asking is not None else None
+        if (asked["id"] if asked else "") != self._asked:
+            self.refresh()
 
     def _goals(self) -> list[dict[str, Any]]:
         """What a long-term goal needs a yes for (assistant/proactive)."""
@@ -198,6 +218,13 @@ class InboxService:
                     ok, said = self.clarify.answer(ref, [int(action[4:])], how="inbox")
                 else:
                     ok, said = False, "That isn't one of the options."
+            elif kind == "asking" and self.reply is not None and action in ("yes", "no"):
+                asked = self.asking() if self.asking is not None else None
+                if asked is None or asked["id"] != ref:
+                    ok, said = False, "That question has passed."
+                else:
+                    self.reply(action)
+                    ok, said = True, ""
             elif kind == "objective" and self.proactive is not None and ref.isdigit() and action in ("yes", "no"):
                 ok, said = self.proactive.answer(int(ref), action == "yes")
             elif kind == "automation" and self.automations is not None:

@@ -196,6 +196,18 @@ class ThePrompts(unittest.TestCase):
         self.assertIn("automations/pending/news_briefing.toml", prompt)
         self.assertIn("do not edit", prompt)
 
+    def test_a_repair_is_named_after_the_file_it_replaces_not_its_title(self) -> None:
+        """play_song.toml is titled "Spotify": its repair became spotify.toml, a second
+        automation for the same words (2026-12-19)."""
+        from assistant.automation import promotion, review
+
+        prompt = promotion.fix_prompt("Spotify", "automations/play_song.toml", "play x", 9, "title didn't change")
+        self.assertIn("automations/pending/play_song.toml", prompt)
+        self.assertNotIn("pending/spotify.toml", prompt)
+        self.assertIn("expect_media", prompt)
+        invented = 'phrases = ["play the song {query}"]\n[[steps]]\ndo = "check_media_playing"\n'
+        self.assertTrue(any("check_media_playing" in p for p in review.problems(invented)))
+
     def test_both_failures_are_named_so_they_are_not_repeated(self) -> None:
         from assistant.automation import promotion
 
