@@ -1,4 +1,4 @@
-"""`nova proactive projects [--all] | brief [--facts] | goals | add "<goal>" | step [id] | pause|done "<words>"`"""
+"""`nova proactive projects [--all] | brief [--facts] | goals | add "<goal>" | step [id] | pause|done "<words>" | connect-notion`"""
 
 from __future__ import annotations
 
@@ -43,8 +43,54 @@ def build(settings=None):
                             agenda=agenda)
 
 
+def connect_notion() -> int:
+    """Take the key in a hidden box, check it with Notion, save it to .env, list what it opens.
+    The key is never printed, and never an argument (those are kept in the shell's history)."""
+    import getpass
+    import shutil
+    import subprocess
+
+    from ..paths import APP_DIR
+    from ..secrets_guard import save_to_env
+    from . import notion
+
+    if shutil.which("zenity"):
+        asked = subprocess.run(["zenity", "--password", "--title=Paste your Notion integration key"],
+                               capture_output=True, text=True, timeout=600)
+        token = asked.stdout.strip() if asked.returncode == 0 else ""
+    else:
+        token = getpass.getpass("Notion integration key (hidden): ").strip()
+    if not token:
+        print("No key given; nothing changed.")
+        return 1
+    try:
+        name = notion.whoami(token)
+    except Exception as error:
+        print(f"Not saved: {str(error) if isinstance(error, notion.NotionError) else 'could not reach Notion'}.")
+        return 1
+    save_to_env(APP_DIR / ".env", "NOTION_TOKEN", token)
+    print(f"Connected to Notion as \"{name}\".")
+    return notion_pages()
+
+
+def notion_pages() -> int:
+    from . import notion
+
+    shown, held = notion.pages()
+    for row in shown[:30]:
+        print("  ", row["title"])
+    if not shown:
+        print("It can't see any page yet: give it access to pages in the integration's settings.")
+    if held:
+        print(f"{held} page(s) that sound like passwords or banking are connected too. Nova won't open them, "
+              "but better to remove its access to them in Notion.")
+    return 0
+
+
 def main(argv: list[str]) -> int:
     command, rest = (argv[0] if argv else ""), argv[1:]
+    if command == "connect-notion":
+        return connect_notion()
     service = build()
     if command == "projects":
         service.directory.refresh()

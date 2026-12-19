@@ -9,7 +9,9 @@ import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 
+from assistant.agents import tools
 from assistant.config import ProactiveSettings
 from assistant.events import EventBus
 from assistant.intents import match_intent
@@ -213,6 +215,43 @@ class TheSources(Base):
         (self.tmp / "n").mkdir()
         (self.tmp / "n" / "week.md").write_text("# Week\n- [x] done\n- [ ] call the bank\n")
         self.assertEqual(sources.notes(NOW, [str(self.tmp / "n")])[0]["open"], ["call the bank"])
+
+    def notion(self, *titles, blocks=()):
+        """A stand-in for Notion's API: (title, edited) pages and the same blocks on each."""
+        found = [{"id": t, "last_edited_time": edited, "properties": {"t": {"type": "title", "title": [{"plain_text": t}]}}}
+                 for t, edited in titles]
+        calls = []
+
+        def fake(method, path, **_):
+            calls.append(path)
+            return {"results": found if path == "/search" else list(blocks)}
+
+        for patch in (mock.patch.object(notion, "_call", fake), mock.patch.dict(os.environ, NOTION_TOKEN="x")):
+            patch.start()
+            self.addCleanup(patch.stop)
+        return calls
+
+    def test_notion_gives_fresh_notes_and_lists_but_not_forgotten_ones(self):
+        day = lambda ago: time.strftime("%Y-%m-%dT00:00:00Z", time.localtime(NOW - ago * DAY))
+        self.notion(("Plain note", day(1)), ("Old essay", day(40)), ("To-Do List", day(30)), ("Tasks 2024", day(400)),
+                    blocks=[{"type": "to_do", "to_do": {"checked": False, "rich_text": [{"plain_text": "call them"}]}}])
+        pages = {p["page"]: p for p in sources.notion(NOW)}
+        self.assertEqual(pages["To-Do List"]["open"], ["call them"])
+        self.assertIn("Plain note", pages)
+        self.assertNotIn("Tasks 2024", pages)
+
+    def test_a_password_page_is_never_opened_or_named(self):
+        calls = self.notion(("My Passwords", "2026-12-19"), ("yono sbi", "2026-12-19"), ("JokingPass", "2026-12-19"),
+                            ("Compass design", "2026-12-19"))
+        rows, held = notion.pages()
+        self.assertEqual(([r["title"] for r in rows], held), (["Compass design"], 3))
+        said = tools.read_notes(None, "passwords")
+        self.assertNotIn("My Passwords", said)
+        self.assertNotIn("/blocks/My Passwords/children", calls)
+
+    def test_with_notion_connected_no_notes_folder_is_asked_for(self):
+        self.notion()
+        self.assertNotIn("notes", sources.collect(NOW, None, [], with_mail=False))
 
     def test_a_notion_row_reads_its_own_status_and_date(self):
         row = notion.page_row({"id": "1", "properties": {

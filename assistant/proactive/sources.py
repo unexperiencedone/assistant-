@@ -71,7 +71,7 @@ def notion(now: float) -> list[dict[str, Any]]:
     from . import notion as api
 
     if not api.available():
-        raise RuntimeError("Notion isn't connected: put an integration key in .env as NOTION_TOKEN")
+        raise RuntimeError("Notion isn't connected: run  nova proactive connect-notion  (NOTION_TOKEN in .env)")
     today = datetime.fromtimestamp(now).date()
     out = []
     for row in api.recent():
@@ -81,10 +81,17 @@ def notion(now: float) -> list[dict[str, Any]]:
             soon = bool(due) and date.fromisoformat(due) <= today + timedelta(days=3)
         except ValueError:
             late = soon = False
-        if row["done"] or not (soon or row.get("todos") or row["status"]):
+        try:
+            age = (today - date.fromisoformat(row["edited"][:10])).days
+        except ValueError:
+            age = 0
+        # A plain note counts in the week it was written in. A to-do list nobody has opened
+        # for two months is history, and reading it out every morning would be nagging.
+        todos = row.get("todos") or [] if age <= 60 else []
+        if row["done"] or not (soon or todos or age <= 7 or (row["status"] and age <= 60)):
             continue
         out.append({"page": scrub(row["title"])[:120], "status": row["status"], "due": due, "late": late,
-                    "open": [scrub(t)[:160] for t in row.get("todos") or []]})
+                    "last_edited": row["edited"][:10], "open": [scrub(t)[:160] for t in todos]})
     return out[:10]
 
 
@@ -93,9 +100,12 @@ def collect(now: float | None = None, agenda: Any = None, notes_folders: list[st
     now = now or time.time()
     jobs: dict[str, Callable[[], list[dict[str, Any]]]] = {
         "calendar": lambda: calendar(now, agenda),
-        "notes": lambda: notes(now, list(notes_folders or [])),
         "notion": lambda: notion(now),
     }
+    from . import notion as api
+
+    if notes_folders or not api.available():     # with Notion connected, the notes are there
+        jobs["notes"] = lambda: notes(now, list(notes_folders or []))
     if with_mail:
         jobs["mail"] = lambda: mail(now)
     with ThreadPoolExecutor(max_workers=4) as pool:

@@ -46,8 +46,13 @@ From a shell: `nova proactive projects [--all]`, `brief [--facts]`, `goals`, `ad
 |---|---|
 | Gmail | the Gmail API turned on in the Google Cloud project, `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `.env`, then `nova mail auth` |
 | Calendar | `NOVA_CALENDAR_ICS` in `.env` (the private iCal address) |
-| Notes | `[proactive] notes_folders`: folders of `.md` or `.txt` notes |
-| Notion | an integration from notion.so/my-integrations as `NOTION_TOKEN` in `.env`, and the pages connected to it |
+| Notion, and the notes in it | an integration from notion.so/my-integrations with access to the pages, then `nova proactive connect-notion` (a hidden box; the key goes to `.env`) |
+| Notes kept as files | `[proactive] notes_folders`: folders of `.md` or `.txt` notes |
+
+From Notion the brief takes pages edited this week, items due within three days, and open
+to-dos on pages edited in the last two months. "What's on my to-do list in Notion?" reads a
+page by its title (Notion's search doesn't look inside pages). A page whose title sounds like
+passwords or banking is never opened, even if it is connected; don't connect those.
 
 A source that can't be read is logged with what it needs. The brief only reads them, and the
 background worker can't reach mail at all; sending is for requests you make, after your yes.

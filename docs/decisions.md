@@ -21,6 +21,21 @@ Entry format:
 
 ---
 
+## 2026-12-19 — The owner's notes are in Notion, so one connection covers both
+
+**Why.** He asked to connect Notion and his notes. This PC has no notes app or folder; his
+notes, journal and to-do list are Notion pages. The reader skipped plain notes with no status
+or to-dos, and looked for to-dos only in the five newest pages.
+
+**What changed.** Pages edited this week count; list-like pages are read wherever they sit;
+to-dos on pages untouched for 60 days are left out as history. `nova proactive connect-notion`
+takes the key in a hidden box, checks it with Notion and saves it, so it never passes through a
+conversation. New read-only tool `read_notes`. Pages titled like passwords or banking are never
+opened or named: what is read goes to a free cloud model. With Notion connected, a missing
+notes folder is no longer reported. A key added later is picked up without a restart.
+
+**Undo.** Remove `NOTION_TOKEN` from `.env`. **Open.** Not yet run against the real Notion.
+
 ## 2026-12-19 — Gmail reads and writes
 
 **Why.** The owner asked for Gmail to be "read and write, not read-only". Approving a drafted

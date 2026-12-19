@@ -1044,7 +1044,10 @@ class VoiceAssistant:
         from .agents import web
         from .afterthought import capture
         from .driver.loop import ChatBrain
-        from .proactive import ProactiveService
+        from .paths import APP_DIR
+        from .proactive import ProactiveService, notion
+
+        notion.ENV_FILE = APP_DIR / ".env"
 
         def present() -> tuple[bool, str]:
             front = capture.foreground()
