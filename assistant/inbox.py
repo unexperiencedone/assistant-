@@ -13,6 +13,8 @@ item disappears the moment its source no longer needs anyone.
 
 from __future__ import annotations
 
+import os
+import re
 import threading
 import time
 from pathlib import Path
@@ -25,6 +27,20 @@ SIGNIN_WARN_DAYS = 7
 
 def _action(action_id: str, label: str, primary: bool = False, enabled: bool = True) -> dict[str, Any]:
     return {"id": action_id, "label": label, "primary": primary, "enabled": enabled}
+
+
+def _plain_and_exact(question: dict[str, Any]) -> tuple[str, str]:
+    """The line a person reads, and the exact thing a yes would allow.
+
+    A permission is headed by the sentence Nova says ("May I move notes.txt to the Trash?").
+    The command itself stays on the card, in full, under it: that is what is being agreed to."""
+    text, said = question["text"], question.get("said") or ""
+    if not said or said == text:
+        return text, ""
+    command = re.search(r"`(.*)`", text, re.S)
+    exact = command.group(1) if command else text
+    home = os.path.expanduser("~").rstrip("/")
+    return said, exact.replace(home + "/", "~/") if len(home) > 1 else exact
 
 
 class InboxService:
@@ -98,14 +114,18 @@ class InboxService:
             return []
         actions = [_action(f"opt:{i}", option["label"], primary=i == 1)
                    for i, option in enumerate(question["options"], 1)]
+        title, exact = _plain_and_exact(question)
+        if not exact:
+            actions.append(_action("cancel", "Don't ask"))   # a permission's "No" already is that
         return [{"id": f"question:{question['id']}", "kind": "question", "tag": "Question",
-                 "title": question["text"], "when": question["asked_at"],
+                 "title": title, "exact": exact, "when": question["asked_at"],
                  "detail": ("Waits for you" if question["risky"] else
                             f"Takes '{question['options'][0]['label']}' if you don't answer"
                             if question["options"] else ""),
                  "text": " · ".join(f"{i}. {o['label']}" + (f" — {o['description']}" if o["description"] else "")
-                                    for i, o in enumerate(question["options"], 1)),
-                 "media": [], "actions": actions + [_action("cancel", "Don't ask")]}]
+                                    for i, o in enumerate(question["options"], 1))
+                 if any(o["description"] for o in question["options"]) else "",
+                 "media": [], "actions": actions}]
 
     def _asking(self) -> list[dict[str, Any]]:
         """What Nova just asked out loud and a yes or no settles: the buttons for it."""

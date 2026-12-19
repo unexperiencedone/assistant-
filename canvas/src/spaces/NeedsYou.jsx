@@ -13,6 +13,7 @@ function Quest({ item, index, onAct, busy, said }) {
       <small className="kind">{item.tag}</small>
       <h3 id={`q-${item.id}`}>{item.title}</h3>
       <div className="ctx">{[item.at, item.detail].filter(Boolean).join(", ")}</div>
+      {item.exact ? <code className="exact">{item.exact}</code> : null}
       {item.text ? (
         <details>
           <summary>Read it{item.media?.length ? ` with ${item.media.length} image${item.media.length > 1 ? "s" : ""}` : ""}</summary>

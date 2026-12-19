@@ -194,6 +194,7 @@ button, input, textarea, select { font-size-adjust: inherit; }
 .m-quest .kind { display: block; font: 700 14.5px var(--text); color: var(--running); }
 .m-quest h3 { margin: 1px 0 2px; font: 700 17px/1.25 var(--text); text-wrap: pretty; overflow-wrap: anywhere; }
 .m-quest .ctx { font-size: 15px; line-height: 1.35; color: var(--pen-2); overflow-wrap: anywhere; }
+.m-quest .exact { display: block; margin-top: 7px; padding: 7px 9px; max-height: 160px; overflow: auto; border: 1px solid var(--edge); border-radius: 3px; background: var(--sheet); font: 400 13.5px/1.45 ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 .m-quest .acts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 9px; }
 .m-quest details { margin-top: 6px; font-size: 15px; }
 .m-quest details p { margin: 6px 0 0; white-space: pre-wrap; max-height: 180px; overflow: auto; border: 1px solid var(--edge); border-radius: 3px; background: var(--sheet); padding: 8px 10px; }

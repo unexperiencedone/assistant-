@@ -1,6 +1,7 @@
 """What Nova says when it asks: the question, with the choices left on the screen."""
 
 import tempfile
+import os
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -71,6 +72,22 @@ class Proposals(unittest.TestCase):
         done, there, sent, _ = self.check(True)
         self.assertTrue(done)
         self.assertFalse(there or sent)
+
+
+class TheCard(unittest.TestCase):
+    """The permission card: the sentence as its heading, the exact command under it."""
+
+    def test_a_command_is_headed_by_the_sentence_and_still_shown_in_full(self):
+        from assistant.inbox import _plain_and_exact
+        home = os.path.expanduser("~")
+        title, exact = _plain_and_exact({"text": f'May I run `gio trash "{home}/Downloads/a.txt"`? It moves or deletes files.',
+                                         "said": "May I move a.txt to the Trash?"})
+        self.assertEqual(title, "May I move a.txt to the Trash?")
+        self.assertEqual(exact, 'gio trash "~/Downloads/a.txt"')
+
+    def test_an_ordinary_question_has_nothing_to_expand(self):
+        from assistant.inbox import _plain_and_exact
+        self.assertEqual(_plain_and_exact({"text": "Which database?", "said": ""}), ("Which database?", ""))
 
 
 if __name__ == "__main__":

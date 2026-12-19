@@ -63,7 +63,7 @@ class Terminal:
     def ask(self, what: str, why: str) -> bool:
         if self.clarify is None:
             return False
-        self._phase(f"waiting for your yes to {what}")
+        self._phase(f"waiting for your yes to {one_line(what, why)}")
         try:
             # The panel shows the whole command and why; out loud it is one line, the action
             # in plain words ("May I delete notes.txt?"), never the command (driver/summary.py).
