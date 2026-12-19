@@ -103,7 +103,7 @@ export default function Overlay({ snapshot }) {
   }, [overlay.answer, overlay.choices]);
 
   const waiting = overlay.question && !overlay.answer;
-  const sfx = overlay.answer ? "GOT IT!" : waiting ? "thinking…" : "looking…";
+  const sfx = overlay.answer ? "Here you go" : waiting ? "thinking…" : "looking…";
   const panelAtTop = lock && lock.top + lock.height > 58;
   const where = `${appName(context.process)}${context.title ? ` · ${context.title}` : ""}`;
 

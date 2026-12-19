@@ -21,6 +21,28 @@ Entry format:
 
 ---
 
+## 2026-12-19 — Survey Sheet: a side menu, and projects as hills
+
+**Why.** Four designs were built as working mock-ups. The owner picked the map-sheet one and
+asked for calmer colours; I first read that as colours only (the entry below) and was corrected:
+the layout too.
+
+**What changed.** A side menu replaces the top bar and the tabs inside You. Now opens on one
+sentence about the week, a contour map and a table of the same projects, with Needs you, Running
+and Today on the right. The conversation opens in the map's place, by itself when something is
+said. Connections is one table with each app's route drawn as a road, then a short list of what
+isn't signed in. `manga.css` became `survey.css`; two fonts were added, self-hosted (OFL).
+
+**The heights are measured.** `directory.worked()` adds the gaps between moments in the owner's
+Claude Code sessions and commits over 7 days and leaves out pauses over 15 minutes. Editor time
+isn't recorded, so a project only opened says "opened", not a number.
+
+**Evidence.** Ten screens at 1440px, the main ones at 1920, 1100, 800 and 390px, three widgets,
+the overlay, and the busy states with made-up data. No page errors, no sideways scroll.
+
+**Undo.** Revert this commit. **Open.** The older screens (Memory, Activity, Profile, Usage,
+Sessions) have the new colours and type but keep their own layouts.
+
 ## 2026-12-19 — A calmer palette: sage, deep green and clay
 
 **Why.** Shown new designs, the owner picked the map-sheet one, then said "just change the

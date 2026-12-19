@@ -503,6 +503,7 @@ class VoiceAssistant:
             # Keys go where load_settings reads them from: next to config.toml.
             env_dir = getattr(settings, "base_dir", None) or APP_DIR
             self.server.connections = ConnectionsService(settings, Path(env_dir) / ".env", social=self.social)
+            self.server.directory = self.proactive.directory if self.proactive else None
         self._wire_clarify()
         self._greeting = threading.Lock()
         if self.local_system:

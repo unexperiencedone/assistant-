@@ -9,6 +9,7 @@ import subprocess
 import tempfile
 import time
 import unittest
+from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
@@ -18,6 +19,7 @@ from assistant.config import ProactiveSettings
 from assistant.events import EventBus
 from assistant.intents import match_intent
 from assistant.proactive import brief, notion, severity, sources, worker
+from assistant.proactive import directory as directory_module
 from assistant.proactive.directory import ProjectDirectory
 from assistant.proactive.objectives import DONE, PAUSED, Objectives
 from assistant.proactive.service import ProactiveService
@@ -73,6 +75,24 @@ class TheDirectory(Base):
         found = self.directory(stores=(str(store),))
         found.refresh()
         self.assertEqual([p["name"] for p in found.active()], ["old one"])
+
+    def test_hours_are_the_work_between_moments_without_the_pauses(self):
+        self.assertEqual(directory_module.worked([]), 0)
+        minute = 60
+        times = [0, 10 * minute, 20 * minute, 200 * minute, 205 * minute]       # 20 min, a long pause, 5 min
+        self.assertEqual(directory_module.worked(times), (5 + 20 + 5 + 5) * minute)
+
+    def test_the_map_gets_time_from_the_owners_sessions(self):
+        repo(self.root, "busy", NOW - 20 * DAY)
+        sessions = self.tmp / "sessions" / "x"
+        sessions.mkdir(parents=True)
+        rows = [{"cwd": str(self.root / "busy"), "type": "user", "entrypoint": "cli", "message": {"content": "go"},
+                 "timestamp": datetime.fromtimestamp(NOW - DAY + m * 60, timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")}
+                for m in range(0, 61, 10)]
+        (sessions / "a.jsonl").write_text("\n".join(json.dumps(r, separators=(",", ":")) for r in rows) + "\n")
+        found = self.directory(sessions=self.tmp / "sessions")
+        found.refresh()
+        self.assertEqual([(h["name"], h["seconds"]) for h in found.hills()], [("busy", 65 * 60)])
 
     def test_only_the_owners_own_claude_sessions_count(self):
         old = repo(self.root, "old", NOW - 60 * DAY)

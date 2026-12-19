@@ -8,7 +8,7 @@ import Reader from "./Reader.jsx";
 import { ResizeHandle, useIsNarrow, useWidth } from "./Resizer.jsx";
 import Sidebar from "./Sidebar.jsx";
 import { useAssistant } from "./useAssistant.js";
-import Masthead, { SPACES } from "./spaces/Masthead.jsx";
+import Rail, { SPACES } from "./spaces/Rail.jsx";
 import Now from "./spaces/Now.jsx";
 import Studio from "./spaces/Studio.jsx";
 import You from "./spaces/You.jsx";
@@ -87,7 +87,7 @@ export default function App() {
   );
   // Four spaces (docs/ui_rethink.md). Old links still land: #profile opens You on Profile.
   const [space, setSpace] = useState(() => HASH_SPACE[location.hash] ?? "now");
-  const [youTab, setYouTab] = useState(() => HASH_YOU[location.hash] ?? "memory");
+  const [youTab, setYouTab] = useState(() => HASH_YOU[location.hash] ?? "profile");
   const mainRef = useRef(null);
 
   // Every tray is draggable, and remembers how wide you left it.
@@ -112,6 +112,7 @@ export default function App() {
     const onKey = (event) => {
       if (event.ctrlKey || event.altKey || event.metaKey || typing(event)) return;
       const target = SPACES.find((s) => s.key === event.key);
+      if (target?.id === "you") setYouTab("profile");
       if (target) setSpace(target.id);
     };
     window.addEventListener("keydown", onKey);
@@ -217,10 +218,12 @@ export default function App() {
   }
 
   return (
-    <div className="app">
-      <Masthead
+    <div className="app s-app">
+      <Rail
         space={space}
+        youTab={youTab}
         onSpace={setSpace}
+        onYou={(tab) => (setYouTab(tab), setSpace("you"))}
         status={status}
         working={Boolean(snapshot?.agent_running)}
         count={snapshot?.inbox?.count ?? 0}
@@ -232,6 +235,7 @@ export default function App() {
           setBriefing((open) => !open);
         }}
       />
+      <div className="s-page">
 
       {denials.length > 0 ? (
         <div className="banner banner-denied" role="status">
@@ -250,10 +254,10 @@ export default function App() {
       ) : space === "studio" ? (
         <Studio snapshot={snapshot} active />
       ) : space === "you" ? (
-        <You tab={youTab} onTab={setYouTab} snapshot={snapshot} onClose={() => setSpace("now")} />
+        <You tab={youTab} snapshot={snapshot} onClose={() => setSpace("now")} />
       ) : view === "history" ? (
         <>
-          <div className="m-subtabs" style={{ margin: "16px 32px 0" }} role="toolbar" aria-label="Work">
+          <div className="m-subtabs inset" role="toolbar" aria-label="Work">
             <button type="button" aria-pressed={false} onClick={showCanvas}>Live canvas</button>
             <button type="button" aria-pressed>Sessions</button>
           </div>
@@ -261,7 +265,7 @@ export default function App() {
         </>
       ) : (
         <>
-          <div className="m-subtabs" style={{ margin: "16px 32px 0" }} role="toolbar" aria-label="Work">
+          <div className="m-subtabs inset" role="toolbar" aria-label="Work">
             <button type="button" aria-pressed>Live canvas</button>
             <button type="button" aria-pressed={false} onClick={() => setView("history")}>Sessions</button>
           </div>
@@ -411,6 +415,7 @@ export default function App() {
           </main>
         </>
       )}
+      </div>
     </div>
   );
 }

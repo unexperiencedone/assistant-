@@ -9,15 +9,13 @@ function Quest({ item, index, onAct, busy, said }) {
   const fkey = index < 3 ? `F${index + 1}` : "";
   const primary = item.actions.find((a) => a.primary);
   return (
-    <article className="m-panel m-quest" aria-labelledby={`q-${item.id}`}>
-      <div className="row">
-        <h3 id={`q-${item.id}`}>{item.title}</h3>
-        <span className={`m-stamp${item.kind === "scheduled" || item.kind === "automation" ? " dash" : ""}`}>{item.tag}</span>
-      </div>
-      <div className="ctx">{[item.at, item.detail].filter(Boolean).join(" · ")}</div>
+    <article className="m-quest" aria-labelledby={`q-${item.id}`}>
+      <small className="kind">{item.tag}</small>
+      <h3 id={`q-${item.id}`}>{item.title}</h3>
+      <div className="ctx">{[item.at, item.detail].filter(Boolean).join(", ")}</div>
       {item.text ? (
         <details>
-          <summary>Read it{item.media?.length ? ` · ${item.media.length} image${item.media.length > 1 ? "s" : ""}` : ""}</summary>
+          <summary>Read it{item.media?.length ? ` with ${item.media.length} image${item.media.length > 1 ? "s" : ""}` : ""}</summary>
           <p>{item.text}</p>
         </details>
       ) : null}
@@ -69,20 +67,13 @@ export default function NeedsYou({ items, active }) {
   }, [active, items, act]);
 
   return (
-    <aside className="m-rail" aria-label="Needs you">
-      <div className="m-head">
-        <h2>Needs you{items.length ? ` · ${items.length}` : ""}</h2>
-        <p lang="hi">आपकी बारी</p>
-      </div>
+    <section aria-labelledby="needs-you">
+      <h2 id="needs-you">Needs you</h2>
       {items.length === 0 ? (
-        <div className="m-panel" style={{ padding: "16px 18px" }}>
-          <p className="m-empty" style={{ margin: 0 }}>
-            Nothing is waiting on you. Drafts, scheduled posts and proposed automations land here.
-          </p>
-        </div>
+        <p className="m-empty">Nothing. Drafts, scheduled posts and proposed automations land here.</p>
       ) : (
         items.map((item, i) => <Quest key={item.id} item={item} index={i} onAct={act} busy={busy === item.id} said={said[item.id]} />)
       )}
-    </aside>
+    </section>
   );
 }

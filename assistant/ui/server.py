@@ -32,6 +32,7 @@
     GET  /api/studio/media/{id}/{n}   a post's n-th image, only ever one a draft lists
     POST /api/studio/schedule   {"id": 7, "at": <epoch seconds>} -> schedule or move a post
     GET  /api/schedule/today    today's items (yours and the calendar's), for the Now timeline
+    GET  /api/projects          projects touched in the last month, and the time each took this week
     GET  /api/overlay/frame     the still of the screen Nova was summoned over
     POST /api/overlay/ask       {"text": ...} -> a question about that screen
     POST /api/overlay/close     put the overlay away
@@ -127,6 +128,7 @@ class DashboardServer:
         self.publisher: Any = None  # assistant.publish.PublishService, set by the app
         self.schedule: Any = None   # assistant.schedule.ScheduleService, set by the app
         self.overlay: Any = None    # the app: open_overlay / overlay_ask / close_overlay
+        self.directory: Any = None     # assistant.proactive.directory.ProjectDirectory, for the Now map
         self.connections: Any = None   # assistant.connections.ConnectionsService, set by the app
         self.clarify: Any = None       # assistant.clarify.ClarifyService, set by the app
         self.state = state
@@ -406,6 +408,13 @@ class DashboardServer:
             return JSONResponse({"items": [{"title": e["title"], "start": e["start"].timestamp(),
                                             "all_day": bool(e.get("all_day")), "kind": e.get("kind", "")}
                                            for e in items]})
+
+        @app.get("/api/projects")
+        async def api_projects() -> JSONResponse:
+            if self.directory is None:
+                return JSONResponse({"projects": []})
+            hills = await asyncio.get_running_loop().run_in_executor(None, self.directory.hills)
+            return JSONResponse({"projects": hills})
 
         @app.get("/api/studio")
         async def api_studio() -> JSONResponse:

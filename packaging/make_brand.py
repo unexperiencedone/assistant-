@@ -27,8 +27,8 @@ from PIL import Image, ImageDraw
 ROOT = Path(__file__).resolve().parent.parent
 BRAND = ROOT / "docs" / "brand"
 NAVY = "#0f3473"   # measured from the source
-INK = "#0d0d0d"    # G-pen ink, manga.css --pen
-PAPER = "#f5f5f2"  # manuscript paper, manga.css --paper
+INK = "#0d0d0d"    # the logo's own ink
+PAPER = "#f5f5f2"  # the logo's own paper
 COLOURS = {"navy": NAVY, "ink": INK, "paper": PAPER}
 PAD = 12           # source pixels of breathing room around each shape
 

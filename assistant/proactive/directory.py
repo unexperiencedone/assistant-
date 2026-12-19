@@ -83,6 +83,47 @@ def claude_sessions(since: float, root: Path | None = None) -> dict[str, tuple[f
     return found
 
 
+_STAMP = re.compile(rb'"timestamp":"(\d{4}-\d\d-\d\dT[\d:.]+)Z"')
+PAUSE = 15 * 60.0         # a longer silence than this is not work
+LONE = 5 * 60.0           # what a commit or a message on its own counts for
+
+
+def session_times(since: float, root: Path | None = None) -> dict[str, list[float]]:
+    """Folder -> when anything happened in the owner's own Claude Code sessions there."""
+    from ..afterthought import resume
+
+    found: dict[str, list[float]] = {}
+    base = root or resume.ROOT
+    for path in base.glob("*/*.jsonl") if base.is_dir() else ():
+        if _mtime(path) < since or not resume.interactive(path):
+            continue
+        cwd = resume.cwd_of(path)
+        if not cwd:
+            continue
+        try:
+            raw = path.read_bytes()
+        except OSError:
+            continue
+        times = found.setdefault(cwd, [])
+        for stamp in _STAMP.findall(raw):
+            try:
+                at = datetime.fromisoformat(stamp.decode() + "+00:00").timestamp()
+            except ValueError:
+                continue
+            if at >= since:
+                times.append(at)
+    return found
+
+
+def worked(times: list[float]) -> float:
+    """Seconds of work a set of moments stands for: the gaps between them, pauses left out."""
+    total, last = 0.0, None
+    for at in sorted(times):
+        total += LONE if last is None or at - last > PAUSE else at - last
+        last = at
+    return total
+
+
 def _under(folder: str, project: str) -> bool:
     return folder == project or folder.startswith(project.rstrip("/") + "/")
 
@@ -217,8 +258,16 @@ class ProjectDirectory:
                     "title": scrub(session.title)[:120], "ended": when,
                     "asks": [scrub(a)[:240] for a in session.asks[-3:]],
                     "report": scrub(session.last_reply)[-1400:]}
+        times: dict[str, list[float]] = {}
+        for cwd, stamps in session_times(since, self.sessions_root).items():
+            times.setdefault(_owner_of(cwd, paths), []).extend(stamps)
+        for path in paths:
+            times.setdefault(path, []).extend(
+                float(at) for at in _git(path, "log", "--since=@%d" % since, "--format=%at").split() if float(at) >= since)
         rows = _merge_worktrees(rows)
         for row in rows:
+            own = [row["path"], *(c["path"] for c in row.get("other_checkouts", []))]
+            row["seconds"] = round(worked(list({at for path in own for at in times.get(path, [])})))
             row.setdefault("opened_at", 0.0)
             row["touched_at"] = max(row["opened_at"], row["altered_at"])
             row["active"] = row["touched_at"] >= since
@@ -240,6 +289,22 @@ class ProjectDirectory:
     def active(self) -> list[dict[str, Any]]:
         since = self.clock() - self.active_days * DAY      # judged now, not when it was written
         return [p for p in self.projects() if float(p.get("touched_at") or 0) >= since]
+
+    def hills(self, limit: int = 6, days: float = 30) -> list[dict[str, Any]]:
+        """For the map on the Now screen: the projects touched lately, and the time each took."""
+        if self.age() > 300 or any("seconds" not in p for p in self.projects()):
+            self.refresh()                                # under a second; the hours must be this week's
+        since, out = self.clock() - days * DAY, []
+        for p in self.projects():
+            if float(p.get("touched_at") or 0) < since or len(out) == limit:
+                break                                     # newest first
+            session, commit = p.get("last_session") or {}, p.get("last_commit") or {}
+            left = session.get("title") if session.get("ended", 0) >= commit.get("at", 0) else commit.get("subject")
+            out.append({"name": p["name"], "seconds": int(p.get("seconds") or 0), "touched": p["touched_at"],
+                        "left": left or p.get("about", ""), "branch": p.get("branch") or "",
+                        "uncommitted": int(p.get("uncommitted") or 0), "unpushed": int(p.get("unpushed") or 0),
+                        "open": list(p.get("open_items") or [])[:3]})
+        return out
 
     def find(self, name: str) -> dict[str, Any] | None:
         def norm(text: str) -> str:

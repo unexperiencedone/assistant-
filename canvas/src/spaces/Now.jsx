@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { getJSON } from "./api.js";
 import NeedsYou from "./NeedsYou.jsx";
+import Projects, { nextLine, useProjects, weekLine } from "./Projects.jsx";
 
-// Now: the conversation, what's running, what's waiting on you, and today.
+// Now: where the week went, what is waiting on you, what is running, and today. The last
+// thing said sits above the ask bar; the whole conversation opens in the map's place, and
+// opens by itself when something new is said.
 
 function useStickToBottom(dep) {
   const ref = useRef(null);
@@ -43,36 +46,52 @@ const goalText = (text) => {
 
 const clock = (ms) => new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
 
-function Timeline({ items, now }) {
-  const day = new Date(now);
-  const at = (h) => new Date(day.getFullYear(), day.getMonth(), day.getDate(), h).getTime();
-  const timed = items.filter((i) => !i.all_day).map((i) => ({ ...i, ms: i.start * 1000 }));
-  const hours = [new Date(now).getHours(), ...timed.map((i) => new Date(i.ms).getHours())];
-  const from = at(Math.min(8, ...hours));
-  const to = at(Math.min(24, Math.max(22, ...hours.map((h) => h + 1))));
-  const pos = (ms) => `${Math.max(2, Math.min(98, ((ms - from) / (to - from)) * 100))}%`;
+/** Today in order, as a list: what is past is quiet, what is next stands out. */
+function Today({ items, now }) {
+  const rows = items.map((i) => ({ ...i, ms: i.start * 1000 })).sort((a, b) => b.all_day - a.all_day || a.ms - b.ms);
+  const next = rows.find((i) => !i.all_day && i.ms >= now);
+  if (!rows.length) return <p className="m-empty">Nothing scheduled. Say “remind me at…”.</p>;
   return (
-    <div className="m-line" aria-label="Today">
-      {timed.length === 0 ? (
-        <span className="m-tick" style={{ left: "22%" }}>
-          Nothing scheduled today · say “remind me at…”
-        </span>
-      ) : (
-        timed.map((item) => (
-          <span key={`${item.title}-${item.ms}`} className="m-tick" style={{ left: pos(item.ms) }} title={item.title}>
-            <b>{clock(item.ms)}</b> {item.title.length > 30 ? `${item.title.slice(0, 29)}…` : item.title}
+    <ul className="s-today">
+      {rows.map((i) => (
+        <li key={`${i.title}-${i.ms}`} className={i === next ? "next" : !i.all_day && i.ms < now ? "past" : ""}>
+          <span className="num">{i.all_day ? "All day" : clock(i.ms)}</span>
+          {i.title}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+const minutes = (seconds) => (seconds >= 90 ? `${Math.round(seconds / 60)} min` : `${Math.round(seconds || 0)} s`);
+
+/** The steps of the job in hand; a graph with nothing left to do is the job before it. */
+const liveSteps = (graph) => {
+  const steps = (graph?.nodes ?? []).filter((n) => n.kind !== "request" && n.kind !== "route");
+  return steps.some((s) => s.status === "running" || s.status === "pending") ? steps : [];
+};
+
+function Running({ jobs, graph }) {
+  const steps = liveSteps(graph);
+  const done = steps.filter((s) => s.status === "done").length;
+  if (!jobs.length) return <p className="m-empty">Nothing running.</p>;
+  return (
+    <ul className="s-jobs">
+      {jobs.map((job, i) => (
+        <li key={job.task || i}>
+          <b>{job.label || job.command?.tool?.replace(/_/g, " ") || "A task"}</b>
+          <span>
+            {[job.phase, i === 0 && steps.length ? `${done} of ${steps.length} steps` : "", minutes(job.seconds)].filter(Boolean).join(", ")}
           </span>
-        ))
-      )}
-      <span className="m-tick now" style={{ left: pos(now) }}>
-        now · {clock(now)}
-      </span>
-    </div>
+          {i === 0 && steps.length ? <progress max={steps.length} value={done} aria-label="Steps done" /> : <progress aria-label="Working" />}
+        </li>
+      ))}
+    </ul>
   );
 }
 
 function Mission({ graph, running }) {
-  const steps = (graph?.nodes ?? []).filter((n) => n.kind !== "request" && n.kind !== "route");
+  const steps = liveSteps(graph);
   if (!running || steps.length === 0) return null;
   const done = steps.filter((s) => s.status === "done").length;
   return (
@@ -123,7 +142,7 @@ function Unaddressed({ heard, say }) {
   if (!heard?.text || age >= UNADDRESSED_SECONDS) return null;
   return (
     <div className="m-unaddressed" role="status">
-      <span className="m-tab">Not for me?</span>
+      <b>Not for me?</b>
       <q>{heard.text}</q>
       <button type="button" className="m-btn" onClick={() => say("that was for you")}>
         That was for you
@@ -135,10 +154,19 @@ function Unaddressed({ heard, say }) {
 export default function Now({ snapshot, graph, say, active, onSetup }) {
   const conversation = snapshot?.conversation ?? [];
   const items = snapshot?.inbox?.items ?? [];
-  const live = snapshot?.live;
-  const job = live?.running?.[0];
+  const jobs = snapshot?.live?.running ?? [];
+  const projects = useProjects();
   const [text, setText] = useState("");
-  const listRef = useStickToBottom(conversation.length);
+  const [talking, setTalking] = useState(false);
+  const newest = conversation.at(-1);
+  const mark = newest ? `${conversation.length}|${newest.text}` : "";
+  const seen = useRef(null);
+  useEffect(() => {
+    if (!snapshot) return;
+    if (seen.current !== null && seen.current !== mark && mark) setTalking(true);
+    seen.current = mark;
+  }, [snapshot, mark]);
+  const listRef = useStickToBottom(`${talking}${mark}`);
   const [today, now] = useToday();
   const setupNeeded = useSetupNeeded();
 
@@ -160,65 +188,81 @@ export default function Now({ snapshot, graph, say, active, onSetup }) {
             </button>
           </div>
         ) : null}
-        <section className="m-panel splash m-convo-frame" aria-label="Conversation">
-          <div className="m-convo" ref={listRef}>
-          {conversation.length === 0 ? (
-            <p className="m-empty">Say “Nova…”, or type below. One conversation: Nova decides when to act.</p>
-          ) : (
-            conversation.slice(-30).map((m, i) =>
-              m.role === "user" && m.source === "goal" ? (
-                <div key={i} className="m-me">
-                  <div className="m-caption" title={m.text}>
-                    <span className="m-tab">
-                      Standing goal · <span lang="hi">नियम</span>
-                    </span>
-                    <b>{goalText(m.text)}</b>
+        {talking ? (
+          <section className="m-convo-frame" aria-label="Conversation">
+            <div className="m-head">
+              <h2>Conversation</h2>
+              <button type="button" className="m-btn" onClick={() => setTalking(false)}>
+                Back to the map
+              </button>
+            </div>
+            <div className="m-convo" ref={listRef}>
+            {conversation.length === 0 ? (
+              <p className="m-empty">Say “Nova…”, or type below. One conversation: Nova decides when to act.</p>
+            ) : (
+              conversation.slice(-30).map((m, i) =>
+                m.role === "user" && m.source === "goal" ? (
+                  <div key={i} className="m-me">
+                    <div className="m-caption" title={m.text}>
+                      <small>Standing goal</small>
+                      <b>{goalText(m.text)}</b>
+                    </div>
                   </div>
-                </div>
-              ) : m.role === "user" ? (
-                <div key={i} className="m-me">
-                  <div className="m-caption">
-                    <span className="m-tab">
-                      You · <span lang="hi">आप</span>
-                    </span>
-                    <b>{m.text}</b>
+                ) : m.role === "user" ? (
+                  <div key={i} className="m-me">
+                    <div className="m-caption">
+                      <b>{m.text}</b>
+                    </div>
                   </div>
-                </div>
-              ) : (
-                <div key={i} className="m-nova">
-                  <span className="m-orb" aria-hidden="true" />
-                  <div className="m-balloon">
-                    <p className="m-said">{m.text}</p>
+                ) : (
+                  <div key={i} className="m-nova">
+                    <span className="m-orb" aria-hidden="true" />
+                    <div className="m-balloon">
+                      <p className="m-said">{m.text}</p>
+                    </div>
                   </div>
-                </div>
-              ),
-            )
-          )}
-          <Mission graph={graph} running={Boolean(snapshot?.agent_running)} />
-          </div>
+                ),
+              )
+            )}
+              <Mission graph={graph} running={Boolean(snapshot?.agent_running)} />
+            </div>
+          </section>
+        ) : (
+          <section className="s-week" aria-label="Your projects this week">
+            <h2>{projects ? weekLine(projects) : "Looking at your week"}</h2>
+            {projects ? <p>{nextLine(projects)}</p> : null}
+            <Projects projects={projects} say={say} />
+          </section>
+        )}
+        <div className="s-ask">
           <Unaddressed heard={snapshot?.unaddressed} say={say} />
-        </section>
-        <form className="m-panel m-compose" onSubmit={submit}>
-          <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Say it, or type it. Nova decides when to act." aria-label="Message Nova" />
-          <button type="submit" className="send" aria-label="Send">
-            <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="square">
-              <path d="M2 9h12M9 3l6 6-6 6" />
-            </svg>
-          </button>
-        </form>
-      </div>
-
-      <NeedsYou items={items} active={active} />
-
-      <div className="m-today">
-        <div className="m-panel m-running">
-          <b>{job ? `Running · ${job.phase || job.label || job.command?.tool?.replace(/_/g, " ") || "a task"}` : "Nothing running"}</b>
-          <div className={`m-bar${job ? " busy" : ""}`}>
-            <i className={job ? "m-tone" : ""} />
-          </div>
+          {!talking && newest ? (
+            <button type="button" className="s-last" onClick={() => setTalking(true)}>
+              <b>{newest.role === "user" ? "You" : "Nova"}</b>
+              <span>{newest.role === "user" && newest.source === "goal" ? goalText(newest.text) : newest.text}</span>
+              <em>Open conversation</em>
+            </button>
+          ) : null}
+          <form className="m-compose" onSubmit={submit}>
+            <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Ask Nova, or say its name" aria-label="Ask Nova" />
+            <button type="submit" className="m-btn spot" disabled={!text.trim()}>
+              Ask
+            </button>
+          </form>
         </div>
-        <Timeline items={today} now={now} />
       </div>
+
+      <aside className="m-rail">
+        <NeedsYou items={items} active={active} />
+        <section>
+          <h2>Running</h2>
+          <Running jobs={jobs} graph={graph} />
+        </section>
+        <section>
+          <h2>Today</h2>
+          <Today items={today} now={now} />
+        </section>
+      </aside>
     </div>
   );
 }
