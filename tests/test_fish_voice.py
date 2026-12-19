@@ -24,7 +24,7 @@ import time
 import unittest
 import wave
 
-from assistant.audio.fish import RATE, strip_tags, wav_header
+from assistant.audio.fish import RATE, strip_tags, strip_tags_keep_lines, wav_header
 from assistant.audio.tts import _for_speech
 from assistant.config import VoiceSettings
 
@@ -62,6 +62,11 @@ class WavHeader(unittest.TestCase):
     The API's own WAV header declares a 446 KB clip as 4,294,967,040 bytes, which
     Windows refuses to play at all -- the reason the speaker streams PCM instead.
     """
+
+    def test_a_saved_recap_keeps_its_lines(self) -> None:
+        """A brainstorm's file came out as one line: "# Title ### Serious - **Echo**..." (2026-12-19)."""
+        said = "[excited] # Names\n\n### Serious\n- **Echo** (strong)\n  - a [1] source\n"
+        self.assertEqual(strip_tags_keep_lines(said), "# Names\n\n### Serious\n- **Echo** (strong)\n  - a [1] source")
 
     def test_the_sizes_are_the_real_ones(self) -> None:
         header = wav_header(1000)

@@ -66,6 +66,12 @@ def strip_tags(text: str) -> str:
     return " ".join(TAG.sub(" ", text or "").split())
 
 
+def strip_tags_keep_lines(text: str) -> str:
+    """The same, for something saved as a document: headings and bullets stay on their lines."""
+    return "\n".join(re.sub(r"^\s*(?:\[[^\]\n]{1,40}\]\s*)+(?=\S)", "", line) if TAG.match(line.lstrip()) else line.rstrip()
+                     for line in (text or "").splitlines()).strip()
+
+
 def wav_header(data_bytes: int) -> bytes:
     """A correct RIFF header, for when a PCM clip has to become a real file."""
     return (b"RIFF" + struct.pack("<I", 36 + data_bytes) + b"WAVEfmt "

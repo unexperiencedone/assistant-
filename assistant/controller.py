@@ -862,7 +862,7 @@ class Controller(CaptureCommands, PointingCommands):
         if recap and result.ok and result.summary.strip():
             topic, end_after = recap
             try:
-                path = conversation.save_recap(fish_tts.strip_tags(result.summary), topic)
+                path = conversation.save_recap(fish_tts.strip_tags_keep_lines(result.summary), topic)
                 result.summary = f"{result.summary.strip()}\n\nSaved to {path}."
             except OSError as exc:
                 self.bus.log(f"couldn't save the brainstorm recap: {exc}", "warn")
