@@ -129,6 +129,37 @@ section { padding: clamp(56px, 7vw, 104px) var(--gutter) 0; }
 .camera img { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity .45s; }
 .camera img[data-on] { opacity: 1; }
 
+/* ---- every quick way to Nova, filmed ---- */
+.reach { display: grid; grid-template-columns: minmax(0, 8fr) minmax(0, 5fr); gap: clamp(24px, 3vw, 48px); margin-top: 36px; align-items: start; }
+.clip > div { position: relative; border: 1.5px solid var(--edge); border-radius: 3px; overflow: hidden; background: var(--paper-2); }
+.clip video { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; }
+.clip .quiet { position: absolute; left: 12px; bottom: 12px; background: var(--paper); }
+.clip .quiet:hover { background: var(--paper-2); }
+.clip figcaption { margin-top: 10px; font-size: 17px; line-height: 1.4; color: var(--pen-2); }
+.ways { border-top: 1.5px solid var(--edge); }
+.ways li { position: relative; border-bottom: 1px solid var(--guide); }
+.ways li > i { position: absolute; left: 0; right: 0; bottom: -2px; height: 3px; background: var(--focus); transform-origin: 0 50%; transition: scale .3s linear; }
+.ways li:not([data-on]) > i { transition: none; }
+.ways button { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 14px; width: 100%; min-height: 48px; padding: 8px 0 9px; background: none; border: 0; text-align: left; font-weight: 800; font-size: 21px; line-height: 1.2; color: var(--pen-2); transition: color .2s; }
+.ways button:hover, .ways li[data-on] button { color: var(--pen); }
+.ways li[data-on] .more { grid-template-rows: 1fr; visibility: visible; }
+.keys { display: inline-flex; gap: 4px; white-space: nowrap; }
+kbd { display: inline-block; min-width: 28px; padding: 2px 7px 3px; border: 1.5px solid var(--edge); border-bottom-width: 4px; border-radius: 3px; background: var(--sheet); color: var(--pen); font: 700 15px/1.3 "Alegreya Sans", system-ui, sans-serif; text-align: center; }
+.keys[data-hit] kbd { animation: press .9s var(--out) .15s; }
+.keys[data-hit] kbd:nth-child(2) { animation-delay: .23s; }
+.keys[data-hit] kbd:nth-child(3) { animation-delay: .31s; }
+@keyframes press { 25%, 60% { translate: 0 2px; border-bottom-width: 2px; margin-bottom: 2px; background: var(--spot); } }
+
+/* ---- everything it does ---- */
+.features { margin-top: 36px; border-top: 1.5px solid var(--edge); }
+.features > section { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 9fr); gap: 14px clamp(24px, 3vw, 48px); padding: 26px 0 30px; border-bottom: 1px solid var(--edge); }
+.features h3 { font-size: 26px; }
+.features .shot { margin-top: 14px; max-width: 320px; }
+.features dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px clamp(24px, 3vw, 44px); }
+.features dt { font-weight: 700; font-size: 20px; line-height: 1.25; }
+.features dd { font-size: 18px; line-height: 1.42; color: var(--pen-2); }
+.prose .features > section { grid-template-columns: minmax(0, 1fr); }
+
 /* ---- two pictures worth a paragraph ---- */
 .shows { display: grid; gap: clamp(40px, 5vw, 72px); }
 .shows article { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(24px, 4vw, 64px); align-items: center; }
@@ -303,7 +334,7 @@ footer :focus-visible { outline-color: var(--spot); }
   .hero { min-height: 0; padding-bottom: 56px; }
   .relief { position: relative; left: auto; right: auto; top: auto; bottom: auto; height: clamp(330px, 62vw, 560px); margin: 8px calc(var(--gutter) * -.6) 0; }
   .key { right: auto; left: var(--gutter); }
-  .screening, .tour, .lead2 { grid-template-columns: minmax(0, 1fr); }
+  .screening, .tour, .lead2, .reach { grid-template-columns: minmax(0, 1fr); }
   .tour .view { order: -1; }
   .setup, .groups { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .setup { border-top: 0; gap: 28px 24px; }
@@ -354,7 +385,8 @@ footer :focus-visible { outline-color: var(--spot); }
   .prose .many td:first-child { font-size: 20px; }
   .prose .many td:empty { display: none; }
   .prose .many td:not(:first-child)::before { content: attr(data-label) ": "; color: var(--pen-2); }
-  .setup, .groups { grid-template-columns: minmax(0, 1fr); }
+  .setup, .groups, .features dl, .features > section { grid-template-columns: minmax(0, 1fr); }
+  .bar nav a:nth-child(2) { display: none; }
   .cols { grid-template-columns: minmax(0, 1fr); }
   .bus { margin-top: 16px; }
   .bus::before, .bus i { display: none; }

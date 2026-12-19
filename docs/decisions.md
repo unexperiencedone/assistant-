@@ -21,6 +21,23 @@ Entry format:
 
 ---
 
+## 2026-12-19 — One NVIDIA model out of service is not NVIDIA down
+
+**Status:** shipped
+
+**Was it broken?** Yes. For a whole evening every request said "NVIDIA unavailable; Groq took it", then ran
+out of Groq's per-minute allowance and asked for Claude. NVIDIA was up: its 550B model answered 400
+"DEGRADED function cannot be invoked" while Lightning, on the same key, replied in 0.9 s. The fallback
+list was only used for garbled replies, never for a refusal.
+
+**Decision:** a model that is gone (404, 410), broken (5xx) or marked degraded by NVIDIA sits out for
+`degrade_minutes` and the next one in `fallback_models` gets the same request. Our own bad requests, a
+wrong key and rate limits behave as before. NVIDIA's reason ("detail") is now read, so logs say why.
+
+**Evidence:** `tests/test_garble_fallback.py` (retired, degraded, and our own bad request); a live turn on the real key answered in 4 s.
+
+**Undo:** empty `fallback_models` in `[agents.nvidia]`.
+
 ## 2026-12-19 — The site is a Next.js front page and a full guide
 
 **Status:** shipped
@@ -30,18 +47,25 @@ where a key comes from, how Gmail is signed in, where Nova goes when its window 
 for a proper site with setup, sign-in, the tray, screenshots and the technical side.
 
 **Decision:** `site/` is now Next.js, exported as plain files to GitHub Pages at the same address: a front
-page and 18 guide pages (MDX) with search. Pictures come from a separate demo computer with sample files
+page and 19 guide pages (MDX) with search. The first section after the film is seven real recordings of the
+quick ways in (button, chat, monitor, the three shortcuts, talk), and `lib/features.json` lists every feature. Pictures come from a separate demo computer with sample files
 and made-up keys. The map, fonts and mark are copied from the app at build time, so the two can't drift.
 Motion explains things: the map rises to the height of real job times, a request's route skips the stops it
 didn't need, one camera moves over a real desktop. All of it is still with reduced motion on.
 
 **Found by writing the guide, fixed here:**
 - "What are you working on?" matched the identity rule and answered "I'm Nova". It is a status question now.
+- Opening Nova over an app flashed the whole screen dark for a third of a second while the still of the
+  screen loaded. The page behind it is now the colour of the veil, so it dims instead.
+- A brainstorm recap stopped mid-sentence (the model spent 1,000 of its 1,200 tokens thinking) and was
+  saved as one long line. Talk now asks Groq for little thought, 300 tokens for the same recap, and the
+  file keeps its lines.
+- Portfolio articles and videos could not start: `controller_capture.py` imported from outside the package.
 - The Windows download had no `extension` folder, so the Chrome add-on couldn't be loaded, and no phone
   listener to hand out. Both are packed now.
 
 **Evidence:** every documented phrase run through `match_intent`; both added to `tests/data/utterances.jsonl`;
-1,471 tests pass; pages checked at 1440 and 390 px with no console errors or sideways scroll.
+all tests pass; pages checked at 1440 and 390 px with no console errors or sideways scroll.
 
 **Alternatives rejected:** a docs framework (its look would fight the app's); Vercel (the login on this
 machine belongs to another account).

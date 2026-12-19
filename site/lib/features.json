@@ -1,0 +1,312 @@
+[
+ {
+  "name": "Quick to reach",
+  "id": "reach",
+  "pic": "desk-work",
+  "items": [
+   {
+    "name": "Floating button",
+    "text": "One click opens a box to type in, over whatever you’re doing. Drag it where you like.",
+    "page": "tray"
+   },
+   {
+    "name": "Monitor",
+    "text": "A small window with the step Nova is on, how long it has taken and the tool it’s using.",
+    "page": "tray"
+   },
+   {
+    "name": "Three hotkeys",
+    "text": "Ctrl+Alt+N opens Nova, Ctrl+Alt+H asks about the app in front, Ctrl+Alt+M shows the monitor.",
+    "page": "tray"
+   },
+   {
+    "name": "Tray icon",
+    "text": "A ring that changes colour with what Nova is doing. Mute, cancel and quit are in its menu.",
+    "page": "tray"
+   },
+   {
+    "name": "Its name",
+    "text": "Say “Nova” and then what you want. Without the name, nothing is taken as a command.",
+    "page": "talking"
+   }
+  ]
+ },
+ {
+  "name": "Talking",
+  "id": "talk",
+  "pic": "overlay",
+  "items": [
+   {
+    "name": "Quick chat",
+    "text": "Ask anything in the small panel and get a reply in seconds.",
+    "page": "talking"
+   },
+   {
+    "name": "Conversation",
+    "text": "“Let’s chat” needs no name between turns, and nothing you say becomes a command.",
+    "page": "talking"
+   },
+   {
+    "name": "Brainstorming",
+    "text": "“Let’s brainstorm names for a podcast” bounces ideas, then saves a recap.",
+    "page": "talking"
+   },
+   {
+    "name": "Talk over it",
+    "text": "Start speaking and Nova stops. “Stop” works too.",
+    "page": "talking"
+   },
+   {
+    "name": "Only your voice",
+    "text": "“Learn my voice” makes it ignore the TV and other people.",
+    "page": "talking"
+   },
+   {
+    "name": "Planning first",
+    "text": "“Let’s plan…” drafts numbered steps and changes nothing until you say go ahead.",
+    "page": "talking"
+   }
+  ]
+ },
+ {
+  "name": "Finding and opening",
+  "id": "find",
+  "pic": "",
+  "items": [
+   {
+    "name": "Files, apps and folders",
+    "text": "“Find my electricity bill” answers from an index on your computer, without a model.",
+    "page": "computer"
+   },
+   {
+    "name": "Duplicates",
+    "text": "“Find duplicate files in my downloads” reports them. Nothing is deleted.",
+    "page": "computer"
+   },
+   {
+    "name": "Websites",
+    "text": "“Open YouTube” or any site you use.",
+    "page": "computer"
+   },
+   {
+    "name": "The last thing it made",
+    "text": "“Open it” opens the report or document Nova just wrote.",
+    "page": "talking"
+   }
+  ]
+ },
+ {
+  "name": "Writing and research",
+  "id": "write",
+  "pic": "media/report",
+  "items": [
+   {
+    "name": "Researched reports",
+    "text": "Reads several sources, keeps the exact sentence behind each fact, and checks every claim.",
+    "page": "research"
+   },
+   {
+    "name": "Word documents",
+    "text": "Plans, letters and articles with real headings, saved in Documents.",
+    "page": "screens"
+   },
+   {
+    "name": "Plans from a source",
+    "text": "Reads the exam guide, then makes a plan that covers it.",
+    "page": "talking"
+   },
+   {
+    "name": "Web lookups",
+    "text": "Searches and reads pages to answer a question, with no search key needed.",
+    "page": "how-it-works"
+   }
+  ]
+ },
+ {
+  "name": "Your computer",
+  "id": "computer",
+  "pic": "point",
+  "items": [
+   {
+    "name": "Buttons in apps",
+    "text": "Finds a button by its name and presses it. No guessing at positions.",
+    "page": "computer"
+   },
+   {
+    "name": "Pointing",
+    "text": "“Where is the main menu button?” puts a ring around it. “Do it” presses it.",
+    "page": "tray"
+   },
+   {
+    "name": "Your own Chrome",
+    "text": "Opens pages, fills forms and clicks, with your sign-ins. Asks before it submits.",
+    "page": "computer"
+   },
+   {
+    "name": "The terminal",
+    "text": "Works through a job one command at a time. Risky ones wait for your yes.",
+    "page": "computer"
+   },
+   {
+    "name": "Music",
+    "text": "Play, pause, skip, or ask for a mood: “play something refreshing”.",
+    "page": "automations"
+   },
+   {
+    "name": "Laptop health",
+    "text": "“Why is my laptop slow?” names the program to blame.",
+    "page": "talking"
+   },
+   {
+    "name": "Screen recording",
+    "text": "“Record my screen”, and “stop recording” when you’re done.",
+    "page": "screens"
+   }
+  ]
+ },
+ {
+  "name": "Your day",
+  "id": "day",
+  "pic": "now",
+  "items": [
+   {
+    "name": "Reminders",
+    "text": "“Remind me to call the electrician tomorrow at 10”. Spoken and shown, with time to spare.",
+    "page": "talking"
+   },
+   {
+    "name": "Morning brief",
+    "text": "“Brief me”: your schedule, mail that needs you, and where each project stands.",
+    "page": "screens"
+   },
+   {
+    "name": "News, weather, markets",
+    "text": "“News briefing” needs no model.",
+    "page": "screens"
+   },
+   {
+    "name": "Missed notifications",
+    "text": "“What did I miss?” reads back what came in.",
+    "page": "talking"
+   },
+   {
+    "name": "Project map",
+    "text": "Each project is a hill, as high as the hours you spent on it this week.",
+    "page": "screens"
+   }
+  ]
+ },
+ {
+  "name": "On its own",
+  "id": "own",
+  "pic": "sessions",
+  "items": [
+   {
+    "name": "Long-term goals",
+    "text": "Give it a goal and it works on it a step at a time. Small steps just happen, big ones are asked.",
+    "page": "automations"
+   },
+   {
+    "name": "Automations it writes",
+    "text": "Ask for the same thing a few times and Nova writes it down, so next time needs no model.",
+    "page": "automations"
+   },
+   {
+    "name": "Two jobs at once",
+    "text": "Others wait in a queue you can read and change.",
+    "page": "talking"
+   },
+   {
+    "name": "Watching other apps",
+    "text": "Tells you when a job in another app is done or waiting for you.",
+    "page": "automations"
+   }
+  ]
+ },
+ {
+  "name": "Remembering",
+  "id": "memory",
+  "pic": "memory",
+  "items": [
+   {
+    "name": "Work history",
+    "text": "“What did we do yesterday?” Every request and result, searchable.",
+    "page": "memory"
+   },
+   {
+    "name": "Memory, if you turn it on",
+    "text": "Remembers what you did in the apps you choose. “Remember this” keeps the window in front.",
+    "page": "memory"
+   },
+   {
+    "name": "Profile",
+    "text": "What Nova knows about you, with a switch for who may see each part.",
+    "page": "memory"
+   },
+   {
+    "name": "Activity",
+    "text": "Where your time went, by app. Titles only, and “Forget everything” is one button.",
+    "page": "screens"
+   }
+  ]
+ },
+ {
+  "name": "Accounts and posting",
+  "id": "accounts",
+  "pic": "brains",
+  "items": [
+   {
+    "name": "Gmail, calendar and Notion",
+    "text": "Reads what needs you and drafts replies. Sends only after a yes.",
+    "page": "accounts"
+   },
+   {
+    "name": "Social apps",
+    "text": "What’s new on Reddit, LinkedIn, X and others, through your own Chrome.",
+    "page": "accounts"
+   },
+   {
+    "name": "Posting",
+    "text": "Drafts a post for a project you finished. Nothing goes out without your yes.",
+    "page": "accounts"
+   },
+   {
+    "name": "Your phone",
+    "text": "Open Nova on it, or use its torch, calls and messages.",
+    "page": "phone"
+   }
+  ]
+ },
+ {
+  "name": "Under your control",
+  "id": "control",
+  "pic": "media/ask",
+  "items": [
+   {
+    "name": "Asks first",
+    "text": "One short question before it deletes, installs, sends or pays.",
+    "page": "permissions"
+   },
+   {
+    "name": "Permissions",
+    "text": "A list of what Nova may do on this computer. Only you can change it.",
+    "page": "permissions"
+   },
+   {
+    "name": "Free models first",
+    "text": "Runs on free keys. A paid model is used only if you connect one.",
+    "page": "first-start"
+   },
+   {
+    "name": "Usage",
+    "text": "What each model used, and how much never needed one.",
+    "page": "screens"
+   },
+   {
+    "name": "Keys stay put",
+    "text": "A key you say or paste by mistake is blanked before any model sees it.",
+    "page": "memory"
+   }
+  ]
+ }
+]

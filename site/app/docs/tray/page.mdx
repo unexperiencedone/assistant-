@@ -1,10 +1,17 @@
 import { meta } from "@/lib/docs";
+import Clip from "@/components/Clip";
+import Keys from "@/components/Keys";
+import Reach from "@/components/Reach";
 import Shot from "@/components/Shot";
 import Tour from "@/components/Tour";
 
 export const metadata = meta("tray");
 
-Nova doesn’t keep a big window open. Most of the time it’s an icon in your top bar and a small round button. Choose a part to look closer:
+Nova doesn’t keep a big window open. Most of the time it’s an icon in your top bar and a small round button. There are seven quick ways to reach it:
+
+<Reach />
+
+Here is where each part sits on a desktop. Choose one to look closer:
 
 <Tour />
 
@@ -41,25 +48,25 @@ gnome-extensions enable ubuntu-appindicators@ubuntu.com
 
 ## The button
 
-A round button that floats above your other windows. Click it to open the panel. Right-click it to show or hide the monitor. Drag it anywhere, and it stays there the next time too. It’s cream when Nova is ready and clay while it’s busy.
+A round button that floats above your other windows. Click it to open the panel. Right-click it to show or hide the monitor. Drag it anywhere, and it stays there the next time too. It’s cream when Nova is ready and clay while it’s busy. A small number on it means something is waiting for you.
 
 ## The panel
 
-<Shot name="panel" w={720} h={1120} narrow alt="The panel: a box to type a request, the job in progress, and the last things asked.">Type here without leaving what you’re doing.</Shot>
+<Clip name="chat" alt="In the panel someone asks for a name for a weather station. Nova suggests SkyPulse, then Nimbus.">A quick chat: click, type, Enter.</Clip>
 
 The panel holds a box to type in, the job in progress, and what you asked lately with the answers. Further down it has today’s facts, what’s playing, and how your laptop is doing. **Canvas** opens the main window.
 
 ## The monitor
 
-<Shot name="monitor" w={720} h={360} narrow alt="The monitor: the current job, how long it has run, and the web search it is doing.">The step Nova is on right now.</Shot>
+<Clip name="monitor" alt="The monitor is made larger, follows a research job through its steps, and is folded to one line and back.">A research job. It’s sped up here, but the clock in the window shows the real time.</Clip>
 
-A small window that shows the current job, how long it has been going, and which tool it’s using. The minus folds it to one line and the cross hides it. Bring it back with Ctrl+Alt+M, from the tray, or with “show the monitor”.
+A small window that shows the current job, how long it has been going, and which tool it’s using. Pull an edge or a corner to resize it, and drag the top to move it. The minus folds it to one line and the cross hides it. Bring it back with Ctrl+Alt+M, from the tray, or with “show the monitor”.
 
 ## Over any app
 
 Press **Ctrl+Alt+H** in any app. Nova opens over it, reads the text in that window, and answers there. Select some text first to ask about just that part. Press 1, 2 or 3 to go on with one of its suggestions, or Esc to close it.
 
-<Shot name="overlay" w={1920} h={1040} alt="Nova over a report. It explains what COP 1.8 means and offers three follow-ups.">Asked over a web page: “What does COP 1.8 mean here? Two lines.”</Shot>
+<Clip name="over" alt="Over a report in Chrome, Nova is asked what COP 1.8 means and explains it in two lines.">Asked over a web page: “What does COP 1.8 mean here? Two lines.”</Clip>
 
 ## Pointing at things
 
@@ -71,10 +78,10 @@ Ask where something is, and Nova rings it on your real screen. Say “do it” a
 
 | Keys | What they do |
 |---|---|
-| Ctrl+Alt+N | Show or hide the main window |
-| Ctrl+Alt+H | Nova over the app in front |
-| Ctrl+Alt+M | Show or hide the monitor |
-| 1, 2, 3, 4 | In the main window: Now, Work, Studio, You |
-| F1, F2, F3 | In the main window: the first three things that need you |
+| <Keys of="Ctrl+Alt+N" /> | Show or hide the main window |
+| <Keys of="Ctrl+Alt+H" /> | Nova over the app in front |
+| <Keys of="Ctrl+Alt+M" /> | Show or hide the monitor |
+| <Keys of="1+2+3+4" /> | In the main window: Now, Work, Studio, You |
+| <Keys of="F1+F2+F3" /> | In the main window: the first three things that need you |
 
-The first three can be changed in [Settings](/docs/settings/).
+The first three work in any app, and can be changed in [Settings](/docs/settings/). On Ubuntu they’re also listed in Settings, Keyboard, Custom Shortcuts.

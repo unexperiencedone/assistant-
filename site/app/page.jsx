@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { ViewTransition } from "react";
 import Downloads from "@/components/Downloads";
+import Features from "@/components/Features";
 import Film from "@/components/Film";
 import Journey from "@/components/Journey";
+import Reach from "@/components/Reach";
 import Relief from "@/components/Relief";
 import Shot from "@/components/Shot";
-import Tour from "@/components/Tour";
 import Word from "@/components/Word";
 import { GROUPS, PAGES } from "@/lib/docs";
 import { DOWNLOADS, REPO } from "@/lib/site";
@@ -21,6 +22,7 @@ export default function Home() {
         <header className="bar">
           <Word />
           <nav aria-label="Page">
+            <a href="#features">Features</a>
             <a href="#journey">How it works</a>
             <Link href="/docs/" transitionTypes={["forward"]}>Guide</Link>
             <a href={REPO}>Source code</a>
@@ -43,20 +45,20 @@ export default function Home() {
         <Film jobs={data.jobs} />
       </section>
 
+      <section id="reach" className="desk">
+        <div className="lead2">
+          <h2>One click or one shortcut away</h2>
+          <p>Nova has no big window to keep open. It waits as a small button and an icon in the top bar, and comes when you call. <Link href="/docs/tray/" transitionTypes={["forward"]}>More about the tray, the windows and the keys</Link>.</p>
+        </div>
+        <Reach />
+      </section>
+
       <section id="journey" className="way">
         <div className="lead2">
           <h2>Every request takes the shortest way</h2>
           <p>Nova brings in a model only when it needs one, and asks you before anything is deleted, installed or sent. Choose a request to see the way it went. <Link href="/docs/how-it-works/" transitionTypes={["forward"]}>Read how it works</Link>.</p>
         </div>
         <Journey />
-      </section>
-
-      <section className="desk">
-        <div className="lead2">
-          <h2>It stays out of your way</h2>
-          <p>No big window to keep open. These are real pictures of Nova on an Ubuntu desktop. <Link href="/docs/tray/" transitionTypes={["forward"]}>More about the tray and windows</Link>.</p>
-        </div>
-        <Tour />
       </section>
 
       <section className="shows">
@@ -74,6 +76,14 @@ export default function Home() {
           </div>
           <Shot name="media/report.png" w={900} h={600} alt="The end of a report Nova wrote, with the fact check that lists what was verified." />
         </article>
+      </section>
+
+      <section id="features" className="all">
+        <div className="lead2">
+          <h2>Everything it does</h2>
+          <p>Each name opens the page of the guide that explains it.</p>
+        </div>
+        <Features />
       </section>
 
       <section id="install" className="install">
