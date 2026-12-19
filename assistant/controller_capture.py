@@ -67,17 +67,17 @@ class CaptureCommands:
             return
         self.say(self.publisher.waiting())
 
-    def _intent_publish_approve(self, _text: str) -> None:
+    def _intent_publish_approve(self, text: str) -> None:
         if self.publisher is None:
             self.say("Publishing is turned off in the config.")
             return
-        self.say(self.publisher.approve())
+        self.say(self.publisher.approve(self.publisher.pick(text)))
 
-    def _intent_publish_discard(self, _text: str) -> None:
+    def _intent_publish_discard(self, text: str) -> None:
         if self.publisher is None:
             self.say("Publishing is turned off in the config.")
             return
-        self.say(self.publisher.discard())
+        self.say(self.publisher.discard(self.publisher.pick(text)))
 
     # -- your projects on LinkedIn (publish/showcase.py) -------------------------------
     # Scanning a dozen repos and phrasing a post takes 15-30 seconds, so each of these

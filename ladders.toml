@@ -142,8 +142,8 @@ stop = "read the draft back and wait for a yes"
 [[send_mail.rungs]]
 name = "draft for approval"
 cli = "write the draft, read it back in one or two sentences, wait for a yes"
-tool = "draft_outreach"
-signs = ["draft_outreach"]
+tool = "mail_draft (a reply: mail_search first, then reply_to_id); draft_outreach for someone new"
+signs = ["mail_draft", "draft_outreach"]
 [[send_mail.rungs]]
 name = "gmail compose link"
 cli = "{main} web open \"https://mail.google.com/mail/?view=cm&to=<to>&su=<subject url-encoded>&body=<body url-encoded>\""

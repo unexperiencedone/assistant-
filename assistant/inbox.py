@@ -113,10 +113,12 @@ class InboxService:
             extra = draft.get("extra") or {}
             out.append({
                 "id": f"draft:{draft['id']}", "kind": "draft", "tag": "Draft",
-                "title": extra.get("name") and f"{extra['name']} · ready to post" or describe(draft),
+                "title": draft["kind"] == "outreach_email" and f"To {draft['target']}: {extra.get('subject', '')}"
+                         or extra.get("name") and f"{extra['name']} · ready to post" or describe(draft),
                 "detail": self._draft_detail(draft), "when": draft["created_at"],
                 "text": draft["text"][:600], "media": [Path(m).name for m in draft["media"]],
-                "actions": [_action("approve", "Post it", primary=True), _action("drop", "Drop it")],
+                "actions": [_action("approve", "Send it" if draft["kind"] == "outreach_email" else "Post it", primary=True),
+                            _action("drop", "Drop it")],
             })
         for draft in gate.scheduled():
             item_id = f"draft:{draft['id']}"

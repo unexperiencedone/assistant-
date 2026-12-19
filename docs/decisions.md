@@ -21,6 +21,29 @@ Entry format:
 
 ---
 
+## 2026-12-19 — Gmail reads and writes
+
+**Why.** The owner asked for Gmail to be "read and write, not read-only". Approving a drafted
+email only answered "I can't send email yet".
+
+**What changed.**
+- The scope is `gmail.modify`: read, send, label, archive, trash. Google refuses permanent
+  deletion under it. It needs one new sign-in: `nova mail auth`.
+- Tools `mail_search`, `mail_read`, `mail_draft`, `mail_change`, offered only when the request
+  is about mail. A draft goes to the publishing gate and is sent only by the owner's yes; a
+  reply stays in its thread. Marking, archiving and starring are done at once, up to ten
+  messages; trash, spam and bigger batches are asked, and silence is a no.
+- "Send it" picks the right draft. The gate sent the oldest, and a LinkedIn post had been
+  waiting since 9 December: "send it" after an email would have published that post. "Delete
+  that email" no longer drops a draft either.
+- Mail text is handed to models marked as other people's words. The unattended worker has no
+  mail tool. Token files are readable by the owner's account only, from the next save.
+
+**Undo.** Put `gmail.readonly` back in `assistant/mail/gmail.py` and sign in again.
+
+**Open.** Tested against a stand-in for Gmail, not the real one: the Gmail API was still off in
+the Google Cloud project. Mail read in a turn goes to the free cloud model answering it.
+
 ## 2026-12-19 — Acting first from the active projects; AfterThought's suggestions are off
 
 **Why.** The owner: AfterThought is "still producing gibberish although the tracking itself is

@@ -44,12 +44,13 @@ From a shell: `nova proactive projects [--all]`, `brief [--facts]`, `goals`, `ad
 
 | Source | Needs |
 |---|---|
-| Gmail | `nova mail auth` |
+| Gmail | the Gmail API turned on in the Google Cloud project, `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `.env`, then `nova mail auth` |
 | Calendar | `NOVA_CALENDAR_ICS` in `.env` (the private iCal address) |
 | Notes | `[proactive] notes_folders`: folders of `.md` or `.txt` notes |
 | Notion | an integration from notion.so/my-integrations as `NOTION_TOKEN` in `.env`, and the pages connected to it |
 
-A source that can't be read is logged with what it needs. All are read-only.
+A source that can't be read is logged with what it needs. The brief only reads them, and the
+background worker can't reach mail at all; sending is for requests you make, after your yes.
 
 ## Limits and privacy
 

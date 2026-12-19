@@ -262,12 +262,14 @@ _RULES: list[tuple[str, re.Pattern[str]]] = [
                             r"(?:\s+to\s+(?:go\s+out|post|publish|be\s+posted))?\b"
                             r"|^(?:show|list)\s+(?:my\s+|the\s+)?drafts?\b"),
         ("publish_approve", r"^(?:post|publish|send)\s+it\b(?:\s+now)?[.!]?$"
+                            r"|^(?:yes[,.]?\s+)?(?:go\s+ahead\s+and\s+)?send\s+(?:the|that|this)\s+(?:e-?mail|mail|reply)(?:\s+now)?[.!]?$"
                             r"|^(?:yes[,.]?\s+)?(?:go\s+ahead\s+and\s+)?(?:post|publish)\s+(?:it|that|the\s+draft)\b"),
         # "drop that" is a draft; "drop that plan" is the plan. The lookahead is what
         # keeps this rule from stealing every plan and step phrasing that starts the
         # same way -- it did, and the answer came back about drafts.
         ("publish_discard", r"^(?:drop|discard|bin|delete|scrap|forget)\s+"
-                            r"(?:the\s+(?:draft|post)|(?:it|that|this)(?!\s+(?:plan|step|task|goal|automation)))\b"
+                            r"(?:the\s+(?:draft|post)(?!\s+(?:e-?mail|mail|reply)s\b)|(?:it|that|this)(?!\s+(?:plan|step|task|goal|automation|e-?mail|mail|message)))\b"
+                            r"|^(?:drop|discard|scrap)\s+(?:the|that|this)\s+(?:e-?mail|mail|reply)\s+draft\b"
                             r"|^don'?t\s+(?:post|publish|send)\s+(?:it|that)\b"),
         # -- your schedule (assistant/schedule): read back instantly, no agent turn -----
         ("schedule_list", r"^(?:what(?:'s|\s+is)\s+(?:on\s+)?my\s+(?:schedule|calendar|agenda|day)"
