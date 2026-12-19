@@ -171,7 +171,7 @@ history_chars = 12000
 # Nemotron 3 Ultra made a correct tool call in about a second with thinking off. Unlike
 # Groq it has the room to research a topic itself -- search, read the sources, then
 # write_report saves a Markdown report plus a rendered page to Documents/Reports.
-# Other models on this key: "nvidia/nemotron-3-super-120b-a12b", "nvidia/nemotron-3.5-lightning-30b-a3b".
+# Another on this key: "nvidia/nemotron-3.5-lightning-30b-a3b" (the 120B super was retired 2026-10-03).
 model = "nvidia/nemotron-3-ultra-550b-a55b"
 api_key_env = "NVIDIA_API_KEY"       # in .env, never here
 thinking = "research"                # reasoning on for research and reports, off for quick commands ("on" | "off")

@@ -7,11 +7,13 @@ and a model that broke sits out for a while instead of being tried first every t
 
 from __future__ import annotations
 
+import io
 import json
 import os
 import threading
 import time
 import unittest
+import urllib.error
 from unittest import mock
 
 from assistant.agents import chat_api
@@ -30,6 +32,11 @@ def text(content: str) -> dict:
 
 def call(name: str, arguments: str) -> dict:
     return {"role": "assistant", "content": "", "tool_calls": [{"id": "1", "function": {"name": name, "arguments": arguments}}]}
+
+
+def refused(code: int, detail: str) -> urllib.error.HTTPError:
+    """A refusal the way NVIDIA's gateway words it."""
+    return urllib.error.HTTPError("https://x", code, "no", None, io.BytesIO(json.dumps({"status": code, "detail": detail}).encode()))
 
 
 class Detector(unittest.TestCase):
@@ -121,6 +128,29 @@ class Chain(unittest.TestCase):
                 mock.patch.dict(os.environ, {"GROQ_API_KEY": "stub"}):
             result = brain.run("open it", lambda e: None, threading.Event())
         self.assertEqual(result.summary, "Groq answered.")
+
+    def test_a_model_out_of_service_goes_to_the_next(self) -> None:
+        """NVIDIA answered 400 "DEGRADED function cannot be invoked" for Ultra all evening
+        (2026-12-19) while Lightning on the same key was fine; every turn went to Groq."""
+        brain = self.brain({LIGHTNING: text("Here.")})
+        answer = brain._post_pooled
+
+        def post(data, cancel):
+            if json.loads(data)["model"] != ULTRA:
+                return answer(data, cancel)
+            self.sent.append(ULTRA)
+            raise brain._http_error(refused(400, "Function id 'x': DEGRADED function cannot be invoked"))
+
+        brain._post_pooled = post
+        for _ in range(2):
+            self.assertEqual(brain._chat([{"role": "user", "content": "a"}], with_tools=False)["content"], "Here.")
+        self.assertEqual(self.sent, [ULTRA, LIGHTNING, LIGHTNING])
+
+    def test_our_own_bad_request_is_not_the_models_fault(self) -> None:
+        brain = self.brain({})
+        self.assertTrue(brain._http_error(refused(410, "reached its end of life")).model_down)
+        for code, why in ((400, "messages: field required"), (401, ""), (429, "slow down")):
+            self.assertFalse(brain._http_error(refused(code, why)).model_down, code)
 
     def test_a_brain_without_fallbacks_is_unchanged(self) -> None:
         """Groq has no fallback models: its replies are passed on as before."""

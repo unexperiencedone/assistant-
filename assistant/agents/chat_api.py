@@ -580,7 +580,15 @@ class ChatAgent(AgentBackend):
         problems: list[str] = []
         for model in chain:
             body["model"] = model
-            payload = self._post_pooled(json.dumps(body).encode("utf-8"), cancel)
+            try:
+                payload = self._post_pooled(json.dumps(body).encode("utf-8"), cancel)
+            except ChatApiError as exc:
+                # This model is out of service; the next one on the same key may be fine.
+                if not exc.model_down or model == chain[-1]:
+                    raise
+                self._sit_out(model)
+                log.warning("%s is out of service (%s); trying the next model", model, exc)
+                continue
             self._note_usage(payload)
             if "error" in payload and not payload.get("choices"):
                 raise ChatApiError(f"{self.label} error: {payload['error'].get('message', payload['error'])}")
@@ -599,18 +607,22 @@ class ChatAgent(AgentBackend):
             # this one sits out for a while so every request doesn't pay for it first.
             problems.append(f"{model.rsplit('/', 1)[-1]}: {problem}")
             self._usage["garbled"] = self._usage.get("garbled", 0) + 1
-            _DEGRADED[model] = time.time() + 60 * float(getattr(self.settings, "degrade_minutes", 10) or 10)
+            self._sit_out(model)
             log.warning("%s gave a garbled reply (%s); %s", model, problem,
                         "trying the next model" if model != chain[-1] else "no NVIDIA model left")
         error = ChatApiError(f"{self.label}'s replies came back garbled ({'; '.join(problems)}).")
         error.status, error.garbled = 502, True
         raise error
 
+    def _sit_out(self, model: str) -> None:
+        _DEGRADED[model] = time.time() + 60 * float(getattr(self.settings, "degrade_minutes", 10) or 10)
+
     def _fallback_models(self) -> list[str]:
         return [m for m in getattr(self.settings, "fallback_models", None) or [] if m and m != self.settings.model]
 
     def _model_chain(self) -> list[str]:
-        """The main model, then the fallbacks -- minus any sitting out after a garbled reply.
+        """The main model, then the fallbacks -- minus any sitting out after a garbled reply
+        or while the provider has it out of service.
         When every one is sitting out, the main model is tried anyway: a stale mark must
         not leave a brain with nothing to ask."""
         now = time.time()
@@ -690,11 +702,15 @@ class ChatAgent(AgentBackend):
         """Turn an HTTP failure into one sentence a listener can act on."""
         detail = ""
         try:
-            detail = (json.loads(exc.read().decode("utf-8", "replace")).get("error") or {}).get("message", "")
+            reply = json.loads(exc.read().decode("utf-8", "replace"))
+            # NVIDIA's gateway puts its reason in "detail", not in "error".
+            detail = str((reply.get("error") or {}).get("message") or reply.get("detail") or "")
         except Exception:
             pass
         error = ChatApiError(self._http_message(exc.code, detail))
         error.status = exc.code
+        # Gone, missing, broken, or NVIDIA's own 400: "DEGRADED function cannot be invoked".
+        error.model_down = exc.code in (404, 410) or exc.code >= 500 or (exc.code == 400 and "degraded" in detail.lower())
         if exc.code == 429:
             error.retry_after = keypool.retry_seconds(detail, exc.headers.get("Retry-After") if exc.headers else None)
         # Some models now and then emit a tool call the provider won't accept (bad JSON,
@@ -796,6 +812,13 @@ class GroqAgent(ChatAgent):
     label = "Groq"
     api_url = "https://api.groq.com/openai/v1/chat/completions"
 
+    def _extra_body(self) -> dict[str, Any]:
+        # gpt-oss thinks out of the same allowance it answers from: a brainstorm recap spent
+        # 1,000 of its 1,200 tokens deciding and stopped mid-sentence. Talk needs little thought.
+        if self.talk and "gpt-oss" in self.settings.model:
+            return {"reasoning_effort": "low", "max_tokens": max(self.settings.max_tokens, 2000)}
+        return {}
+
 
 class OpenRouterAgent(ChatAgent):
     """OpenRouter: one key, many models, including free ones."""
@@ -851,6 +874,7 @@ def list_models(agent: ChatAgent) -> str:
 class ChatApiError(RuntimeError):
     retry_without_tools = False
     garbled = False             # every model in the chain answered with noise (garble.py)
+    model_down = False          # this model is out of service; another on the same key may not be
     status = 0                  # the HTTP status, when there was one
     retry_after = 0.0           # seconds the provider asked us to wait (429 only)
 
