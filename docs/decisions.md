@@ -29,7 +29,7 @@ or to-dos, and looked for to-dos only in the five newest pages.
 
 **What changed.** Pages edited this week count; list-like pages are read wherever they sit;
 to-dos on pages untouched for 60 days are left out as history. `nova proactive connect-notion`
-takes the key in a hidden box, checks it with Notion and saves it, so it never passes through a
+takes the key just copied (or from a hidden box), checks it with Notion and saves it, so it never passes through a
 conversation. New read-only tool `read_notes`. Pages titled like passwords or banking are never
 opened or named: what is read goes to a free cloud model. With Notion connected, a missing
 notes folder is no longer reported. A key added later is picked up without a restart.

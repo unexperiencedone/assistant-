@@ -46,7 +46,7 @@ From a shell: `nova proactive projects [--all]`, `brief [--facts]`, `goals`, `ad
 |---|---|
 | Gmail | the Gmail API turned on in the Google Cloud project, `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `.env`, then `nova mail auth` |
 | Calendar | `NOVA_CALENDAR_ICS` in `.env` (the private iCal address) |
-| Notion, and the notes in it | an integration from notion.so/my-integrations with access to the pages, then `nova proactive connect-notion` (a hidden box; the key goes to `.env`) |
+| Notion, and the notes in it | an integration from notion.so/my-integrations with access to the pages, then `nova proactive connect-notion` (takes the key you just copied, or asks in a hidden box; it goes to `.env`) |
 | Notes kept as files | `[proactive] notes_folders`: folders of `.md` or `.txt` notes |
 
 From Notion the brief takes pages edited this week, items due within three days, and open

@@ -44,24 +44,34 @@ def build(settings=None):
 
 
 def connect_notion() -> int:
-    """Take the key in a hidden box, check it with Notion, save it to .env, list what it opens.
-    The key is never printed, and never an argument (those are kept in the shell's history)."""
+    """Take the key just copied (else from a hidden box, where pasting failed for the owner on
+    2026-12-19), check it with Notion, save it to .env, list what it opens. The key is never
+    printed, and never an argument (those are kept in the shell's history)."""
     import getpass
     import shutil
     import subprocess
 
+    from ..linux import shell
     from ..paths import APP_DIR
-    from ..secrets_guard import save_to_env
+    from ..secrets_guard import find, save_to_env
     from . import notion
 
-    if shutil.which("zenity"):
+    try:
+        copied = find(shell.clipboard() or "")
+    except Exception:
+        copied = None
+    from_clipboard = copied is not None and copied.env_name == "NOTION_TOKEN"
+    if from_clipboard:
+        token = copied.value
+    elif shutil.which("zenity"):
         asked = subprocess.run(["zenity", "--password", "--title=Paste your Notion integration key"],
                                capture_output=True, text=True, timeout=600)
         token = asked.stdout.strip() if asked.returncode == 0 else ""
     else:
         token = getpass.getpass("Notion integration key (hidden): ").strip()
     if not token:
-        print("No key given; nothing changed.")
+        print("No Notion key on the clipboard and none given; nothing changed. Copy the key (it starts "
+              "with ntn_), then run this again straight away.")
         return 1
     try:
         name = notion.whoami(token)
@@ -69,6 +79,8 @@ def connect_notion() -> int:
         print(f"Not saved: {str(error) if isinstance(error, notion.NotionError) else 'could not reach Notion'}.")
         return 1
     save_to_env(APP_DIR / ".env", "NOTION_TOKEN", token)
+    if from_clipboard:
+        shell.set_clipboard("")      # a key shouldn't wait there for the next paste
     print(f"Connected to Notion as \"{name}\".")
     return notion_pages()
 
