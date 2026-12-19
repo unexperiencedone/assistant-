@@ -142,8 +142,18 @@ class AmbientService:
             "Reply with one short sentence when the file is written."
         )
 
+    def _quiet(self) -> bool:
+        """The cache was last written by the background refresh (today/service.py), not
+        for someone who asked. The canvas opened the briefing over whatever was on screen
+        every 15 minutes until this was told apart (2026-12-19)."""
+        try:
+            data = json.loads(self.path.read_text(encoding="utf-8"))
+            return bool(data.get("background")) and data["background"] == data.get("updated_at")
+        except (OSError, ValueError, AttributeError):
+            return False
+
     def _publish(self) -> None:
         with self._lock:
             self._revision += 1
-            payload = {"revision": self._revision, "status": self._status}
+            payload = {"revision": self._revision, "status": self._status, "quiet": self._status == "idle" and self._quiet()}
         self.bus.publish("ambient", **payload)

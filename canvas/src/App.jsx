@@ -163,20 +163,21 @@ export default function App() {
     setMode(planSteps.length > 0 ? "plan" : "simple");
   }, [planKey, planSteps.length, snapshot?.agent_running, setMode]);
 
-  // A briefing always shows itself. The revision moves when one is asked for and again
+  // A briefing you asked for shows itself; the background refresh only updates it. The revision moves when one is asked for and again
   // when the agent finishes writing the cache, so this covers "brief me" typed here,
   // said out loud, or run as part of some larger request.
   const ambientRevision = snapshot?.ambient?.revision;
+  const ambientQuiet = snapshot?.ambient?.quiet;
   const seenAmbient = useRef(null);
   useEffect(() => {
     if (ambientRevision == null) return;
-    if (!WINDOW && seenAmbient.current != null && ambientRevision > seenAmbient.current) {
+    if (!WINDOW && !ambientQuiet && seenAmbient.current != null && ambientRevision > seenAmbient.current) {
       setBriefing(true);
       setView("canvas");
       setSpace("work");
     }
     seenAmbient.current = ambientRevision;
-  }, [ambientRevision]);
+  }, [ambientRevision, ambientQuiet]);
 
   const moveStep = useCallback((from, to) => {
     fetch("/api/plan/move", {

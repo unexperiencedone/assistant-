@@ -137,7 +137,9 @@ class TodayService:
             heads = (data.get("india") or [])[:3] + (data.get("finance") or [])[:2]
             if heads:
                 briefing["headlines"] = heads
-            briefing["updated_at"] = int(data["updated_at"])
+            # Nobody asked for this one, so the panel takes it without opening itself
+            # (ambient/service.py _quiet). Any other writer moves updated_at on.
+            briefing["updated_at"] = briefing["background"] = int(data["updated_at"])
             self._save(self.briefing_path, briefing)
         except Exception as error:
             self.bus.log(f"Couldn't update the briefing panel: {error}", "warn")

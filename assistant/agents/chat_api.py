@@ -33,6 +33,7 @@ import urllib.error
 import urllib.request
 from typing import Any, Callable, Iterable
 
+from ..research import reply_of
 from ..understanding import GOAL_NOTE
 from ..config import ChatAgentSettings
 from . import keypool
@@ -429,6 +430,7 @@ class ChatAgent(AgentBackend):
 
         retried = False
         delegated = False   # did a real handover actually happen this turn?
+        report = ""         # a finished research report's own reply: said as it is, never retold
         # A cap of 0 means none: the stall watch alone decides when the loop is going
         # nowhere (agents/stall.py). A positive cap still applies, for a provider whose
         # per-minute budget makes a long loop a rate limit (Groq's free tier).
@@ -506,6 +508,9 @@ class ChatAgent(AgentBackend):
                 # What the turn actually cost, from the provider rather than an estimate.
                 # docs/overview.md's "gets cheaper the longer you use it" is only a claim
                 # until something records the number it is about (assistant/routes.py).
+                if report:
+                    text = report
+                    self.history[-1] = {"role": "assistant", "content": text}
                 turn.raw({"usage": dict(self._usage)})
                 turn.close(text, True, time.time() - started)
                 return AgentResult(True, text or "", None, time.time() - started,
@@ -522,6 +527,10 @@ class ChatAgent(AgentBackend):
                     delegated = True
                 result = tool_registry.call(self.context, name, arguments)
                 watch.call(name, arguments, result)
+                if name == "research_report":
+                    report = reply_of(result)
+                elif report:
+                    report = ""      # it went on to do something with the report: that is its to tell
                 # The log and the canvas get the whole result; only the copy that will be
                 # resent on every remaining round is capped.
                 turn.raw({"tool": name, "arguments": arguments, "result": result})

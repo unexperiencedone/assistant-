@@ -75,6 +75,15 @@ class Claim:
     cited: list[int]
 
 
+READY = "The report is ready and open."
+FILE_LINE = "Saved as: "
+
+
+def reply_of(result: str) -> str:
+    """The reply in a finished report's tool result, or "" when it didn't finish."""
+    return result.split(f"\n{FILE_LINE}", 1)[0] if result.startswith(READY) else ""
+
+
 @dataclass
 class Outcome:
     title: str
@@ -86,12 +95,16 @@ class Outcome:
     supported: int
     corrected: int
     unverified: int
+    summary: str = ""            # the report's own checked sentences (checked_summary)
 
     def spoken(self) -> str:
-        checked = (f"{self.claims} claims checked, {self.corrected} corrected"
-                   + (f", {self.unverified} still unverified and marked" if self.unverified else ", all supported"))
-        return (f"Saved and opened '{self.title}' from {self.sources} sources ({checked}). "
-                f"Report: {self.html_path}")
+        """The whole reply. It is said as it stands, never retold by the model: on 2026-12-19
+        a retelling of a checked report added field studies, figures and a table of models
+        that were nowhere in it."""
+        sources = f"{self.sources} source{'s' if self.sources != 1 else ''}"
+        checked = f"I checked {self.claims} claims against {sources}" + (
+            f" and marked the {self.unverified} I couldn't confirm" if self.unverified else ", and all of them held")
+        return f"{READY} {self.summary} {checked}.".replace("  ", " ") + f"\n{FILE_LINE}{self.html_path}"
 
 
 # -- talking to the model ------------------------------------------------------------------
@@ -149,7 +162,7 @@ class Brain:
 
 
 # -- the claims in a report, found by code -------------------------------------------------
-_SENTENCE = re.compile(r"(?<=[.!?])\s+(?=[\[(\"'A-Z0-9])")
+_SENTENCE = re.compile(r"(?<=[.!?])(?<!\bvs\.)(?<!\be\.g\.)(?<!\bi\.e\.)(?<!\bU\.S\.)\s+(?=[\[(\"'A-Z0-9])")
 _SKIP_SECTIONS = ("sources", "fact check", "references")
 
 
@@ -201,6 +214,26 @@ def mark_unverified(markdown: str, sentences: list[str]) -> str:
     return markdown
 
 
+def checked_summary(markdown: str, limit: int = 420) -> str:
+    """The executive summary's sentences that passed the check, without their citations."""
+    found = re.search(r"^>?\s*\*\*Executive summary:\*\*\s*(.+?)(?=\n\s*\n|\Z)", markdown, re.I | re.M | re.S)
+    if not found:
+        return ""
+    text = " ".join(re.sub(r"^>\s?", "", line) for line in found.group(1).splitlines())
+    # The mark follows its sentence's full stop: pull it inside, so it stays with that sentence.
+    text = re.sub(r"([.!?])\s+\*\(unverified\)\*", r" (unverified)\1", text)
+    kept: list[str] = []
+    for sentence in _SENTENCE.split(text):
+        if "(unverified)" in sentence:
+            continue
+        clean = re.sub(r"\s+([.,;])", r"\1", re.sub(r"\s*\[\d+\]|\*\*", "", sentence)).strip()
+        if clean and sum(map(len, kept)) + len(clean) <= limit:
+            kept.append(clean)
+        elif kept:
+            break
+    return " ".join(kept)
+
+
 def replace_section(markdown: str, heading: str, body: str) -> str:
     """Swap one '## heading' section for `body` (appended when absent)."""
     pattern = re.compile(rf"^##\s+{re.escape(heading)}\b.*?(?=^##\s|\Z)", re.I | re.M | re.S)
@@ -215,7 +248,8 @@ class ResearchPipeline:
                  read_file: Callable | None = None, find_file: Callable | None = None,
                  save: Callable | None = None, trace_dir: Path | None = None,
                  max_sources: int = 8, judge_batch: int = 10, workers: int = 3,
-                 progress: Callable[[str, str], None] | None = None) -> None:
+                 progress: Callable[[str, str], None] | None = None,
+                 doing: Callable[[str], None] | None = None) -> None:
         from ..agents import web
         from ..automation import documents, report
 
@@ -230,6 +264,7 @@ class ResearchPipeline:
         self.judge_batch = max(1, judge_batch)
         self.workers = max(1, workers)
         self.progress = progress or (lambda step, text: None)
+        self.doing = doing or (lambda text: None)      # the step in hand, in words, for the screen
         self.trace: dict[str, Any] = {"steps": []}
 
     def _mark(self, step: str, started: float, **facts: Any) -> None:
@@ -512,6 +547,7 @@ class ResearchPipeline:
             markdown = markdown.replace(old, new, 1)
             if new:
                 changed.add(new)
+        markdown = re.sub(r"(?m)^[ \t]*(?:\d+[.)]|[-*+])[ \t]*\n", "", markdown)   # an item whose sentence was deleted
         markdown = re.sub(r"[ \t]{2,}", " ", markdown)
         return markdown, changed
 
@@ -565,7 +601,7 @@ class ResearchPipeline:
     def _metadata(markdown: str, count: int) -> str:
         """The standard's metadata line, by code when the draft left it out."""
         lines = markdown.splitlines()
-        if any(re.search(r"\bdate\b", line, re.I) for line in lines[1:6]):
+        if any(re.search(r"\bdate\b|^\W*\d{4}-\d\d-\d\d\b", line, re.I) for line in lines[1:6]):
             return markdown
         title = next((i for i, line in enumerate(lines) if line.startswith("# ")), 0)
         lines[title + 1:title + 1] = ["", f"*Date: {time.strftime('%Y-%m-%d')} | Sources: {count}*"]
@@ -575,24 +611,35 @@ class ResearchPipeline:
         began = time.time()
         self.trace.update(request=request, started=began)
         try:
+            self.doing("Planning the questions")
             plan = self.plan(request)
+            self.doing(f"Finding sources for {len(plan['questions'])} questions")
             sources = self.gather(plan)
+            self.doing(f"Reading {len(sources)} sources for facts")
             facts, dropped = self.notes(plan, sources)
+            self.doing(f"Writing from {len(facts)} quoted facts")
             markdown = self.draft(request, plan, sources, facts)
+            self.doing("Tidying the layout")
             markdown = self.standard(markdown)
+            self.doing(f"Checking {len(claims_of(markdown))} claims against the sources")
             markdown, checked = self.fact_check(markdown, sources, facts)
+            self.doing("Saving the report")
             markdown = self.assemble(markdown, sources, checked, dropped)
             started = time.time()
             md_path, html_path, notes = self.save(markdown, plan["title"])
             self.trace["standard_left"] = notes
             self._mark("save", started, path=str(html_path))
+            self.doing("")
         except StepFailed as exc:
+            self.doing("")
             self.trace["failed"] = {"step": exc.step, "reason": exc.reason}
             self._write_trace(began)
             raise
         trace_path = self._write_trace(began)
-        return Outcome(plan["title"], md_path, html_path, trace_path, len(sources), checked["claims"],
-                       checked["supported"], checked["corrected"], len(checked["unverified"]))
+        cited = {n for claim in claims_of(markdown) for n in claim.cited}
+        return Outcome(plan["title"], md_path, html_path, trace_path, len(cited) or len(sources), checked["claims"],
+                       checked["supported"], checked["corrected"], len(checked["unverified"]),
+                       checked_summary(markdown))
 
     def _write_trace(self, began: float) -> Path | None:
         if not self.trace_dir:

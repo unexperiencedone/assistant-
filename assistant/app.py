@@ -416,11 +416,13 @@ class VoiceAssistant:
         brain = self.registry.backends.get(getattr(research, "brain", "nvidia")) if research else None
         if research is not None and research.enabled and brain is not None and brain.is_available() \
                 and hasattr(brain, "context"):
+            from .driver.hand import current_task
             from .research import researcher
 
             brain.context.researcher = researcher(
                 brain, research, settings.base_dir, self.local_system,
-                progress=lambda step, text: self.bus.log(f"Research: {step} done ({text})"))
+                progress=lambda step, text: self.bus.log(f"Research: {step} done ({text})"),
+                doing=lambda text: current_task() and self.bus.publish("phase", task=current_task(), phase=text))
 
         # Whose voice: only yours, once it has learned it (assistant/audio/voiceid.py).
         # Building this loads nothing; the model is only opened for a voiceprint.

@@ -6,13 +6,14 @@ import threading
 from pathlib import Path
 from typing import Any, Callable
 
-from .pipeline import Brain, Outcome, ResearchPipeline, StepFailed
+from .pipeline import Brain, Outcome, ResearchPipeline, StepFailed, reply_of
 
-__all__ = ["Brain", "Outcome", "ResearchPipeline", "StepFailed", "researcher"]
+__all__ = ["Brain", "Outcome", "ResearchPipeline", "StepFailed", "reply_of", "researcher"]
 
 
 def researcher(agent: Any, settings: Any, base_dir: Path, local_system: Any = None,
-               progress: Callable[[str, str], None] | None = None) -> Callable[[str], str]:
+               progress: Callable[[str, str], None] | None = None,
+               doing: Callable[[str], None] | None = None) -> Callable[[str], str]:
     """The research_report tool's engine: one pipeline run per request, on its own copy
     of the brain (background key lane), answered in one spoken-length line."""
 
@@ -30,7 +31,7 @@ def researcher(agent: Any, settings: Any, base_dir: Path, local_system: Any = No
             Brain(brain, threading.Event()), find_file=find_file,
             trace_dir=trace_dir if trace_dir.is_absolute() else base_dir / trace_dir,
             max_sources=int(getattr(settings, "max_sources", 8)),
-            judge_batch=int(getattr(settings, "judge_batch", 10)), progress=progress)
+            judge_batch=int(getattr(settings, "judge_batch", 10)), progress=progress, doing=doing)
         try:
             return pipeline.run(request).spoken()
         except StepFailed as exc:

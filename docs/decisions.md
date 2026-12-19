@@ -21,6 +21,36 @@ Entry format:
 
 ---
 
+## 2026-12-19 — A finished report speaks for itself
+
+**Status:** shipped
+
+**Was it broken?** Yes. The research pipeline wrote a careful report on heat pumps from three sources,
+checked 39 claims and marked the 2 it couldn't confirm. The model then "summarised" it out loud with
+field studies in Alaska and Norway, 70–80 % capacity at -25 °C and a table of six models. None of it
+was in the report. The screen also said one unchanging line for ten minutes.
+
+**Decision:** The reply to a finished report is built by code from its own executive summary, keeping
+only sentences that passed the check (`research/pipeline.py checked_summary`, `Outcome.spoken`). The
+chat loop says it as it stands and the model's version is dropped (`chat_api.py`, `reply_of`). When the
+model goes on to do something with the report, its own closing line stands. Each step is shown in words
+("Reading 7 sources for facts", "Checking 39 claims against the sources"). The source count is the
+sources cited, not everything gathered. A list item whose sentence was deleted goes with it, "vs."
+no longer ends a sentence, and a date line is not added twice.
+
+Also: the background weather and news refresh no longer opens the Briefing over what you were doing
+(`ambient` slice `quiet`); a reply keeps its lists and bold on screen, and a permission card is headed by the plain question
+with the exact command under it.
+
+**Evidence:** `tests/test_report_reply.py`; the same request run again on the demo copy.
+
+**Alternatives rejected:** asking the model to add nothing (it had been told); fact-checking the retelling
+(another model call to check text we already have).
+
+**Undo:** remove the `report` variable in `ChatApiAgent.run`.
+
+**Open:** a turn that does more after the report still ends in the model's own words.
+
 ## 2026-12-19 — A question is only the question; a repair replaces its file; a goal is the job
 
 **Status:** shipped

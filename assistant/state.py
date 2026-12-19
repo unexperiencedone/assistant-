@@ -198,7 +198,8 @@ class AppState:
             elif topic == "history":
                 self._set("history", {"revision": d.get("revision", 0), "current": d.get("current")})
             elif topic == "ambient":
-                self._set("ambient", {"revision": d.get("revision", 0), "status": d.get("status", "idle")})
+                self._set("ambient", {"revision": d.get("revision", 0), "status": d.get("status", "idle"),
+                                      "quiet": bool(d.get("quiet"))})
             elif topic == "talk_mode":
                 self._set("talk", {"kind": d.get("kind", ""), "topic": d.get("subject", ""),
                                    "label": d.get("label", ""), "since": d.get("since", 0)})
