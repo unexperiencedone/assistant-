@@ -1,0 +1,64 @@
+import { meta } from "@/lib/docs";
+
+export const metadata = meta("install-ubuntu");
+
+## Before you start
+
+You need Ubuntu with GNOME, which is what Ubuntu installs by default. Nova goes into your home folder, under `~/.local/share/nova`. The only things it adds outside your home folder are Ubuntu packages, and the installer names them before it asks for your password.
+
+## Install
+
+1. [Download Nova-Linux.tar.gz](https://github.com/unexperiencedone/assistant-/releases/latest/download/Nova-Linux.tar.gz).
+
+2. Open a terminal in the folder you saved it to, unpack it, and run the installer:
+
+   ```bash
+   tar -xzf Nova-Linux.tar.gz
+   ./nova-linux/install.sh
+   ```
+
+3. Type your password if it asks. That is for the Ubuntu packages in the table below.
+
+4. Wait for “Done”. The first install downloads Nova’s Python parts and a voice, so it takes a few minutes.
+
+5. **Log out and back in once.** Nova adds a small extension to GNOME, and GNOME only loads a new one when you sign in.
+
+Nova now starts by itself each time you sign in. To start it by hand, run `nova`.
+
+## What the installer does
+
+| Step | What changes |
+|---|---|
+| Ubuntu packages | Installs any of these that are missing: `python3-venv`, `python3-gi`, `python3-dbus`, `at-spi2-core`, `dbus`, `gir1.2-atspi-2.0`, `gir1.2-webkit2-4.1`, `pipewire-bin`, `ffmpeg`, `libnotify-bin` |
+| Nova itself | Copied to `~/.local/share/nova`, with its own Python environment inside |
+| The `nova` command | Added to `~/.local/bin` |
+| GNOME extension | Lets Nova place its windows, type into other apps and draw the pointing ring. Wayland lets no ordinary program do that. |
+| Accessibility | Switched on, so Nova can find buttons by name |
+| Shortcuts | Ctrl+Alt+N, Ctrl+Alt+H and Ctrl+Alt+M, in GNOME’s own keyboard settings |
+| Start at login | A service for your user, called `nova.service` |
+| A local voice | Downloaded once, so Nova can speak without the internet |
+
+## Check that it worked
+
+```bash
+nova linux status
+```
+
+Each line says `ok`, or says what is missing and the command that fixes it. Several lines are optional, like Tailscale for your phone and the Claude and Antigravity command-line tools.
+
+## Update
+
+Download the new version and run `./nova-linux/install.sh` again. Your settings, keys and history stay. If the new version has new settings, its defaults are saved next to yours as `config.new.toml` so you can compare.
+
+## Remove it
+
+Stop it from starting, then move its folder to the Trash:
+
+```bash
+nova autostart remove
+gio trash ~/.local/share/nova
+```
+
+> That folder also holds your keys, history and memory. Once the Trash is emptied, they are gone.
+
+Next, [give Nova a key so it can think](/docs/first-start/).

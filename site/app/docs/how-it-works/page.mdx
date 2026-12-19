@@ -1,0 +1,69 @@
+import { meta } from "@/lib/docs";
+import Journey from "@/components/Journey";
+import System from "@/components/System";
+
+export const metadata = meta("how-it-works");
+
+Nova tries the cheapest way that will work, and moves on only when it doesn’t. Here are three real requests and the ways they went:
+
+<Journey />
+
+## 1. Hearing you
+
+Your microphone is read in short pieces. Whisper, a speech model that runs on your computer, turns a piece into text once you pause. Then there are three quick checks:
+
+- **Was it speech?** Noise and mumbling that Whisper was unsure about are dropped.
+- **Was it you?** If Nova has learned your voice, other voices are dropped.
+- **Was it for Nova?** It has to start with the name, or answer a question Nova just asked.
+
+A half-finished sentence gets a few more seconds before Nova acts on it. Typed requests skip this whole step.
+
+## 2. Choosing who answers
+
+Nova goes down this list and stops at the first one that fits.
+
+| Order | Who | Example | Cost |
+|---|---|---|---|
+| 1 | A built-in command | “Find my résumé”, “stop” | Nothing. No model. |
+| 2 | A saved automation | “Play something relaxing” | Nothing. No model. |
+| 3 | A close match to either | “Could you maybe find the résumé” | Nothing, or one very short model call to sort it |
+| 4 | A free model with tools | “Plan my revision from this PDF” | Part of a free limit |
+| 5 | Claude or Antigravity | “Fix the failing test” | Part of your own plan |
+
+If NVIDIA is down or busy, Groq takes the request. If Claude can’t answer, Antigravity gets it, and the other way round. A model that gets nowhere for three rounds in a row is stopped, and Nova says why.
+
+## 3. Doing it
+
+A model doesn’t act by itself. It asks for a tool, Nova runs the tool, and the result goes back to the model, until the job is done. The tools are things like search the web, read a file, run a command, fill a form or write a document.
+
+Every tool that changes something passes [the rules](/docs/permissions/) on the way. Those rules are ordinary code, so a model can’t talk its way past them.
+
+Two jobs can run at once, each with its own conversation. “Audit the repo, check my mail, then write it up” becomes three steps, and the third waits for the first two.
+
+## 4. Telling you
+
+The answer is shortened for speaking. Commands, links and file paths stay on the screen and are never read aloud. When Nova asks something, it says only the question, and the choices are on the screen.
+
+## The parts
+
+<System />
+
+The parts don’t call each other directly. Each one announces what happened on the event bus, and the others listen for what they need. That is why the panel, the monitor, the main window and your phone always agree.
+
+| Part | What it is | Where in the code |
+|---|---|---|
+| Controller | Decides who answers, and handles your yes | `assistant/controller.py` |
+| Event bus and state | Every change, sent to the windows as small updates | `assistant/events.py`, `state.py` |
+| Agents | The models and the loop that gives them tools | `assistant/agents/` |
+| Job runner | Runs jobs side by side, one lane each | `assistant/agent_runner.py` |
+| Audio | Microphone, speech to text, voice | `assistant/audio/` |
+| Windows | A local web server and a React app | `assistant/ui/`, `canvas/` |
+| Desktop layer | Accessibility, GNOME extension, tray | `assistant/linux/` |
+
+Nova is written in Python. Its windows are a React app, served by Nova itself at `127.0.0.1:8765`. That address is only reachable from your own computer, and every request needs a private code made on the first start.
+
+Everything it stores is in plain files and SQLite databases in the `data` folder.
+
+## It learns what worked
+
+When a job goes well, Nova keeps a short note of how, and gives it to the model next time you ask for something similar. If the same kind of job keeps coming back, [it offers to turn it into an automation](/docs/automations/).

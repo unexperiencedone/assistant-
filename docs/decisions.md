@@ -21,6 +21,38 @@ Entry format:
 
 ---
 
+## 2026-12-19 — The site is a Next.js front page and a full guide
+
+**Status:** shipped
+
+**Was it broken?** Partly. The one-page site explained the idea, but nothing showed how to set Nova up:
+where a key comes from, how Gmail is signed in, where Nova goes when its window closes. The owner asked
+for a proper site with setup, sign-in, the tray, screenshots and the technical side.
+
+**Decision:** `site/` is now Next.js, exported as plain files to GitHub Pages at the same address: a front
+page and 18 guide pages (MDX) with search. Pictures come from a separate demo computer with sample files
+and made-up keys. The map, fonts and mark are copied from the app at build time, so the two can't drift.
+Motion explains things: the map rises to the height of real job times, a request's route skips the stops it
+didn't need, one camera moves over a real desktop. All of it is still with reduced motion on.
+
+**Found by writing the guide, fixed here:**
+- "What are you working on?" matched the identity rule and answered "I'm Nova". It is a status question now.
+- The Windows download had no `extension` folder, so the Chrome add-on couldn't be loaded, and no phone
+  listener to hand out. Both are packed now.
+
+**Evidence:** every documented phrase run through `match_intent`; both added to `tests/data/utterances.jsonl`;
+1,471 tests pass; pages checked at 1440 and 390 px with no console errors or sideways scroll.
+
+**Alternatives rejected:** a docs framework (its look would fight the app's); Vercel (the login on this
+machine belongs to another account).
+
+**Undo:** revert the commit; the workflow builds whatever is in `site/`.
+
+**Open:** the Windows pages describe screens not photographed on Windows. The phone and Google steps were
+written from the code and docs, not walked through on a fresh account.
+
+---
+
 ## 2026-12-19 — A finished report speaks for itself
 
 **Status:** shipped

@@ -1,0 +1,63 @@
+import { meta } from "@/lib/docs";
+import Stages from "@/components/Stages";
+
+export const metadata = meta("automations");
+
+An automation is a saved list of steps that Nova runs without any model. It’s instant, it costs nothing, and it does the same thing every time.
+
+## How one gets made
+
+<Stages items={[
+  ["You ask", "A model works out how to do it, with the tools it has."],
+  ["It comes up again", "After three requests of the same kind, Nova writes the steps down from what really ran. Saying “remember that” does it at once."],
+  ["It’s reviewed", "Code checks the proposal. It’s refused if it needs a yes, repeats itself, or never checks that it worked."],
+  ["You decide", "It waits under Needs you. Nothing runs until you press Keep it, or say “keep that automation”."],
+  ["It runs", "The next time you ask, it answers straight away."]
+]} />
+
+## If one stops working
+
+Apps change. When a step fails, Nova does the job the long way so you still get your answer, then proposes a fix. The fix waits for your yes as well.
+
+Every automation ends in one of three ways, and Nova tells you which:
+
+- **Verified.** The last step looked, and it worked.
+- **Not verified.** It ran, but nothing could check it. Nova says so instead of claiming it worked.
+- **Failed.** A step didn’t work, and a model takes over.
+
+## Write one yourself
+
+Each one is a small text file in the `automations` folder:
+
+```toml
+name = "Calculator demo"
+description = "Adds five and three in the Calculator."
+phrases = ["calculator demo"]
+
+[[steps]]
+do = "open"
+app = "Calculator"
+
+[[steps]]
+do = "wait_window"
+title = "Calculator"
+
+[[steps]]
+do = "click"
+window = "Calculator"
+name = "5"
+```
+
+Nova picks up a new or changed file without a restart. `{word}` in a phrase catches whatever you say there: `phrases = ["play {song}"]`.
+
+| Command | What it does |
+|---|---|
+| `nova macro list` | Every automation and its phrases |
+| `nova macro run "calculator demo"` | Runs one |
+| `nova macro doctor` | Checks that each one can run on this computer |
+
+The [list of steps](https://github.com/unexperiencedone/assistant-/blob/linux-port/automations/README.md) is in the source code.
+
+## Standing jobs
+
+“Every morning, tell me what changed in my projects” is kept as a standing job. Nova runs it on time and stays quiet at night. “What are your standing goals?” lists them.

@@ -1,0 +1,105 @@
+import { meta } from "@/lib/docs";
+import Shot from "@/components/Shot";
+
+export const metadata = meta("accounts");
+
+None of this is needed to start. Each account you connect lets Nova do more, and each can be disconnected on the same screen: **Connections**.
+
+| Account | What Nova can do with it | How you connect |
+|---|---|---|
+| Gmail | Read mail about you, label it, draft replies. Sends only after your yes. | Google sign-in |
+| Calendar | Know what’s on today. Read-only. | A private address you paste |
+| Notion | Read the pages you share with it. Read-only. | A key you paste |
+| Chrome | Use websites as you, with your own sign-ins | A small add-on |
+| Social apps | Show what’s new, and draft posts | Your own Chrome |
+
+## Gmail
+
+Google asks everyone who runs their own mail program to register it. You do this once. It takes a few pages, and it means your mail goes from Google straight to your computer, with nobody in between.
+
+1. Open the [Google Cloud console](https://console.cloud.google.com/) and create a project. Call it anything.
+
+2. Open the [Gmail API page](https://console.cloud.google.com/apis/library/gmail.googleapis.com) and press **Enable**.
+
+3. Open [Google Auth Platform](https://console.cloud.google.com/auth/overview) and press **Get started**. Choose **External**, then add your own address under **Audience**, as a test user.
+
+4. Under **Clients**, create a client of the type **Desktop app**. Google shows you a client ID and a client secret.
+
+5. Add both to the `.env` file in Nova’s folder. On Ubuntu that is `~/.local/share/nova/.env`. On Windows it’s next to `Nova.exe`.
+
+   ```ini
+   GOOGLE_CLIENT_ID=your-client-id
+   GOOGLE_CLIENT_SECRET=your-client-secret
+   ```
+
+6. Restart Nova. In **Connections**, press **Sign in** next to Gmail, or run `nova mail auth`. Google’s page opens in your browser.
+
+7. Google says it hasn’t verified this app. The app is the one you just made, so choose **Advanced**, continue, and accept.
+
+> While your Google project is in testing, Google signs you out every seven days. To stay signed in, press **Publish app** under **Audience**. It’s still only yours.
+
+Nova asks for permission to read, label, draft and send. It can move mail to the Trash after asking you. Google doesn’t let it delete mail for good.
+
+## Calendar
+
+1. In [Google Calendar](https://calendar.google.com/calendar/u/0/r/settings), open **Settings** and choose your calendar on the left.
+2. Scroll to **Integrate calendar** and copy the **Secret address in iCal format**.
+3. In Nova’s **Connections**, press **Connect** next to Calendar and paste it.
+
+Any calendar that gives you an iCal address works. Anyone with that address can read the calendar, so treat it like a password. Reminders you give Nova are kept in Nova, not in this calendar.
+
+## Notion
+
+1. Open [notion.so/my-integrations](https://www.notion.so/my-integrations) and create an integration. Reading content is all it needs.
+2. Copy its secret, press **Connect** next to Notion in Nova, and paste it.
+3. In Notion, open a page you want Nova to read. From the **•••** menu choose **Connections** and add your integration. Pages under it are included.
+
+Nova only sees the pages you add. It skips any page whose title sounds like passwords or banking, but it’s better not to share those.
+
+## Chrome
+
+With this add-on, Nova works in the Chrome you already use, with the sites you’re already signed in to.
+
+1. In Chrome, open `chrome://extensions` and turn on **Developer mode**, at the top right.
+
+2. Press **Load unpacked** and choose the `extension` folder in Nova’s folder. On Ubuntu, press Ctrl+L in the file window and type `~/.local/share/nova/extension`.
+
+3. Pair it. Nova keeps a private code that proves a program is yours. Copy it:
+
+   ```bash
+   cat ~/.local/share/nova/data/nova_token
+   ```
+
+   On Windows, open `data\nova_token` in Notepad.
+
+4. Click Nova’s icon in Chrome’s toolbar, paste the code into **Token**, and press **Save**.
+
+The icon then tells you how things are:
+
+| On the icon | Meaning |
+|---|---|
+| Nothing | Connected |
+| `!` | Nova isn’t running |
+| `?` | Needs the code from step 3 |
+| `•` | Nova is doing something in Chrome right now |
+
+`nova web status` says the same in a terminal. Nova can see that a password, card or one-time code box exists, but never what’s in it.
+
+## Social apps
+
+Nova reads and posts through your own signed-in Chrome, so connect Chrome first. Then, in **Connections**, find the app and press **Check**. If you’re signed out, **Sign in** opens the app’s own page.
+
+Each app has two switches, **Read** and **Post**. A post always waits for your yes to that one post.
+
+| App | How a post goes out |
+|---|---|
+| LinkedIn | By itself after your yes, with LinkedIn’s own sign-in |
+| Reddit, X, Facebook, Threads, Bluesky | Nova writes it in your Chrome, reads it back, then presses Post once |
+| Discord | To one channel, with the channel’s webhook address |
+| Dev.to | By itself after your yes, with a Dev.to key |
+| Instagram, Pinterest | Nova opens it and you finish it, because they need a picture |
+| WhatsApp, Telegram | You pick the chat and press send |
+| Medium, Quora | Nova opens the page with the text on your clipboard |
+| YouTube | Finished videos, through YouTube Studio |
+
+Some of these sites have rules against automation. Reading happens a few times a day for each app you switch on. Leave an app off if you’d rather not.

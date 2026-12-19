@@ -7,6 +7,8 @@
 Say what you want. Nova does it, shows its working on a live canvas, and quietly learns
 the things you repeat so they stop costing anything at all.
 
+**[See it work](https://unexperiencedone.github.io/assistant-/)** · **[Read the guide](https://unexperiencedone.github.io/assistant-/docs/)** · **[Download](https://github.com/unexperiencedone/assistant-/releases/latest)**
+
 <br>
 
 ![Python](https://img.shields.io/badge/Python-3.11-3776AB?style=for-the-badge&logo=python&logoColor=white)

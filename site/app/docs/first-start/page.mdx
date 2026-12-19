@@ -1,0 +1,56 @@
+import { meta } from "@/lib/docs";
+import Shot from "@/components/Shot";
+
+export const metadata = meta("first-start");
+
+Nova does simple things by itself, like finding a file. For everything else it needs a model, which is a service you connect with a key. A key is a long code that tells the service it’s you. Two services give one for free. One is enough.
+
+<Shot name="first" alt="Nova's first screen. A bar at the top says: I can't answer yet, because no AI model is connected. A free Groq key takes a minute. Next to it, a button: Set up connections.">Before there is a key, Nova says so at the top of the first screen. **Set up connections** takes you to the right place.</Shot>
+
+## Get a free key
+
+| Service | Where | What it’s like |
+|---|---|---|
+| **Groq** | [console.groq.com/keys](https://console.groq.com/keys) | The quickest to set up. Answers in about a second. |
+| **NVIDIA** | [build.nvidia.com/settings/api-keys](https://build.nvidia.com/settings/api-keys) | Goes first for nearly everything, including long research. |
+
+With both, Nova uses NVIDIA first and lets Groq take over when NVIDIA is busy. That is the setup I’d recommend.
+
+1. Open one of the links and make an account, or sign in with Google.
+2. Choose the button to create a key. Any name will do.
+3. Copy the key. Most services show it only once.
+
+## Give it to Nova
+
+1. In Nova, open **Connections** from the side menu.
+2. Under **What Nova thinks with**, press **Connect** next to the service.
+3. Paste the key and press **Connect** again.
+
+<Shot name="key" alt="The Connections screen with the NVIDIA row open: a box with the key shown as dots, a Connect button, and a button that says Where to get it.">The key stays hidden while you paste it. **Where to get it** opens the same page as the link above.</Shot>
+
+Nova tries the key with the service before saving it. You’ll see “Groq is connected”, or the service’s reason for saying no. A wrong key is never saved.
+
+<Shot name="brains" h={1123} alt="The list of models in Connections. NVIDIA and Groq say Connected with the last four characters of a key. OpenRouter, Claude and Antigravity say Not connected.">Connected services show only the last four characters of their key. The keys in this picture are made up.</Shot>
+
+## Where the key is kept
+
+The key goes into a file named `.env` in Nova’s own folder, on your computer, and is only sent to the service it belongs to. Nova’s models are never allowed to read that file. If you say or paste a key in conversation by mistake, Nova blanks it before it reaches the history or any model.
+
+To change a key, press **Change**. To stop using a service, remove its key there too.
+
+## The other services in the list
+
+| Service | Sign in with | When it’s used |
+|---|---|---|
+| OpenRouter | A key, free models available | When the first two are busy |
+| Claude | Your own Claude plan. **Sign in** opens Claude Code’s own sign-in, so Nova never sees your password. | Coding and long jobs the free models can’t finish, or when you say “use Claude” |
+| Antigravity | Your Google account, in its own window | Another backup for coding jobs |
+| Fish Audio | A key | A more natural voice. It’s the one in the film. Without it, Nova uses a voice on your computer. |
+
+Claude and Antigravity need their command-line tools installed first. Nova tells you where to get them if they’re missing.
+
+## The first time it listens
+
+The first time Nova uses your microphone, it downloads the part that turns speech into text, about 150 MB. After that, your voice is turned into text on your own computer. No recording is sent anywhere.
+
+Say **“Nova, what can you do?”** If nothing happens, see [When something goes wrong](/docs/troubleshooting/).

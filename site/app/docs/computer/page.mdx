@@ -1,0 +1,70 @@
+import { meta } from "@/lib/docs";
+import Shot from "@/components/Shot";
+
+export const metadata = meta("computer");
+
+Nova has three ways to do things on your computer. It picks the one that fits, and switches if it doesn’t work.
+
+## The terminal
+
+The free models get one terminal session per job, and send it one command at a time. Each command goes through [the rules](/docs/permissions/) before it runs. The model sees the result and decides what’s next.
+
+You can give it a job from your own terminal too, or ask what the rules would say:
+
+```bash
+nova driver "how much free space is in Downloads"
+nova driver --check "rm -rf ~"
+```
+
+The terminal never holds your keys: anything that looks like a secret is removed from it first. Every run is saved in `data/driver/`.
+
+## Buttons in apps
+
+Screen readers work because apps publish a list of their buttons and fields, with names. Nova reads the same list. It presses “Save” because the button is called Save, not because of where it is, so it still works when the window moves.
+
+```bash
+nova ui controls "Calculator" --filter 5
+nova ui click "Calculator" "5"
+```
+
+On Ubuntu, Wayland stops programs from typing into each other or placing windows. Nova’s GNOME extension does those few things and nothing more.
+
+Chrome, VS Code, Spotify and similar apps publish their buttons only if they started after accessibility was switched on. If Nova can’t see any buttons in one, restart that app.
+
+<Shot name="point" w={1080} h={600} alt="Nova ringing the Calculator's main menu button.">The same list lets Nova point. Here it found the button named “Main Menu”.</Shot>
+
+## Web pages
+
+Through [the Chrome add-on](/docs/accounts/), Nova sees a page as a short numbered list:
+
+```text
+Create account
+[1] textbox "Full name" *
+[2] textbox "Email" *
+[3] textbox "Password" =•••
+[7] button "Create account"
+```
+
+It then says “fill 1” or “press 7”. After each action it gets only what changed. That’s much less for a model to read than a whole page, so it’s faster and uses less of your free limit.
+
+## When something doesn’t work
+
+Nova doesn’t try the same thing twice. Each kind of job has a list of ways to try, in order. For a button on a web page:
+
+1. A click from inside the page.
+2. A real mouse click, through Chrome.
+3. The link behind the button, opened directly.
+4. The desktop’s accessibility list.
+
+It remembers which one worked on that site and starts there next time. A button that could send, pay, post or delete is never pressed a second time by itself. You’re told to look first.
+
+## Files
+
+Nova keeps an index of your apps, files and folders, with the ones you use most at the top. Searching it takes about half a second and no model. New files in Downloads, Desktop and Documents show up right away.
+
+```bash
+nova sysindex find "invoice" --ext pdf
+nova sysindex dupes ~/Downloads
+```
+
+The second one lists duplicate files. It never deletes any.

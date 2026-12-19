@@ -1,0 +1,54 @@
+import { meta } from "@/lib/docs";
+
+export const metadata = meta("install-windows");
+
+## Install
+
+1. [Download Nova-Windows.zip](https://github.com/unexperiencedone/assistant-/releases/latest/download/Nova-Windows.zip).
+
+2. Right-click it, choose **Extract All**, and pick a folder you’ll keep, such as `Documents`. Nova runs from that folder, so don’t run it from inside the zip.
+
+3. Open the `Nova` folder and run **Nova.exe**.
+
+4. If Windows shows a blue box that says it protected your PC, choose **More info**, then **Run anyway**. It appears because the program isn’t signed yet. You can compare the download with the [published checksums](https://github.com/unexperiencedone/assistant-/releases/latest/download/SHA256SUMS.txt) first:
+
+   ```powershell
+   Get-FileHash .\Nova-Windows.zip
+   ```
+
+5. Nova’s icon appears in the tray, near the clock. Windows may tuck it behind the small arrow there, so drag it out to keep it in sight. Right-click it and choose **Show canvas** to open the main window.
+
+## Start it with Windows
+
+In a terminal, from the `Nova` folder:
+
+```powershell
+.\nova-cli.exe autostart install
+```
+
+Nova then starts 20 seconds after you sign in. `autostart status` shows whether it’s on, and `autostart remove` turns it off.
+
+## What is in the folder
+
+| File | What it is |
+|---|---|
+| `Nova.exe` | Nova, with its window and tray icon |
+| `nova-cli.exe` | The same program for a terminal. Wherever this guide says `nova`, type `.\nova-cli.exe`. |
+| `config.toml` | Your settings. [Settings](/docs/settings/) explains the useful ones. |
+| `automations` | The saved jobs Nova can run without a model |
+| `extension` | The add-on for Chrome. [Connect your accounts](/docs/accounts/) shows how to add it. |
+| `data` | Your history, schedule and memory. Made on the first start. |
+
+Nova’s log is at `%LOCALAPPDATA%\Nova\nova.log`.
+
+## Update
+
+Close Nova from the tray with **Quit Nova**. Unzip the new version next to the old one, then copy your `.env` file, `config.toml` and `data` folder into it.
+
+## What is different from Ubuntu
+
+> Nova moved to Ubuntu in November 2026 and gets most of its daily use there. Every Windows version is built and started automatically before it’s published, but the pictures in this guide are from Ubuntu.
+
+Pressing buttons in apps uses Windows’ own accessibility tools. Finished Word documents open in Word. Administrator jobs and the rings that point at a button in an app are Ubuntu only.
+
+Next, [give Nova a key so it can think](/docs/first-start/).

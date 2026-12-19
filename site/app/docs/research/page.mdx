@@ -1,0 +1,41 @@
+import { meta } from "@/lib/docs";
+import Stages from "@/components/Stages";
+import Shot from "@/components/Shot";
+
+export const metadata = meta("research");
+
+Ask for research and Nova doesn’t hand the topic to a model and hope. The job runs through fixed steps. The model does the reading and writing, and code checks what can be checked.
+
+## The steps
+
+<Stages items={[
+  ["Plan", "Splits the question into sections and decides what to look for.", "Model"],
+  ["Gather", "Searches the web, and your own files if you point to them. Keeps a set of sources.", "Code"],
+  ["Take notes", "Writes facts down with the exact sentence each one came from.", "Model"],
+  ["Check the quotes", "Looks for each quote in its source. A quote that isn’t there is thrown out.", "Code"],
+  ["Write", "Writes the report from the checked notes only.", "Model"],
+  ["Check the form", "Headings, figures, captions and links follow a written standard.", "Code"],
+  ["Check the facts", "Compares numbers with the sources, then asks a model to judge each claim against its source.", "Code and model"],
+  ["Correct once", "Fixes what failed. Anything still without support is marked in the text.", "Model"],
+  ["Save", "Puts the report in Documents, with the fact check at the end.", "Code"]
+]} />
+
+## What you get
+
+<Shot name="media/report.png" w={900} h={600} alt="The last page of a report with its fact check: which claims were verified and which were not.">The end of the report from the film.</Shot>
+
+The report about heat pumps made 62 claims from 7 sources. Nova found support for 51 of them, some after a correction. The other 11 are marked *(unverified)* where they appear, and listed at the end with the reason. It took 20 minutes.
+
+> “Verified” means that a source Nova read says so. It doesn’t mean the source is right. For anything important, open the links.
+
+## Ask for it well
+
+- Name the question, not just the topic: “whether heat pumps still work below −25 °C”, not “heat pumps”.
+- Say who it’s for and how long it should be, if that matters.
+- To use your own documents, say where they are: “use the PDFs in my Thesis folder”.
+
+A short question gets a quick answer from a search. The full report starts when you ask for research or a report.
+
+## Follow a run
+
+Each run keeps its plan, sources, notes and checks in `data/research/`. In the main window, **Work** shows the step it’s on. If a free model is busy, the writing step can take several minutes. Nova keeps going and tells you when it’s done.

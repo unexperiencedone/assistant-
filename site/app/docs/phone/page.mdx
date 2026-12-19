@@ -1,0 +1,89 @@
+import { meta } from "@/lib/docs";
+
+export const metadata = meta("phone");
+
+There are two separate things here. You can **open Nova from your phone**, and Nova can **use your phone** for things like calls and the torch. You can have either one. Both need Nova running on your computer.
+
+## Tailscale first
+
+Both use [Tailscale](https://tailscale.com/download), a free app that connects your own devices privately. Nova is never put on the public internet.
+
+1. Install Tailscale on your computer and your phone.
+2. Sign in to the same account on both.
+
+## Open Nova on your phone
+
+1. On your computer, let Tailscale pass Nova along:
+
+   ```bash
+   tailscale serve --bg 8765
+   ```
+
+   It prints an address like `https://your-computer.your-network.ts.net`.
+
+2. Read Nova’s private code. This is on Ubuntu. On Windows, open `data\nova_token` in Notepad.
+
+   ```bash
+   cat ~/.local/share/nova/data/nova_token
+   ```
+
+3. On your phone, open the address with the code at the end, once: `https://your-computer.your-network.ts.net/?token=the-code`
+
+4. Choose **Install app** in Chrome’s menu, or **Add to Home Screen** in Safari. The phone stays paired for a year.
+
+> Use `serve`, not `funnel`. `funnel` would put Nova on the public internet.
+
+## Let Nova use your phone
+
+This works on Android. It needs two free apps from F-Droid: [Termux](https://f-droid.org/packages/com.termux/) and [Termux:API](https://f-droid.org/packages/com.termux.api/). Get both from F-Droid. A mix of F-Droid and Play Store versions fails without an error.
+
+1. In Termux, install what the listener needs:
+
+   ```bash
+   pkg update && pkg install python termux-api
+   ```
+
+2. Check it. The phone should buzz:
+
+   ```bash
+   termux-vibrate -d 500
+   ```
+
+3. Fetch Nova’s listener from your computer, with your own address and code, then start it:
+
+   ```bash
+   curl -H "X-Nova-Token: the-code" https://your-computer.your-network.ts.net/api/phone/bridge -o nova_bridge.py
+   termux-wake-lock && python nova_bridge.py
+   ```
+
+4. It prints a code of its own. Put that in Nova’s `.env` file:
+
+   ```ini
+   NOVA_PHONE_TOKEN=the-code-it-printed
+   ```
+
+5. Put the phone’s Tailscale address in `config.toml`, and restart Nova:
+
+   ```toml
+   [phone]
+   enabled = true
+   host = "100.x.y.z"
+   ```
+
+Two Android settings decide whether this keeps working:
+
+- Set Termux’s battery use to **Unrestricted**. Otherwise Android freezes it.
+- Let Termux **display over other apps**. Otherwise Android quietly blocks calls and opening apps while the phone is locked.
+
+## What it can do there
+
+| Say | What happens |
+|---|---|
+| “Find my phone” | It speaks out loud, even when locked |
+| “Torch on” | Turns the light on |
+| “Phone battery” | Tells you the charge |
+| “Open Maps on my phone” | Opens the app |
+| “Text Priya saying running late” | Asks you first, then sends |
+| “Call Priya” | Asks you first, then calls |
+
+The listener knows only a short list of named actions. There is no way to send it a command of any other kind.

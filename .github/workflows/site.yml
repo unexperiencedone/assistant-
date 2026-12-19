@@ -1,9 +1,9 @@
-# The landing page (site/), built and put on GitHub Pages.
+# The site (site/): the front page and the guide, built with Next.js and put on GitHub Pages.
 name: Site
 on:
   push:
     branches: [linux-port, main]
-    paths: ["site/**", "canvas/src/spaces/relief.js", ".github/workflows/site.yml"]
+    paths: ["site/**", "canvas/src/spaces/relief.js", "docs/brand/**", ".github/workflows/site.yml"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -14,14 +14,17 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     environment: { name: github-pages, url: "${{ steps.deploy.outputs.page_url }}" }
+    defaults: { run: { working-directory: site } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 22 }
+        with: { node-version: 22, cache: npm, cache-dependency-path: site/package-lock.json }
+      - run: npm ci --no-audit --no-fund
       # The address people write to is a repository variable its owner sets, never a line in the code.
-      - run: node site/build.mjs
-        env: { NOVA_CONTACT: "${{ vars.NOVA_CONTACT }}" }
+      - run: npm run build
+        env: { NOVA_CONTACT: "${{ vars.NOVA_CONTACT }}", NEXT_TELEMETRY_DISABLED: "1" }
+      - run: touch out/.nojekyll
       - uses: actions/upload-pages-artifact@v3
-        with: { path: site/dist }
+        with: { path: site/out, include-hidden-files: true }
       - id: deploy
         uses: actions/deploy-pages@v4

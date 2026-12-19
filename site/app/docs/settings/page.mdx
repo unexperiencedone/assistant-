@@ -1,0 +1,55 @@
+import { meta } from "@/lib/docs";
+
+export const metadata = meta("settings");
+
+Most things have a switch in the main window. The rest is in one text file, `config.toml`, with a note next to each setting.
+
+| | Ubuntu | Windows |
+|---|---|---|
+| Settings | `~/.local/share/nova/config.toml` | `config.toml`, next to `Nova.exe` |
+| Keys | `~/.local/share/nova/.env` | `.env`, next to `Nova.exe` |
+| Your data | `~/.local/share/nova/data` | `data`, next to `Nova.exe` |
+
+Restart Nova after changing a file.
+
+## Settings people change
+
+| Section | Setting | What it does |
+|---|---|---|
+| `[assistant]` | `wake_word = "nova"` | The name it answers to |
+| `[speech]` | `enabled = true` | `false` turns the microphone off. You type instead. |
+| `[speech]` | `whisper_model = "base.en"` | `small.en` understands more and is slower |
+| `[speech]` | `barge_in = true` | Lets you talk over it |
+| `[voice]` | `engine = "fish"` | `local` always uses the voice on your computer |
+| `[agents]` | `default = "nvidia"` | Which model goes first |
+| `[agents]` | `max_parallel = 2` | Jobs at the same time |
+| `[ui]` | `mode = "widgets"` | `window` opens the main window at the start, `tray` starts hidden |
+| `[ui]` | `hotkey`, `overlay_hotkey`, `monitor_hotkey` | The three shortcuts. On Ubuntu, run `nova linux setup` after changing one. |
+| `[driver]` | `write_roots = []` | Folders where commands may write without asking |
+| `[afterthought]` | `enabled = false` | [Memory](/docs/memory/) |
+| `[phone]` | `enabled = false` | [Your phone](/docs/phone/) |
+| `[today]` | | The place for the weather |
+
+## Commands
+
+On Windows, type `.\nova-cli.exe` instead of `nova`.
+
+| Command | What it does |
+|---|---|
+| `nova` | Starts Nova |
+| `nova --text` | Starts it in the terminal, typed only |
+| `nova linux status` | Checks the setup on Ubuntu |
+| `nova linux setup` | Sets up the desktop parts again |
+| `nova autostart install` | Starts Nova when you sign in. `remove` and `status` too. |
+| `nova permissions` | Lists what Nova may do, and changes it |
+| `nova sysindex find "invoice"` | Finds a file, app or folder |
+| `nova web status` | Is Chrome connected? |
+| `nova ui controls "Files"` | Lists the buttons in an app |
+| `nova macro list` | Lists the automations |
+| `nova driver "..."` | Gives a job to a model in the terminal |
+| `nova schedule add "Standup" --at "tomorrow 10am"` | Adds a reminder |
+| `nova memory search "rollout"` | Searches memory |
+| `nova mail auth` | Signs in to Gmail |
+| `nova proactive brief` | Today’s brief, in text |
+| `nova social` | Which social apps are connected |
+| `nova usage --days 7` | What each model used |

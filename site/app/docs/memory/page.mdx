@@ -1,0 +1,52 @@
+import { meta } from "@/lib/docs";
+import Shot from "@/components/Shot";
+
+export const metadata = meta("memory");
+
+## What stays, and what goes out
+
+| Stays on your computer | Goes to the model you chose |
+|---|---|
+| Your voice. It’s turned into text here. | The words of your request |
+| Your files, index, schedule and history | The parts of files, pages or mail it needs for that request |
+| Memory and activity | Profile sections you’ve marked as visible to it |
+| Keys and passwords | Never sent |
+
+Weather, news, web searches and any account you connect are fetched from those services directly. If you add a Fish Audio key, the text of spoken replies goes there to be turned into a voice.
+
+A free model is run by a company with its own privacy terms. Don’t ask a free model to read something you wouldn’t want to leave your computer.
+
+## Memory
+
+Memory lets Nova recall what you were working on: “what did we decide about the rollout?” It’s off at first. To use it, set this in `config.toml` and restart Nova:
+
+```toml
+[afterthought]
+enabled = true
+```
+
+Then choose the apps. Nova remembers nothing from an app until you switch it on.
+
+| Say | What happens |
+|---|---|
+| “Remember what I do in Chrome” | Starts with that app |
+| “Remember this” | Keeps the window in front of you |
+| “What do you remember about the rollout?” | Answers, with where and when it’s from |
+| “Forget that memory” | Deletes it |
+| “What apps are you watching?” | The current list |
+
+<Shot name="memory" alt="The Memory screen with the list of apps it watches and a button to forget everything.">The Memory screen. “Under the hood” counts its network calls, which stay at zero.</Shot>
+
+### What it keeps
+
+It keeps window titles, the readable text in the window, and what you copy. Password managers, banking and payment pages, sign-in pages and private windows are skipped before anything is read. Passwords, card numbers and one-time codes are stripped from the rest.
+
+Pieces are kept for seven days. Each night, the ones that belong together become a lasting entry, and the others expire. Searching uses a small model that runs on your computer.
+
+## Work history
+
+Every request, with what was done and the result, is kept in `data/history.db`. Open **Work**, then **Sessions**, to read, search or delete it.
+
+## Delete everything
+
+Everything Nova knows is in the `data` folder inside Nova’s own folder. Quit Nova, delete that folder, and it starts fresh. Your keys are in `.env`, next to it.

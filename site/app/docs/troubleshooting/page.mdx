@@ -1,0 +1,78 @@
+import { meta } from "@/lib/docs";
+
+export const metadata = meta("troubleshooting");
+
+Start with this on Ubuntu. It checks every part and names the fix for anything missing:
+
+```bash
+nova linux status
+```
+
+## It doesn’t hear me
+
+- Start with its name. “Open my downloads” is ignored, “Nova, open my downloads” isn’t.
+- Look at the tray icon. A line through it means the microphone is muted.
+- The first time, it downloads about 150 MB before it can understand speech. Give it a few minutes.
+- If it learned your voice and now ignores you, ask by typing “how’s the voice check doing”. “Forget my voice” turns the check off.
+- If the wrong microphone is in use, set `microphone` under `[speech]` to its name as GNOME shows it.
+
+## It hears me but can’t answer
+
+| It says | What to do |
+|---|---|
+| “I can’t answer yet, because no AI model is connected” | [Add a key](/docs/first-start/) |
+| “NVIDIA said no: it refused that key” | Copy the whole key again, or make a new one |
+| A free limit was used up | Wait a minute, or add the second free service so one can stand in for the other |
+| Claude isn’t signed in | Press **Sign in** next to Claude in Connections |
+
+## I can’t find the window
+
+Closing it only hides it. Press Ctrl+Alt+N, or use **Show canvas** in the tray. If there’s no tray icon on Ubuntu:
+
+```bash
+gnome-extensions enable ubuntu-appindicators@ubuntu.com
+```
+
+## Shortcuts, pointing or typing don’t work
+
+Log out and back in once after installing. GNOME loads Nova’s extension only then. If `nova linux status` still says it isn’t running, run `nova linux setup` and sign in again.
+
+## It can’t see the buttons in an app
+
+Chrome, VS Code, Spotify and other apps of that kind need a restart after Nova is first set up. Close the app fully, then open it again.
+
+## Chrome isn’t connected
+
+Look at Nova’s icon in Chrome’s toolbar.
+
+| Icon | Fix |
+|---|---|
+| `!` | Nova isn’t running. Start it. |
+| `?` | Paste the code from `data/nova_token` into the add-on, as in [Connect your accounts](/docs/accounts/) |
+| No icon at all | Open `chrome://extensions` and load the `extension` folder again |
+
+## The page says 401
+
+Nova’s address needs its private code once in each browser. Open `http://127.0.0.1:8765/?token=` with the code from `data/nova_token` added at the end.
+
+## Gmail signed itself out
+
+A Google project that’s still in testing is signed out every seven days. [The Gmail steps](/docs/accounts/) say how to stop that. Then run `nova mail auth` again.
+
+## My phone stopped answering
+
+Android has probably frozen Termux. Set its battery use to Unrestricted and start the listener again with `termux-wake-lock`. If a call or app is reported as opened but nothing happens, allow Termux to display over other apps.
+
+## Read the log
+
+On Ubuntu:
+
+```bash
+journalctl --user -u nova.service -n 80
+```
+
+On Windows, open `%LOCALAPPDATA%\Nova\nova.log`.
+
+## Ask
+
+If none of this helps, [open an issue](https://github.com/unexperiencedone/assistant-/issues). Say what you asked for, what happened, and which system you use. Read the log before you paste it. It can contain the names of your files and what you asked.

@@ -1,0 +1,20 @@
+{
+  "name": "nova-site",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "prepare-files": "node scripts/prepare.mjs",
+    "dev": "node scripts/prepare.mjs && next dev -p 8790",
+    "build": "node scripts/prepare.mjs && next build",
+    "preview": "node scripts/preview.mjs"
+  },
+  "dependencies": {
+    "@mdx-js/loader": "^3.1.1",
+    "@mdx-js/react": "^3.1.1",
+    "@next/mdx": "16.5.3",
+    "next": "16.5.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "remark-gfm": "^4.0.1"
+  }
+}

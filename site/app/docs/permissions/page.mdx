@@ -1,0 +1,64 @@
+import { meta } from "@/lib/docs";
+import Shot from "@/components/Shot";
+
+export const metadata = meta("permissions");
+
+Nova works by itself until a step would change something that matters. Then it asks one short question.
+
+<Shot name="media/ask.png" w={900} h={540} alt="Nova's panel asking: May I move old-packing-list.txt to the Trash? Under it, the exact command and two buttons.">The question is spoken. The exact command and the buttons are on the screen.</Shot>
+
+If you don’t answer, that counts as no.
+
+## Five levels
+
+| Level | For example | What happens |
+|---|---|---|
+| Look | Read a page, search your files | Done |
+| Draft | A plan, a report, a new document | Done, and you’re told |
+| Change | Edit code, run a program it doesn’t know, install something | Asks you once |
+| Outward | Send mail, post, publish | Asks, and reminds you that others will see it |
+| Final | Delete for good, pay, change an account | Waits for you on the screen. A spoken yes isn’t enough. |
+
+## Commands
+
+Every command a free model wants to run is checked by fixed rules first, not by the model. A long command is judged by its strictest part.
+
+| | Which commands |
+|---|---|
+| Runs straight away | Reading and listing files. Opening apps and files. Changing the volume. Writing in its own temporary folder. |
+| Asks first | Deleting, moving or stopping a program. Installing anything. Writing outside its own folders. Saving or pushing code. Any program the rules don’t know. |
+| Never runs | `sudo` and anything like it. Deleting your home folder or everything in a folder. A download piped straight into the shell. Writing to system folders. Reading `.env`, SSH keys or other key files. |
+
+Nova is told to delete by moving to the Trash, so a wrong yes can be undone. A command with `rm` in it deletes for good, and the question says so. The rules are a seat belt, not a locked room: read the command before you say yes.
+
+Jobs you hand to Claude follow Claude Code’s own permission rules instead.
+
+## Administrator jobs on Ubuntu
+
+Nova never uses `sudo` and never stores your password. For the few things that need an administrator, like installing a package, it has a short list of named actions. You say yes to the exact action, then GNOME shows its own password box. Every use is written to a log.
+
+This part is optional and has its own install step. `nova linux status` shows the command.
+
+## Switch abilities off
+
+```bash
+nova permissions
+nova permissions off clipboard
+```
+
+| Permission | What it covers | At first |
+|---|---|---|
+| `window_titles` | Seeing which app is in front | on |
+| `clipboard` | Reading what you copy, for memory. Password manager copies are never read. | on |
+| `screen_text` | Reading the text of the window in front | on |
+| `screenshots` | A still of the screen, or a recording when you ask | on |
+| `keyboard` | Typing into other apps | on |
+| `app_control` | Pressing buttons in other apps | on |
+| `notifications` | Reading notifications, for “what did I miss?” | on |
+| `system_monitor` | Battery, memory, busy programs | on |
+| `media` | Seeing and controlling what’s playing | on |
+| `system_admin` | The named administrator jobs | ask |
+
+“On” means Nova may use it when a feature needs it. Features that watch over time, like memory and activity, also have their own switch, and it starts off.
+
+No model can change a permission. There is no tool for it, on purpose. Only you can, with this command or by saying so.
