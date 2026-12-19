@@ -99,6 +99,8 @@
 {"said": "learn my voice", "expect": {"intent": "voice_enrol"}, "layer": "strict", "note": "history"}
 {"said": "so what exactly am I talking to here?", "expect": {"intent": "identity"}, "layer": "strict", "note": "history"}
 {"said": "who built you", "expect": {"intent": "identity"}, "layer": "strict", "note": "history"}
+{"said": "what are you working on?", "expect": {"action": "nova.status"}, "layer": "strict", "note": "guide"}
+{"said": "what are you", "expect": {"intent": "identity"}, "layer": "strict", "note": "guide"}
 {"said": "are you built on gpt", "expect": {"intent": "identity"}, "layer": "strict", "note": "history"}
 {"said": "what are your standing goals", "expect": {"intent": "goals_list"}, "layer": "strict", "note": "history"}
 {"said": "let's have a talk!", "expect": {"intent": "talk_mode_on"}, "layer": "strict", "note": "history"}

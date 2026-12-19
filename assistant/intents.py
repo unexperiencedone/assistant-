@@ -61,7 +61,8 @@ _RULES: list[tuple[str, re.Pattern[str]]] = [
                           r"|am\s+i\s+(?:your|ur|nova'?s|the)\s+(?:creator|maker|developer|inventor|author|father|dad|founder)\b"
                           r"|did\s+i\s+(?:create|make|build|write|design|develop|code|program|invent)\s+(?:you|u|nova)\b"
                           r"|(?:do\s+you\s+know\s+)?who\s+(?:am\s+i|i\s+am)\b)"),
-        ("identity", r"^(?:so\s+)?(?:who|what)\s+(?:are|r)\s+(?:you|u)\b"
+        # Not "what are you working on?": that asks about the work and got "I'm Nova" (2026-12-19).
+        ("identity", r"^(?:so\s+)?(?:who|what)\s+(?:are|r)\s+(?:you|u)\b(?!\s+(?:working|doing|up\s+to|busy|running)\b)"
                      r"|^what(?:.?s| is)\s+your\s+name\b"
                      r"|^(?:introduce|describe|explain)\s+yourself\b"
                      r"|^tell\s+me\s+about\s+(?:yourself|you)\b"
@@ -155,6 +156,7 @@ _RULES: list[tuple[str, re.Pattern[str]]] = [
         ("status", r"^(?:status|progress)\b"
                    r"|^what'?s\s+(?:the\s+)?(?:status|progress)\b"
                    r"|^what(?:'?s|s| is)? (?:it|the agent|claude|antigravity|groq|nova) doing\b"
+                   r"|^what\s+(?:are|r)\s+(?:you|u)\s+(?:working\s+on|doing|up\s+to|busy\s+with|running)\b(?:\s+(?:now|right\s+now|at\s+the\s+moment))?[.!?]*$"
                    r"|^how'?s it going\b"
                    r"|^are you (?:done|finished|still (?:working|on it|going))\b"
                    r"|\bhow (?:much|far|many)\b[^?]{0,40}\b(?:done|left|along|finished|complete[d]?|remaining)\b"

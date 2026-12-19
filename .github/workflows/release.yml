@@ -48,6 +48,7 @@ jobs:
         run: |
           Remove-Item dist\Nova\data -Recurse -Force -ErrorAction SilentlyContinue
           Copy-Item LICENSE.md, .env.example dist\Nova\
+          Copy-Item extension dist\Nova\ -Recurse   # Chrome loads the add-on from this folder
           Compress-Archive dist\Nova Nova-Windows.zip
       - uses: actions/upload-artifact@v4
         with: { name: windows, path: Nova-Windows.zip, if-no-files-found: error }
