@@ -126,6 +126,7 @@ class Grounding(unittest.TestCase):
     def test_numbers_skip_labels_and_citations(self) -> None:
         self.assertEqual(grounding.numbers("As Figure 2 shows, Venice has 16 channels [3]."), ["16"])
         self.assertEqual(grounding.numbers("12,000 users and 4.50 % growth"), ["12000", "4.5"])
+        self.assertEqual(grounding.missing_numbers("cut by 5\u201315\u202f%", ["It falls 5-15% a season."]), [])
 
     def test_the_wrong_channel_count_is_caught(self) -> None:
         """The AMD report's error, caught by code."""
@@ -142,6 +143,7 @@ class Claims(unittest.TestCase):
 
     def test_headings_diagrams_captions_metadata_and_sources_are_not(self) -> None:
         texts = " ".join(c.text for c in claims_of(REPORT))
+        self.assertEqual(claims_of("# T\n\n2026-12-19 | 6 sources\n"), [])
         for absent in ("Date: 2026", "flowchart", "Figure 1:", "made up", "### Finding"):
             self.assertNotIn(absent, texts)
 

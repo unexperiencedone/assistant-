@@ -184,7 +184,7 @@ def claims_of(markdown: str) -> list[Claim]:
             continue
         if skipping or re.match(r"^\*?_?(figure|table)\s+\d+\s*:", line, re.I):
             continue
-        if index < 6 and line.startswith("*") and re.search(r"date|sources?\b", line, re.I):
+        if index < 6 and re.search(r"date|sources?\b", line, re.I) and re.match(r"\W*(?:date\b|\d{4}-)", line, re.I):
             continue                                   # the metadata line
         if line.startswith("|"):
             cells = [c.strip() for c in line.strip("|").split("|")]

@@ -42,6 +42,10 @@ Also: the background weather and news refresh no longer opens the Briefing over 
 (`ambient` slice `quiet`); a reply keeps its lists and bold on screen, and a permission card is headed by the plain question
 with the exact command under it.
 
+The fact checker also read "15 %" with a narrow no-break space as a number no source has. In one
+report that was 10 of 18 "unverified" marks, and the date line was an 11th; all 11 were false
+(`research/grounding.py _canonical`).
+
 **Evidence:** `tests/test_report_reply.py`; the same request run again on the demo copy.
 
 **Alternatives rejected:** asking the model to add nothing (it had been told); fact-checking the retelling

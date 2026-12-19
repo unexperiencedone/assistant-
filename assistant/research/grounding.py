@@ -55,7 +55,9 @@ def citations(text: str) -> list[int]:
 
 
 def _canonical(number: str) -> str:
-    bare = number.replace(" ", "").rstrip("%")
+    # Any space, not only the plain one: models write "15\u202f%" with a narrow no-break
+    # space, and a true number kept it and matched nothing (2026-12-19: 11 of 18 flags).
+    bare = re.sub(r"\s", "", number).rstrip("%")
     if re.fullmatch(r"\d{1,3}(?:,\d{3})+(?:\.\d+)?", bare):
         bare = bare.replace(",", "")           # 12,000 -> 12000
     bare = bare.replace(",", ".") if re.fullmatch(r"\d+,\d+", bare) else bare
