@@ -570,7 +570,7 @@ class AppShell:
             if self.overlay is None:
                 self.overlay = webview.create_window(
                     self._overlay_title, self._page("overlay"), width=640, height=400,
-                    frameless=True, easy_drag=False, on_top=True, hidden=True, background_color="#0d0d0d")
+                    frameless=True, easy_drag=False, on_top=True, hidden=True, background_color="#c5ccc4")
                 self.overlay.events.closed += self._on_overlay_closed
         if IS_LINUX:
             return 1   # no handle on Wayland: the shell extension finds it by title
