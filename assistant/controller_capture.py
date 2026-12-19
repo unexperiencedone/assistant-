@@ -118,8 +118,8 @@ class CaptureCommands:
 
         A heavy job already running makes this one wait its turn on a thread, rather than
         being dropped: the articles are a standing rule, not a request to forget."""
-        from ..agents.claude_cli import ClaudeCliAgent
-        from ..publish import articles
+        from .agents.claude_cli import ClaudeCliAgent
+        from .publish import articles
 
         settings = getattr(self.settings, "articles", None)
         if settings is None or not settings.enabled:
@@ -154,7 +154,7 @@ class CaptureCommands:
         return f"I'll write the {name} portfolio articles as soon as the job that's running finishes."
 
     def _intent_portfolio_articles(self, _text: str, project: str = "") -> None:
-        from ..publish import video
+        from .publish import video
 
         found = video.project_for(self._showcase(), project.strip())
         if found is None:
@@ -164,8 +164,8 @@ class CaptureCommands:
 
     def _intent_video_project(self, text: str, project: str = "") -> None:
         """A Claude Code session in the Remotion studio makes the video and stages it."""
-        from ..agents.claude_cli import ClaudeCliAgent
-        from ..publish import video
+        from .agents.claude_cli import ClaudeCliAgent
+        from .publish import video
 
         settings = getattr(self.settings, "video", None)
         if settings is None or not settings.enabled:
