@@ -6,6 +6,7 @@ __pycache__/
 *.pyc
 canvas/node_modules/
 build/
+!site/app/docs/build/
 dist/
 .playwright-mcp/
 

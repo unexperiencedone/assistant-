@@ -1,0 +1,70 @@
+import { meta } from "@/lib/docs";
+
+export const metadata = meta("build");
+
+The source code is on [GitHub](https://github.com/unexperiencedone/assistant-), under the PolyForm Noncommercial licence. You can read it, change it and share it for anything noncommercial.
+
+## Run it from source
+
+On Ubuntu, with the packages from [the install page](/docs/install-ubuntu/):
+
+```bash
+git clone https://github.com/unexperiencedone/assistant-.git nova
+cd nova
+python3 -m venv --system-site-packages .venv
+.venv/bin/pip install -r requirements.txt
+.venv/bin/python main.py linux setup
+.venv/bin/python main.py
+```
+
+On Windows, with Python 3.11 or newer:
+
+```powershell
+git clone https://github.com/unexperiencedone/assistant-.git nova
+cd nova
+py -m venv .venv
+.venv\Scripts\pip install -r requirements.txt
+.venv\Scripts\python main.py
+```
+
+For a first look without a microphone or windows, use `main.py --text --no-browser`.
+
+## Change the windows
+
+The windows are a React app in `canvas/`. After a change:
+
+```bash
+cd canvas
+npm install
+npm run build
+```
+
+Nova serves the built files, so reload the window to see it.
+
+## Where to start reading
+
+| If you want to change | Read |
+|---|---|
+| What a phrase does | `assistant/intents.py`, then `_intent_...` in `controller.py` |
+| A tool the models can use | `assistant/agents/tools.py` |
+| What a command may do | `assistant/driver/policy.py` |
+| A screen | `canvas/src/spaces/` |
+| The desktop parts on Ubuntu | `assistant/linux/` and `gnome-shell/` |
+| Why something is the way it is | `docs/decisions.md` |
+
+The `docs/` folder has a longer page for most of these. This site is in `site/`.
+
+## Run the tests
+
+```bash
+.venv/bin/python -m unittest discover -s tests
+.venv/bin/python -m compileall -q assistant
+```
+
+## Package it
+
+A version tag builds both downloads on GitHub, installs and starts each one to check it, and then publishes the release. The steps are in `.github/workflows/release.yml`. To build the Windows folder by hand:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File packaging\build.ps1
+```
