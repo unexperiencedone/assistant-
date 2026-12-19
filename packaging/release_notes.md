@@ -11,6 +11,16 @@ tar -xzf Nova-Linux.tar.gz
 
 Log out and back in once, then run `nova`.
 
+**New in 0.1.1**
+
+- The Windows download now includes the Chrome add-on and the phone helper.
+- If one NVIDIA model is out of service, Nova moves to the next one.
+- Brainstorm recaps are no longer cut off.
+- Opening Nova over an app no longer flashes the screen dark.
+- "What are you working on?" is answered with the work in progress.
+
+There's a [full guide](https://unexperiencedone.github.io/assistant-/docs/) with every feature.
+
 **First start:** open Connections and add a free [Groq](https://console.groq.com/keys) or [NVIDIA](https://build.nvidia.com/settings/api-keys) key. Your keys stay in a file on your computer.
 
 **Off until you turn it on:** activity history, memory, phone control, and anything that posts for you.
