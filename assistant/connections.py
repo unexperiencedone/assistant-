@@ -10,6 +10,10 @@ Two kinds, because that is how the providers work:
               into this process's environment, so it works on the next request with no
               restart (the key pools read the environment every time).
 
+Since 2026-12-19 also the owner's accounts (Gmail, calendar, Notion) and social apps
+(assistant/social): the same screen, the same two kinds, plus a switch for reading and one
+for posting on each social app.
+
 A key never leaves this module again: status shows its last four characters only.
 """
 
@@ -72,6 +76,59 @@ def providers(settings: Any) -> list[Provider]:
                  "https://fish.audio/app/api-keys/", getattr(settings.voice, "fish_key_env", "") or "FISH_API_KEY",
                  "https://api.fish.audio/wallet/self/api-credit", brain=False),
     ]
+
+
+def _calendar_ok(url: str) -> tuple[bool | None, str]:
+    from .today import sources
+
+    if not url.startswith("https://"):
+        return False, "that isn't an https address"
+    text = sources.calendar_text(url)
+    return (True, "") if text else (False, "that address didn't give a calendar")
+
+
+def _notion_ok(key: str) -> tuple[bool | None, str]:
+    from .proactive import notion
+
+    try:
+        notion.whoami(key)
+        return True, ""
+    except notion.NotionError as error:
+        return False, str(error)
+    except Exception:
+        return None, "couldn't reach it"
+
+
+def _webhook_ok(url: str) -> tuple[bool | None, str]:
+    if not url.startswith("https://discord.com/api/webhooks/"):
+        return False, "that isn't a Discord webhook address"
+    return _reads(url, {})
+
+
+def _devto_ok(key: str) -> tuple[bool | None, str]:
+    return _reads("https://dev.to/api/users/me", {"api-key": key})
+
+
+def _reads(url: str, headers: dict[str, str]) -> tuple[bool | None, str]:
+    import requests
+
+    try:
+        code = requests.get(url, headers=headers, timeout=10).status_code
+    except requests.RequestException:
+        return None, "couldn't reach it"
+    return (True, "") if code == 200 else (False, "it refused that") if code in (401, 403, 404) else (None, f"it answered {code}")
+
+
+# id -> (name, .env name, how it is tried, where to get one, what it is for)
+PASTED: dict[str, tuple[str, str, Any, str, str]] = {
+    "calendar": ("Calendar", "NOVA_CALENDAR_ICS", _calendar_ok, "https://calendar.google.com/calendar/r/settings",
+                 "Your events, for the brief and reminders. Paste the calendar's secret iCal address."),
+    "notion": ("Notion", "NOTION_TOKEN", _notion_ok, "https://www.notion.so/profile/integrations",
+               "Your notes, to-dos and project pages. Read-only, and only the pages you share with it."),
+    "discord": ("Discord", "DISCORD_WEBHOOK_URL", _webhook_ok,
+                "https://support.discord.com/hc/en-us/articles/228383668-Intro-to-Webhooks", ""),
+    "devto": ("Dev.to", "DEVTO_API_KEY", _devto_ok, "https://dev.to/settings/extensions", ""),
+}
 
 
 # -- .env --------------------------------------------------------------------------------
@@ -154,8 +211,9 @@ def check_antigravity(executable: str) -> dict[str, Any]:
 
 
 class ConnectionsService:
-    def __init__(self, settings: Any, env_path: Path) -> None:
+    def __init__(self, settings: Any, env_path: Path, social: Any = None) -> None:
         self.settings = settings
+        self.social = social           # assistant.social.SocialService, or None when off
         self.env_path = env_path
         self._lock = threading.Lock()
         self._signin: dict[str, dict[str, Any]] = {}   # id -> last check, with "at"
@@ -186,7 +244,23 @@ class ConnectionsService:
                 row.pop("at", None)
             rows.append(row)
         ready = any(r["brain"] and r.get("connected") for r in rows)
-        return {"providers": rows, "ready": ready}
+        return {"providers": rows, "ready": ready, "accounts": self.accounts(),
+                "social": self.social.rows() if self.social is not None else []}
+
+    def accounts(self) -> list[dict[str, Any]]:
+        """What the brief reads besides the projects and the social apps."""
+        from .mail import gmail
+
+        can = gmail.signed_in()
+        rows = [{"id": "gmail", "name": "Gmail", "kind": "signin", "connected": can,
+                 "role": "Mail about you, for the brief. Drafts and replies wait for your yes.",
+                 "detail": "Reads and writes" if can else "Not signed in."}]
+        for pid in ("calendar", "notion"):
+            name, env, _try, link, role = PASTED[pid]
+            value = os.environ.get(env, "").strip()
+            rows.append({"id": pid, "name": name, "kind": "key", "connected": bool(value), "role": role, "link": link,
+                         "detail": ("Read-only" if value else "Not connected.")})
+        return rows
 
     def _maybe_check(self, pid: str, refresh: bool) -> None:
         with self._lock:
@@ -208,9 +282,35 @@ class ConnectionsService:
             self._checking.discard(pid)
 
     # -- actions -----------------------------------------------------------------------
+    def switch(self, pid: str, what: str, on: bool) -> tuple[bool, str]:
+        return self.social.switch(pid, what, on) if self.social is not None else (False, "Social apps are turned off.")
+
+    def look(self, pid: str) -> tuple[bool, str]:
+        """Check one social app in the owner's Chrome now."""
+        from .social.platforms import BY_ID
+
+        if self.social is None or pid not in BY_ID:
+            return False, "I don't know that app."
+        row = self.social.check(pid)
+        if row["why"]:
+            return False, f"Couldn't look: {row['why']}."
+        name = BY_ID[pid].name
+        return bool(row["signed_in"]), {True: f"Signed in to {name}.", False: f"You're signed out of {name} in Chrome.",
+                                        None: f"{name} opened, but I can't tell if you're signed in."}[row["signed_in"]]
+
     def save_key(self, pid: str, key: str) -> tuple[bool, str]:
         p = self._provider(pid)
         key = (key or "").strip().strip('"').strip("'")
+        if pid in PASTED:
+            name, env, try_it, _link, _role = PASTED[pid]
+            if len(key) < 8 or any(c.isspace() for c in key):
+                return False, "That doesn't look right. Paste the whole thing."
+            accepted, why = try_it(key)
+            if accepted is False:
+                return False, f"Not saved: {why}."
+            write_env(self.env_path, env, key)
+            os.environ[env] = key
+            return True, f"{name} is connected." if accepted else f"Saved, but I couldn't check it: {why}."
         if p is None or p.kind != "key":
             return False, "That isn't something that takes a key."
         if len(key) < 8 or any(c.isspace() for c in key):
@@ -226,6 +326,10 @@ class ConnectionsService:
 
     def remove_key(self, pid: str) -> tuple[bool, str]:
         p = self._provider(pid)
+        if pid in PASTED:
+            write_env(self.env_path, PASTED[pid][1], None)
+            os.environ.pop(PASTED[pid][1], None)
+            return True, f"{PASTED[pid][0]} is disconnected."
         if p is None or p.kind != "key":
             return False, "That isn't something that takes a key."
         write_env(self.env_path, p.env, None)
@@ -235,6 +339,15 @@ class ConnectionsService:
     def sign_in(self, pid: str) -> tuple[bool, str]:
         """Open the CLI's own sign-in in a console window: the browser step and any
         prompts belong to the provider, not to Nova."""
+        from .social.platforms import BY_ID
+
+        if pid == "gmail":
+            from .mail import gmail
+
+            threading.Thread(target=gmail.sign_in, name="gmail-sign-in", daemon=True).start()
+            return True, "Google's page opened in your browser. Accept it there, then come back."
+        if pid in BY_ID and self.social is not None:
+            return self.social.sign_in(pid)
         p = self._provider(pid)
         if p is None or p.kind != "signin":
             return False, "That isn't something you sign in to."

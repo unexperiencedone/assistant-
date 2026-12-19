@@ -96,7 +96,7 @@ def notion(now: float) -> list[dict[str, Any]]:
 
 
 def collect(now: float | None = None, agenda: Any = None, notes_folders: list[str] | None = None,
-            with_mail: bool = True) -> dict[str, dict[str, Any]]:
+            with_mail: bool = True, social: Any = None) -> dict[str, dict[str, Any]]:
     now = now or time.time()
     jobs: dict[str, Callable[[], list[dict[str, Any]]]] = {
         "calendar": lambda: calendar(now, agenda),
@@ -106,6 +106,8 @@ def collect(now: float | None = None, agenda: Any = None, notes_folders: list[st
 
     if notes_folders or not api.available():     # with Notion connected, the notes are there
         jobs["notes"] = lambda: notes(now, list(notes_folders or []))
+    if social is not None:
+        jobs["social"] = social.context     # as last read: a brief never waits for a browser
     if with_mail:
         jobs["mail"] = lambda: mail(now)
     with ThreadPoolExecutor(max_workers=4) as pool:

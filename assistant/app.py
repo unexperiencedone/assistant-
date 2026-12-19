@@ -234,6 +234,12 @@ class VoiceAssistant:
                                                    self.bus, ask=free_writer(self.registry),
                                                    notify=self._tray_note)
 
+        self.social = None
+        if settings.social.enabled:
+            from .social import SocialService
+
+            self.social = SocialService(data_path("data/social.json"), self.bus,
+                                        getattr(self.publisher, "gate", None), settings.social.read_every_hours)
         self.server = None
         if settings.ui.web_dashboard or self.mode != "browser":
             from .ui import auth
@@ -396,7 +402,7 @@ class VoiceAssistant:
             delegate=self._delegate_to_claude, delegate_agy=self._delegate_to_agy,
             workspace=settings.workspace,
             runner=self.runner, capture=self.capture, publisher=self.publisher, goals=self.goals,
-            schedule=self.schedule, afterthought=self.afterthought, proactive=self.proactive,
+            schedule=self.schedule, afterthought=self.afterthought, proactive=self.proactive, social=self.social,
             watcher=self.watcher,
             skills=installed_skills, skill_limit=settings.skills.read_limit,
             capture_settings=settings.capture, orchestrator=self.orchestrator, plan=self.plan,
@@ -496,7 +502,7 @@ class VoiceAssistant:
 
             # Keys go where load_settings reads them from: next to config.toml.
             env_dir = getattr(settings, "base_dir", None) or APP_DIR
-            self.server.connections = ConnectionsService(settings, Path(env_dir) / ".env")
+            self.server.connections = ConnectionsService(settings, Path(env_dir) / ".env", social=self.social)
         self._wire_clarify()
         self._greeting = threading.Lock()
         if self.local_system:
@@ -801,6 +807,8 @@ class VoiceAssistant:
                 self.goals.stop()
             if self.proactive:
                 self.proactive.stop()
+            if self.social:
+                self.social.stop()
             if self.schedule:
                 self.schedule.stop()
             if self.afterthought:
@@ -1124,7 +1132,10 @@ class VoiceAssistant:
             self.today.start()
         self.needs_you.proactive = self.proactive
         self.needs_you.start()
+        if self.social:
+            self.social.start()
         if self.proactive:
+            self.proactive.social = self.social
             self.proactive.start()
         if self.publisher is not None:
             self.publisher.notify = self._tray_note

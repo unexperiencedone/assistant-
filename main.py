@@ -218,6 +218,10 @@ def main(argv: list[str] | None = None) -> int:
         from assistant.persona.__main__ import main as drift_main
 
         return drift_main(argv[1:])
+    if argv and argv[0] == "social":
+        from assistant.social.__main__ import main as social_main
+
+        return social_main(argv[1:])
     if argv and argv[0] == "proactive":
         from assistant.proactive.__main__ import main as proactive_main
 

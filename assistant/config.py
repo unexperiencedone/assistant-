@@ -495,6 +495,13 @@ class AfterThoughtSettings:
 
 
 @dataclass
+class SocialSettings:
+    """Social apps, read and posted to through the owner's own Chrome (docs/social.md)."""
+    enabled: bool = True
+    read_every_hours: float = 4      # each switched-on app, in a background tab that closes itself
+
+
+@dataclass
 class ProactiveSettings:
     """Acting first, from the projects that are really active (docs/proactive.md)."""
     enabled: bool = True
@@ -742,6 +749,7 @@ class Settings:
     commands: CommandSettings = field(default_factory=CommandSettings)
     driver: DriverSettings = field(default_factory=DriverSettings)
     proactive: ProactiveSettings = field(default_factory=ProactiveSettings)
+    social: SocialSettings = field(default_factory=SocialSettings)
     # Folder containing config.toml; relative paths in the config resolve against it.
     base_dir: Path = field(default_factory=lambda: APP_DIR)
 

@@ -363,6 +363,14 @@ class ExtensionBrowser:
     def read_text(self, limit: int = 3000, ref: Any = None, **target: str) -> str:
         return self._call("read", limit=limit, **_target(ref, **target)).get("text", "")
 
+    def peek(self, url: str, limit: int = 4000, settle: int = 3500) -> dict[str, Any]:
+        """One page read in its own background tab, which is closed again."""
+        return self._call("peek", _wait=60, url=url, limit=limit, settle=settle)
+
+    def close(self) -> str:
+        """Close the tab Nova is working in, if Nova opened it."""
+        return self._call("close").get("page", "")
+
     def back(self) -> str:
         return self._call("back").get("page", "")
 

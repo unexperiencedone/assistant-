@@ -271,6 +271,7 @@ const METHODS = {
   async open({ url, new_tab = false, limit, background = false, reuse_host = false }) {
     if (!/^https?:\/\//.test(url || '')) throw new Error('Give a full http or https URL.');
     let tab = null;
+    let made = false;
     if (reuse_host) {
       const host = new URL(url).host;
       tab = (await chrome.tabs.query({})).find((t) => { try { return new URL(t.url).host === host; } catch (_) { return false; } }) || null;
@@ -280,13 +281,44 @@ const METHODS = {
       tab = await chrome.tabs.create({ url, active: false });
     } else {
       if (!new_tab) { try { tab = await currentTab({}); } catch (_) { /* none yet */ } }
+      made = !tab;
       tab = tab ? await chrome.tabs.update(tab.id, { url, active: true }) : await chrome.tabs.create({ url, active: true });
       await chrome.windows.update(tab.windowId, { focused: true });
     }
-    await chrome.storage.session.set({ tabId: tab.id });
+    const { opened = [] } = await chrome.storage.session.get('opened');
+    await chrome.storage.session.set({ tabId: tab.id, opened: made ? [...opened.slice(-19), tab.id] : opened });
     await sleep(300);  // let the navigation start, so "complete" means the new page
     await loaded(tab.id);
     return page(tab.id, 'snapshot', { limit });
+  },
+
+  // Read one page without touching what the owner is doing: its own background tab, closed
+  // again whatever happens, and never the tab Nova is working in (assistant/social).
+  async peek({ url, limit = 4000, settle = 3500 }) {
+    if (!/^https:\/\//.test(url || '')) throw new Error('Give a full https URL.');
+    const tab = await chrome.tabs.create({ url, active: false });
+    try {
+      await sleep(300);
+      await loaded(tab.id);
+      await sleep(Math.min(Number(settle) || 0, 10000));   // these pages fill themselves in after "complete"
+      const { text } = await page(tab.id, 'read', { limit });
+      const [res] = await chrome.scripting.executeScript({
+        target: { tabId: tab.id },
+        func: () => !!document.querySelector('input[type=password], input[autocomplete~="username"], canvas[aria-label*="scan" i], [data-ref] canvas'),
+      });
+      const now = await chrome.tabs.get(tab.id);
+      return { title: now.title || '', url: now.url || '', text: text || '', login: !!(res && res.result) };
+    } finally {
+      try { await chrome.tabs.remove(tab.id); } catch (_) { /* the owner closed it first */ }
+    }
+  },
+
+  // Close the tab Nova is working in, only if Nova opened it: never one of the owner's.
+  async close() {
+    const { tabId, opened = [] } = await chrome.storage.session.get(['tabId', 'opened']);
+    if (!opened.includes(tabId)) throw new Error('Nova did not open that tab, so it stays open.');
+    await chrome.tabs.remove(tabId);
+    return { page: 'Closed.' };
   },
 
   async back(params) {

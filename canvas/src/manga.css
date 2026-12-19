@@ -100,6 +100,7 @@ body { font: 400 15px/1.55 var(--text); color: var(--pen); }
 .m-btn.spot { background: var(--spot); border-width: 3px; }
 .m-btn.spot:hover:not(:disabled) { background: var(--pen); color: var(--spot); }
 .m-btn:disabled { border-style: dashed; color: var(--faint); cursor: not-allowed; }
+.m-btn.spot:disabled { background: var(--paper); }
 .m-btn .m-key { height: 20px; min-width: 22px; font-size: 11px; border-bottom-width: 3px; }
 .m-head { display: flex; align-items: baseline; gap: 12px; margin: 0 0 12px; }
 .m-head h2 { margin: 0; font: 900 24px/1 var(--text); letter-spacing: -.02em; color: var(--pen); text-transform: none; }
@@ -150,16 +151,45 @@ body { font: 400 15px/1.55 var(--text); color: var(--pen); }
 .m-quest details p { margin: 6px 0 0; white-space: pre-wrap; max-height: 160px; overflow: auto; border: 2px solid var(--pen); background: #fff; padding: 8px 10px; }
 .m-said-back { font: 600 15px var(--pencil); margin-top: 8px; }
 
-/* Connections (You · Connections): one panel per brain or key, the same quest grammar. */
-.m-conns { max-width: 1100px; }
+/* Connections (You · Connections): one ruled ledger, the same three answers on every row:
+   is it connected, what does Nova take from it, what may Nova do there. */
+.m-conns { max-width: 1180px; padding-bottom: 32px; }
+.m-conns > .m-conn-note { margin-top: 22px; }
 .m-conn-first { margin: 0 0 18px; max-width: 720px; }
-.m-conn-group { margin: 22px 0 10px; font: 900 13px var(--text); letter-spacing: .14em; text-transform: uppercase; color: var(--pen-2); }
-.m-conn-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); gap: 18px; }
-.m-conn { padding: 16px 18px 18px; }
-.m-conn .row { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
-.m-conn h3 { margin: 0; font: 900 20px/1.2 var(--text); letter-spacing: -.01em; }
-.m-conn .role { margin: 8px 0 6px; font: 600 14.5px/1.5 var(--text); }
-.m-conn .detail { margin: 0; font: 500 12.5px var(--mono, "IBM Plex Mono", monospace); color: var(--pen-2); overflow-wrap: anywhere; }
+.m-ledger-head { display: flex; align-items: baseline; gap: 10px; margin: 34px 0 10px; font: 900 22px/1.2 var(--text); letter-spacing: -.01em; }
+.m-ledger-head span { font: 500 17px var(--sfx); }
+.m-ledger-head small { margin-left: auto; font: 700 13.5px var(--text); letter-spacing: 0; color: var(--pen-2); font-variant-numeric: tabular-nums; }
+.m-ledger { list-style: none; margin: 0; padding: 0; border: 3px solid var(--pen); }
+.m-ledger-row { display: grid; grid-template-columns: 190px minmax(0, 1fr) auto; gap: 6px 24px; align-items: center; padding: 13px 16px; }
+.m-ledger-row + .m-ledger-row { border-top: 2px solid var(--pen); }
+.m-ledger-row:not(.on) { background: var(--paper-2); }
+.m-ledger-row h4 { margin: 0; font: 900 17px/1.25 var(--text); }
+.m-ledger-row .state { margin: 2px 0 0; font: 700 13px/1.35 var(--text); color: var(--pen-2); }
+.m-ledger-row .what { display: grid; gap: 4px 24px; }
+.m-ledger.social .m-ledger-row { grid-template-columns: 190px minmax(0, 1fr) 226px; }   /* fixed, so the switches line up down the page */
+.m-ledger.social .what { grid-template-columns: 1fr 1fr; align-items: start; }
+.m-ledger-row .what p { margin: 0; font: 500 14.5px/1.45 var(--text); text-wrap: pretty; }
+.m-ledger-row .what .detail { font-size: 13px; color: var(--pen-2); overflow-wrap: anywhere; }
+.m-ledger-row .right { display: flex; gap: 12px; align-items: flex-start; min-width: 0; }
+.m-ledger-row .right p { font-size: 13.5px; min-width: 0; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.m-ledger-row .right b { display: block; font-weight: 900; }
+.m-ledger-row .side { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; max-width: 250px; }
+.m-ledger-row .side a.m-btn { text-decoration: none; }
+.m-ledger-row > .m-conn-acts, .m-ledger-row > .m-said-back { grid-column: 2 / -1; margin: 4px 0 0; }
+/* The switch: a square slot, the block of ink is where it is set. The word says it too. */
+.m-switch { position: relative; flex: none; width: 58px; height: 26px; padding: 0; border: 2px solid var(--pen); background: #fff; color: var(--pen); cursor: pointer; font: 900 12px/22px var(--text); text-align: right; }
+.m-switch span { display: block; padding: 0 7px; }
+.m-switch::before { content: ""; position: absolute; inset: 2px auto 2px 2px; width: 18px; background: var(--pen); transition: transform 160ms var(--ease-ink); }
+.m-switch[aria-checked="true"] { background: var(--pen); color: var(--paper); text-align: left; }
+.m-switch[aria-checked="true"]::before { background: var(--paper); transform: translateX(32px); }
+.m-switch:disabled { cursor: progress; border-style: dashed; }
+@media (max-width: 1020px) {
+  .m-ledger-row, .m-ledger.social .m-ledger-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .m-ledger-row .what { grid-column: 1 / -1; grid-row: 2; }
+  .m-ledger-row > .m-conn-acts, .m-ledger-row > .m-said-back { grid-column: 1 / -1; }
+}
+@media (max-width: 640px) { .m-ledger.social .what { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { .m-switch::before { transition: none; } }
 .m-conn-acts { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; align-items: center; }
 .m-conn-acts a.m-btn { text-decoration: none; }
 .m-conn-key { display: flex; flex: 1 1 100%; border: 3px solid var(--pen); background: #fff; }
@@ -171,7 +201,7 @@ body { font: 400 15px/1.55 var(--text); color: var(--pen); }
    structure, so the frame is blue; the one action stays plain ink, not spot pink. */
 .m-unaddressed { position: relative; display: flex; align-items: center; gap: 12px; margin: 18px 14px 12px; padding: 10px 12px; border: 2px solid var(--guide); background: var(--paper); }
 .m-unaddressed q { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-style: italic; }
-.m-conn-note { margin: 22px 0 0; font: 600 13px var(--text); color: var(--pen-2); max-width: 70ch; }
+.m-conn-note { margin: 0 0 12px; font: 600 13px var(--text); color: var(--pen-2); max-width: 70ch; }
 .m-today { grid-column: 1 / -1; display: grid; grid-template-columns: 300px 1fr; gap: 22px; align-items: center; }
 .m-running { padding: 10px 14px; min-height: 58px; }
 .m-running b { font: 900 14px var(--text); display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

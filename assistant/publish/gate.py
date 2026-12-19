@@ -208,6 +208,7 @@ KINDS = {
     "instagram_post": "an Instagram post",
     "youtube_video": "a YouTube video",
     "outreach_email": "an email",
+    "social_post": "a post",
 }
 
 

@@ -21,6 +21,29 @@ Entry format:
 
 ---
 
+## 2026-12-19 — Social apps: the same two rights for each, through the owner's own Chrome
+
+**Why.** The owner asked for "every social app", all with posting rights and all feeding the
+proactive context. Reddit's feeds and new API keys ended in late 2026 (a real feed answered "Not
+Found"), so an API for each was never going to cover it.
+
+**What changed.** New package `assistant/social/` (docs/social.md): 15 apps in one table, a Read
+and a Post switch each. Reading uses a new extension call, `peek`: a background tab that is
+closed again. Posting is a draft in the existing gate; after a yes Nova fills the app's
+composer, reads the text back, and presses its button once. Chats give an unread count only.
+The brief gets what was last read, never waits for a browser, and is told that strangers'
+posts aren't news. You > Connections is now one ledger: accounts, social apps, brains, voice.
+
+**A mistake worth keeping.** The first sign-in check ran outside Nova, where the browser helper
+falls back to Playwright, and opened signed-out pages in a strange window. Social code asks for
+the owner's Chrome by name and fails without it; a test holds that.
+
+**Evidence.** All 15 read live in 80 s. A Reddit post was filled in live up to the button, which
+was found and not pressed.
+
+**Undo.** `[social] enabled = false`. **Open.** No post has been pressed live on any app. X,
+Facebook, Threads and Bluesky were signed out, so their composers are untested.
+
 ## 2026-12-19 — Important mail is mail about the owner, not mail with the words in it
 
 **Why.** The brief opened with "urgent job alerts" and a college advert, ahead of a blocked

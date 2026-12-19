@@ -363,7 +363,9 @@ class DashboardServer:
             pid = str(body.get("id", ""))
             calls = {"key": lambda: self.connections.save_key(pid, str(body.get("key", ""))),
                      "remove": lambda: self.connections.remove_key(pid),
-                     "signin": lambda: self.connections.sign_in(pid)}
+                     "signin": lambda: self.connections.sign_in(pid),
+                     "check": lambda: self.connections.look(pid),
+                     "switch": lambda: self.connections.switch(pid, str(body.get("what", "")), bool(body.get("on")))}
             if action not in calls:
                 return JSONResponse({"ok": False, "said": "Unknown action."}, status_code=404)
             # Trying a key is a network round trip: never on the event loop.

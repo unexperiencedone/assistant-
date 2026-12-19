@@ -39,8 +39,13 @@ def build(settings=None):
 
     bus = EventBus()
     bus.subscribe("log", lambda event: print("  ·", event.data.get("text", "")))
-    return ProactiveService(settings.proactive, APP_DIR / "data", bus, compose=compose, brain=brain, web=web,
-                            agenda=agenda)
+    service = ProactiveService(settings.proactive, APP_DIR / "data", bus, compose=compose, brain=brain, web=web,
+                               agenda=agenda)
+    if settings.social.enabled:
+        from ..social import SocialService
+
+        service.social = SocialService(APP_DIR / "data/social.json", bus)
+    return service
 
 
 def connect_notion() -> int:

@@ -392,6 +392,12 @@ watch_all = true
 deny_apps = ["whatsapp", "instagram"]
 deny_titles = ['\bwhatsapp\b', '\binstagram\b', 'web\.whatsapp\.com', 'instagram\.com']
 
+[social]
+# Reddit, LinkedIn, X and the rest (docs/social.md): what is new there feeds the brief, and
+# drafts wait for your yes. Which apps may be read or posted to: You > Connections.
+enabled = true
+read_every_hours = 4      # only while your Chrome is open; background tabs that close themselves
+
 [proactive]
 # Nova acting first, from the projects you really opened or changed lately (docs/proactive.md).
 # data/projects.json is the directory; data/objectives.json your long-term goals. On a goal it

@@ -42,6 +42,7 @@ class ToolContext:
     goals: Any = None                 # assistant.goals.GoalsService
     schedule: Any = None              # assistant.schedule.ScheduleService
     proactive: Any = None             # assistant.proactive.ProactiveService
+    social: Any = None                # assistant.social.SocialService
     afterthought: Any = None          # assistant.afterthought.AfterThoughtService
     skills: dict = field(default_factory=dict)   # name -> agents.skills.Skill
     skill_limit: int = 6000
@@ -751,7 +752,12 @@ def stop_recording(ctx: ToolContext) -> str:
     return message
 
 
-def draft_post(ctx: ToolContext, platform: str, text: str) -> str:
+def social_news(ctx: ToolContext, app: str = "") -> str:
+    """What is new for the owner on one social app (looked at now) or on all (as last read)."""
+    return ctx.social.whats_new(app) if ctx.social is not None else "Social apps are turned off in the config."
+
+
+def draft_post(ctx: ToolContext, platform: str, text: str, title: str = "", community: str = "") -> str:
     """Write a post and stage it for approval. This never sends anything.
 
     There is deliberately no tool for approving a draft. The gate in front of everything
@@ -760,6 +766,8 @@ def draft_post(ctx: ToolContext, platform: str, text: str) -> str:
     """
     if ctx.publisher is None:
         return "Publishing is turned off in the config."
+    if ctx.social is not None:
+        return ctx.social.draft(platform, text, title, community)
     wanted = (platform or "").strip().lower()
     if wanted.startswith("linkedin"):
         return ctx.publisher.draft_linkedin(text)
@@ -1061,6 +1069,9 @@ TOOLS: dict[str, tuple[Callable[..., str], dict]] = {
         "post_project", "Draft a LinkedIn post about one of the user's coding projects, read from its repo "
         "(README, git history, code). Leave project empty for the newest one not yet posted. Sends nothing.",
         {"project": STRING}, [])),
+    "social_news": (social_news, _schema(
+        "social_news", "What is new for the user on a social app (notifications; unread count only for chats). "
+        "No app gives all of them as last read.", {"app": STRING}, [])),
     "read_notes": (read_notes, _schema(
         "read_notes", "Read the user's own notes in Notion: to-do list, journal, project pages. Matches page titles only; "
         "no title lists the latest.", {"title": {"type": "string"}}, [])),
@@ -1095,8 +1106,11 @@ TOOLS: dict[str, tuple[Callable[..., str], dict]] = {
     "stop_recording": (stop_recording, _schema(
         "stop_recording", "Stop and save the screen recording.", {}, [])),
     "draft_post": (draft_post, _schema(
-        "draft_post", "Write a linkedin or instagram post and stage it for approval. Does not publish.",
-        {"platform": {"type": "string", "enum": ["linkedin", "instagram"]}, "text": STRING},
+        "draft_post", "Draft a post for a social app and stage it for approval. Does not publish. Reddit needs title and "
+        "community; devto needs title.",
+        {"platform": {"type": "string", "enum": ["linkedin", "reddit", "x", "facebook", "instagram", "threads", "bluesky",
+                                                 "discord", "whatsapp", "telegram", "medium", "devto", "quora", "pinterest"]},
+         "text": STRING, "title": STRING, "community": STRING},
         ["platform", "text"])),
     "active_projects": (active_projects, _schema(
         "active_projects", "The user's projects opened or changed in the last 7 days: branch, uncommitted work, last "
@@ -1158,6 +1172,8 @@ CORE = {
 # was eating a fifth of it before a word of the request was sent. Matching locally is
 # the same trick that made skills work: a model will not reliably ask what it has, but
 # it does use what it is given.
+_SOCIAL = ("reddit", "subreddit", "twitter", "on x", "facebook", "instagram", "insta", "threads", "bluesky", "linkedin", "discord",
+           "whatsapp", "telegram", "medium", "dev.to", "quora", "pinterest")
 WHEN_MENTIONED: dict[str, tuple[str, ...]] = {
     "browse_open": ("browser", "chrome", "website", "site", "page", "scrape", "directory", "listing", "form", "login"),
     "browse_read": ("browser", "chrome", "website", "site", "page", "scrape", "directory", "listing"),
@@ -1165,7 +1181,8 @@ WHEN_MENTIONED: dict[str, tuple[str, ...]] = {
     "browse_fill": ("browser", "chrome", "type", "fill", "form", "search box", "field"),
     "browse_find": ("browser", "chrome", "website", "site", "page", "find", "button", "form", "price"),
     "browse_form": ("form", "fill", "sign up", "register", "apply", "checkout", "application", "fields"),
-    "draft_post": ("post", "linkedin", "instagram", "publish", "social", "draft"),
+    "draft_post": ("post", "publish", "social", "draft", "tweet", *_SOCIAL),
+    "social_news": ("social", "notification", *_SOCIAL),
     "post_project": ("linkedin", "project", "showcase", "portfolio"),
     "read_notes": ("notes", "notion", "to-do", "todo", "to do list", "journal", "wrote down"),
     "mail_search": ("mail", "inbox", "wrote to me", "reply", "replied"),
@@ -1292,6 +1309,8 @@ def schemas(ctx: ToolContext) -> list[dict]:
             if ctx.goals is None:
                 continue
         if name.startswith("schedule_") and ctx.schedule is None:
+            continue
+        if name == "social_news" and ctx.social is None:
             continue
         if name == "read_notes" and not _notion_ready():
             continue

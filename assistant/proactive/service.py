@@ -45,6 +45,7 @@ class ProactiveService:
                  open_file: Callable[[Path], Any] = lambda path: None,
                  clock: Callable[[], float] = time.time) -> None:
         self.open_file = open_file
+        self.social: Any = None      # assistant.social.SocialService, set by the app
         self.settings, self.bus, self.clock = settings, bus, clock
         self.compose, self.brain, self.web = compose, brain, web
         self.offer, self.announce, self.submit = offer, announce, submit
@@ -148,7 +149,8 @@ class ProactiveService:
         now = self.clock()
         if self.directory.age() > 300:
             self.directory.refresh()
-        read = sources.collect(now, self.agenda, list(self.settings.notes_folders), with_mail)
+        read = sources.collect(now, self.agenda, list(self.settings.notes_folders), with_mail,
+                               self.social)
         last = float(self.state().get("brief_at") or now - 86400)
         return briefing.facts(now, self.directory.active(), read, self.goals.open(), self.goals.since(last)), \
             briefing.unread(read)
