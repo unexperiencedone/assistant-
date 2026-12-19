@@ -534,9 +534,9 @@ class TodaySettings:
     enabled: bool = True
     cache_path: str = "data/today.json"
     state_path: str = "data/today_state.json"
-    place: str = "Kanpur"
-    lat: float = 26.45
-    lon: float = 80.33
+    place: str = "Delhi"
+    lat: float = 28.61
+    lon: float = 77.21
     markets: dict = field(default_factory=lambda: {
         "Nifty": "^NSEI", "Sensex": "^BSESN", "Nifty Bank": "^NSEBANK",
         "Nifty Midcap 100": "NIFTY_MIDCAP_100.NS"})

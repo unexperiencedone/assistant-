@@ -28,6 +28,11 @@ class Shipped(unittest.TestCase):
         for private in ("~/DATA", "100.88.", "VedCode", "Kanpur"):
             self.assertNotIn(private, self.text)
 
+    def test_the_agent_notes_do_not_describe_the_owners_machine(self):
+        notes = public_config.public_notes((ROOT / "AGENTS.md").read_text(encoding="utf-8"))
+        self.assertNotRegex(notes, r"/home/\w|Client-Work")
+        self.assertIn("## 9. Safety", notes)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -4,7 +4,7 @@ A stranger's first start must not read their windows, answer on their network, o
 folders that only exist on one laptop. Everything here can be switched on again in the file
 itself. Run by the release workflow:
 
-    python packaging/public_config.py <config.toml> <where to write it>
+    python packaging/public_config.py <config.toml or AGENTS.md> <where to write it>
 """
 
 from __future__ import annotations
@@ -69,7 +69,18 @@ def public(text: str) -> str:
     return text
 
 
+def public_notes(text: str) -> str:
+    """AGENTS.md for someone else's computer: the two lines describing the owner's machine
+    and folders go, so an agent there doesn't look for a home that isn't its own."""
+    kept = [line for line in text.splitlines(keepends=True)
+            if not line.startswith(("- Machine: ", "- Home is "))]
+    if len(text.splitlines()) - len(kept) != 2:
+        raise SystemExit("AGENTS.md no longer has its Machine and Home lines: fix packaging/public_config.py")
+    return "".join(kept)
+
+
 if __name__ == "__main__":
     source, target = Path(sys.argv[1]), Path(sys.argv[2])
-    target.write_text(public(source.read_text(encoding="utf-8")), encoding="utf-8", newline="\n")
-    print(f"public config: {target}")
+    clean = public_notes if source.name == "AGENTS.md" else public
+    target.write_text(clean(source.read_text(encoding="utf-8")), encoding="utf-8", newline="\n")
+    print(f"public copy: {target}")

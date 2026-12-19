@@ -8,7 +8,7 @@ feed and History like any other work.
 The cache is a single JSON file (`data/ambient.json`):
 
     {"updated_at": 1726740000, "sources_read": 6,
-     "weather": {"place": "Kanpur", "temp": "26°C", "text": "clear", "source": "...", "url": "..."},
+     "weather": {"place": "Delhi", "temp": "26°C", "text": "clear", "source": "...", "url": "..."},
      "markets": [{"name": "NIFTY 50", "change": "+0.42%", "direction": "up",
                   "points": [...], "source": "Google Finance", "url": "..."}],
      "headlines": [{"title": "...", "summary": "...", "url": "...", "source": "...", "at": 1726739000}]}

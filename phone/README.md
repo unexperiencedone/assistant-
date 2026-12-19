@@ -54,7 +54,7 @@ Nova running on the PC:
 
 ```bash
 TOKEN=<the value in C:\Assisstant\data\nova_token>
-curl -H "X-Nova-Token: $TOKEN" http://100.113.189.29:8765/api/phone/bridge -o nova_bridge.py
+curl -H "X-Nova-Token: $TOKEN" http://<computer-address>:8765/api/phone/bridge -o nova_bridge.py
 ```
 
 Use your own PC address from `tailscale ip -4`. The route sits behind the same token as
@@ -113,7 +113,7 @@ Then in `config.toml`:
 ```toml
 [phone]
 enabled = true
-host = "100.88.150.39"   # the phone, from `tailscale status`
+host = "<phone-address>"   # the phone, from `tailscale status`
 ```
 
 Restart Nova and ask it: **"is my phone there"**.

@@ -22,7 +22,9 @@ jobs:
           python-version: "3.11"
       - run: pip install -r requirements.txt pyinstaller
       - name: Public settings
-        run: python packaging/public_config.py config.toml config.toml
+        run: |
+          python packaging/public_config.py config.toml config.toml
+          python packaging/public_config.py AGENTS.md AGENTS.md
       - name: Build
         shell: powershell
         run: powershell -ExecutionPolicy Bypass -File packaging\build.ps1 -SkipCanvas
@@ -62,6 +64,7 @@ jobs:
             | tar -x -C out/nova-linux/app
           rm -rf out/nova-linux/app/automations/pending
           python3 packaging/public_config.py config.toml out/nova-linux/app/config.toml
+          python3 packaging/public_config.py AGENTS.md out/nova-linux/app/AGENTS.md
           cp packaging/install.sh LICENSE.md out/nova-linux/ && chmod +x out/nova-linux/install.sh
           tar -C out -czf Nova-Linux.tar.gz nova-linux
       - name: Does it install and start?
@@ -93,11 +96,10 @@ jobs:
         with: { merge-multiple: true }
       # The contact address is a repository variable its owner sets, never a line in the code.
       - run: |
-          [ -n "$CONTACT" ] || { echo "Set the repository variable NOVA_CONTACT first."; exit 1; }
           sha256sum Nova-Windows.zip Nova-Linux.tar.gz > SHA256SUMS.txt
           python3 -c "import os,sys; sys.stdout.write(open('packaging/release_notes.md').read().replace('{{CONTACT}}', os.environ['CONTACT']))" > notes.md
           gh release create "$GITHUB_REF_NAME" Nova-Windows.zip Nova-Linux.tar.gz SHA256SUMS.txt \
             --title "Nova ${GITHUB_REF_NAME#v}" --notes-file notes.md
         env:
           GH_TOKEN: ${{ github.token }}
-          CONTACT: ${{ vars.NOVA_CONTACT }}
+          CONTACT: ${{ vars.NOVA_CONTACT || format('{0}/{1}/issues', github.server_url, github.repository) }}

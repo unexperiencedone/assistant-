@@ -192,7 +192,7 @@ class TodayService:
 
     def card(self) -> str:
         """The same facts for a person to read on the panel. The bracketed context line
-        is written for a model ("[Now: Saturday ... (local time), Kanpur | weather (MSN
+        is written for a model ("[Now: Saturday ... (local time), Delhi | weather (MSN
         Weather): ...]") and showed up on the TODAY card as-is (2026-12-05)."""
         line = self.context().strip("[]")
         out = []
