@@ -46,6 +46,10 @@ The fact checker also read "15 %" with a narrow no-break space as a number no so
 report that was 10 of 18 "unverified" marks, and the date line was an 11th; all 11 were false
 (`research/grounding.py _canonical`).
 
+A flowchart label with brackets in it stopped the whole drawing, and the report showed "Syntax
+error in text"; labels are quoted before drawing (`automation/report.py drawable`), and one that
+still can't be drawn shows its source.
+
 **Evidence:** `tests/test_report_reply.py`; the same request run again on the demo copy.
 
 **Alternatives rejected:** asking the model to add nothing (it had been told); fact-checking the retelling

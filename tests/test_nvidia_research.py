@@ -85,6 +85,7 @@ class Standard(unittest.TestCase):
         page = report.to_html(GOOD, "Topic")
         self.assertIn('<pre class="mermaid">', page)
         self.assertIn("<table>", page)
+        self.assertIn("suppressErrors", page)
         self.assertIn("mermaid@11.4.1", page)   # pinned, never a floating version
 
 

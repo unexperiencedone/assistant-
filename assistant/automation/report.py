@@ -117,6 +117,32 @@ def check(markdown: str) -> list[str]:
     return notes
 
 
+_LABEL = re.compile(r'(?<=\w)(\[|\{|\()(?![\[({"/\\])([^\[\]{}"\n]+?)(\]|\}|\))(?=\s|$|;|-|:::)')
+_ARROW_TEXT = re.compile(r'\|([^|"\n]*[()\[\]{}][^|"\n]*)\|')
+_PAIR = {"[": "]", "{": "}", "(": ")"}
+
+
+def drawable(source: str) -> str:
+    """A flowchart with its labels quoted. Models write `A[Coil\\n(Evaporator)]`; unquoted
+    brackets stop Mermaid, and the reader got a bomb and "Syntax error in text"
+    (2026-12-19). Other kinds of diagram are left as they are."""
+    if not re.match(r"\s*(?:flowchart|graph)\b", source):
+        return source
+
+    def quoted(match: re.Match[str]) -> str:
+        opening, label, closing = match.groups()
+        if _PAIR[opening] != closing:
+            return match.group(0)
+        return f'{opening}"{label.strip()}"{closing}'
+
+    lines = []
+    for line in source.replace("\\n", "<br/>").splitlines():
+        if not re.match(r"\s*(?:%%|style|classDef|class|linkStyle|click|subgraph|direction)\b", line):
+            line = _ARROW_TEXT.sub(lambda m: f'|"{m.group(1).strip()}"|', _LABEL.sub(quoted, line))
+        lines.append(line)
+    return "\n".join(lines) + "\n"
+
+
 def to_html(markdown: str, title: str) -> str:
     from markdown_it import MarkdownIt  # ships with rich, already a dependency
 
@@ -126,7 +152,7 @@ def to_html(markdown: str, title: str) -> str:
     def fence(tokens, idx, options, env):
         token = tokens[idx]
         if token.info.strip().lower() == "mermaid":
-            return f'<pre class="mermaid">{html.escape(token.content)}</pre>\n'
+            return f'<pre class="mermaid">{html.escape(drawable(token.content))}</pre>\n'
         return default_fence(tokens, idx, options, env)
 
     md.renderer.rules["fence"] = fence
@@ -155,7 +181,16 @@ a {{ color:inherit; }}
 {body}
 </main>
 <script src="{MERMAID}"></script>
-<script>mermaid.initialize({{ startOnLoad: true, theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'neutral' }});</script>
+<script>
+mermaid.initialize({{ startOnLoad: false, theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'neutral' }});
+(async () => {{
+  for (const pre of document.querySelectorAll('pre.mermaid')) {{
+    const source = pre.textContent;
+    if (await mermaid.parse(source, {{ suppressErrors: true }})) await mermaid.run({{ nodes: [pre] }});
+    else {{ pre.className = 'undrawn'; pre.textContent = 'This diagram could not be drawn. Its source:\\n\\n' + source; }}
+  }}
+}})();
+</script>
 </body></html>
 """
 
