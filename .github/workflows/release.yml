@@ -1,0 +1,101 @@
+name: Release
+
+# A version tag builds both downloads and puts them on a GitHub release. Running it by hand,
+# or changing how it is packaged, builds and starts both without releasing anything.
+on:
+  push:
+    tags: ["v*"]
+    branches: [linux-port]
+    paths: ["packaging/**", ".github/workflows/release.yml", "requirements.txt"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -r requirements.txt pyinstaller
+      - name: Public settings
+        run: python packaging/public_config.py config.toml config.toml
+      - name: Build
+        shell: powershell
+        run: powershell -ExecutionPolicy Bypass -File packaging\build.ps1 -SkipCanvas
+      - name: Does it start?
+        shell: powershell
+        run: |
+          & dist\Nova\nova-cli.exe sysindex stats
+          if ($LASTEXITCODE -ne 0) { throw "nova-cli.exe doesn't run" }
+          $nova = Start-Process dist\Nova\nova-cli.exe -ArgumentList "--text","--no-browser","--no-dashboard" -PassThru
+          $up = $false
+          foreach ($i in 1..60) {
+            Start-Sleep 1
+            try { Invoke-WebRequest http://127.0.0.1:8765/ -UseBasicParsing | Out-Null; $up = $true; break }
+            catch { if ($_.Exception.Response) { $up = $true; break } }
+            if ($nova.HasExited) { break }
+          }
+          Stop-Process -Id $nova.Id -Force -ErrorAction SilentlyContinue
+          if (-not $up) { throw "Nova never answered on its port" }
+      - name: Zip
+        shell: powershell
+        run: |
+          Remove-Item dist\Nova\data -Recurse -Force -ErrorAction SilentlyContinue
+          Copy-Item LICENSE.md, .env.example dist\Nova\
+          Compress-Archive dist\Nova Nova-Windows.zip
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: Nova-Windows.zip, if-no-files-found: error }
+
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Package
+        run: |
+          mkdir -p out/nova-linux/app
+          git archive HEAD -- AGENTS.md CLAUDE.md LICENSE.md README.md .env.example main.py requirements.txt \
+            commands.toml config.toml ladders.toml assistant automations extension gnome-shell phone \
+            | tar -x -C out/nova-linux/app
+          rm -rf out/nova-linux/app/automations/pending
+          python3 packaging/public_config.py config.toml out/nova-linux/app/config.toml
+          cp packaging/install.sh LICENSE.md out/nova-linux/
+          tar -C out -czf Nova-Linux.tar.gz nova-linux
+      - name: Does it install and start?
+        run: |
+          sudo apt-get update -q
+          NOVA_SKIP_SETUP=1 NOVA_HOME="$RUNNER_TEMP/nova" out/nova-linux/install.sh
+          cd "$RUNNER_TEMP/nova"
+          (.venv/bin/python main.py --text --no-browser --no-dashboard < <(sleep 90) > run.log 2>&1 &)
+          for i in $(seq 60); do
+            sleep 1
+            code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8765/ || true)
+            [ "$code" != 000 ] && echo "answered $code" && exit 0
+          done
+          cat run.log; exit 1
+      - uses: actions/upload-artifact@v4
+        with: { name: linux, path: Nova-Linux.tar.gz, if-no-files-found: error }
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { merge-multiple: true }
+      # The contact address is a repository variable its owner sets, never a line in the code.
+      - run: |
+          [ -n "$CONTACT" ] || { echo "Set the repository variable NOVA_CONTACT first."; exit 1; }
+          sha256sum Nova-Windows.zip Nova-Linux.tar.gz > SHA256SUMS.txt
+          python3 -c "import os,sys; sys.stdout.write(open('packaging/release_notes.md').read().replace('{{CONTACT}}', os.environ['CONTACT']))" > notes.md
+          gh release create "$GITHUB_REF_NAME" Nova-Windows.zip Nova-Linux.tar.gz SHA256SUMS.txt \
+            --title "Nova ${GITHUB_REF_NAME#v}" --notes-file notes.md
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CONTACT: ${{ vars.NOVA_CONTACT }}
