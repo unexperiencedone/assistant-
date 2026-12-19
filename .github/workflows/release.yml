@@ -62,7 +62,7 @@ jobs:
             | tar -x -C out/nova-linux/app
           rm -rf out/nova-linux/app/automations/pending
           python3 packaging/public_config.py config.toml out/nova-linux/app/config.toml
-          cp packaging/install.sh LICENSE.md out/nova-linux/
+          cp packaging/install.sh LICENSE.md out/nova-linux/ && chmod +x out/nova-linux/install.sh
           tar -C out -czf Nova-Linux.tar.gz nova-linux
       - name: Does it install and start?
         run: |
