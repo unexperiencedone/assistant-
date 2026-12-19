@@ -1,3 +1,4 @@
+import Said from "./Said.jsx";
 import { useEffect, useMemo, useRef, useState } from "react";
 import PhoneVoice, { usePhoneSpeech } from "./PhoneVoice.jsx";
 import RunDetail from "./RunDetail.jsx";
@@ -72,7 +73,7 @@ export default function Sidebar({ snapshot, say, graph, viewRun, leftEdge, mode 
           ) : (
             conversation.map((m, i) => (
               <div key={i} className={`msg msg-${m.role}`}>
-                {m.text}
+                {m.role === "user" ? m.text : <Said text={m.text} className="said" />}
               </div>
             ))
           )}

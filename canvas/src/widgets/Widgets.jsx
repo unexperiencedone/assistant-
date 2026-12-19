@@ -1,3 +1,4 @@
+import Said from "../Said.jsx";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { getJSON, postJSON, typing } from "../spaces/api.js";
 
@@ -527,7 +528,7 @@ export function PanelWindow({ snapshot, connected, say }) {
               </button>
               {open === i && (
                 r.answer
-                  ? <p className="m-balloon w-answer">{r.answer}</p>
+                  ? <Said text={r.answer} className="m-balloon w-answer" />
                   : <p className="w-idle">{work.running.length ? "Working on it…" : "No reply yet."}</p>
               )}
             </article>

@@ -84,6 +84,11 @@ button, input, textarea, select { font-size-adjust: inherit; }
 .m-stamp.dash { border-style: dashed; }
 .m-balloon { position: relative; background: var(--sheet); border: 1px solid var(--edge); border-radius: 3px; padding: 10px 15px 11px; }
 .m-said { margin: 0; font: 400 16px/1.5 var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
+.m-said p, .w-answer p, .said p { margin: 0; }
+:is(.m-said, .w-answer, .said) > * + * { margin-top: 8px; }
+:is(.m-said, .w-answer, .said) ul { margin-block-end: 0; padding-left: 18px; }
+:is(.m-said, .w-answer, .said) li + li { margin-top: 3px; }
+:is(.m-said, .w-answer, .said) li::marker { color: var(--contour); }
 /* Nova itself: a hill seen from above. Clay when it is doing something. */
 .m-orb { display: inline-block; flex: none; border-radius: 50%; border: 1px solid var(--contour); background: repeating-radial-gradient(circle at 44% 42%, transparent 0 3px, var(--contour) 3px 4px), var(--land); }
 .m-orb.live { background: repeating-radial-gradient(circle at 44% 42%, transparent 0 3px, var(--contour) 3px 4px), var(--spot); }

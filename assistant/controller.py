@@ -270,7 +270,7 @@ class Controller(CaptureCommands, PointingCommands):
             self._unseen.append(("Nova", fish_tts.strip_tags(text)[:300]))
         # Delivery tags ([chuckle], [long pause]) are instructions to the voice, not
         # words: they go to the speaker and never to the screen.
-        self.bus.publish("transcript", role="assistant", text=fish_tts.strip_tags(text),
+        self.bus.publish("transcript", role="assistant", text=fish_tts.shown(text),
                          origin=self.reply_to)
         if self.reply_to == "phone":
             return
@@ -285,7 +285,7 @@ class Controller(CaptureCommands, PointingCommands):
         """Something Nova says on its own (a reminder): always out loud on this PC, whoever
         asked last and from wherever, and never opening the microphone after it."""
         self._recent.append(("Nova", fish_tts.strip_tags(text)[:300]))
-        self.bus.publish("transcript", role="assistant", text=fish_tts.strip_tags(text), origin="desktop")
+        self.bus.publish("transcript", role="assistant", text=fish_tts.shown(text), origin="desktop")
         self.speaker.say(only_the_question(text))
 
     def asking(self) -> dict[str, Any] | None:

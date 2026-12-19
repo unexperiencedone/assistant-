@@ -55,6 +55,12 @@ FRAME = WIDTH * CHANNELS
 TAG = re.compile(r"\[[^\]\n]{1,40}\]")
 
 
+def shown(text: str) -> str:
+    """The same for the screen, which keeps the lines: a list is a list, not one paragraph."""
+    lines = [" ".join(TAG.sub(" ", line).split()) for line in (text or "").splitlines()]
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
+
+
 def strip_tags(text: str) -> str:
     """The same line without delivery tags, for the local voice and for the screen."""
     return " ".join(TAG.sub(" ", text or "").split())

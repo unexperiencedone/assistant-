@@ -1,3 +1,4 @@
+import Said, { plain } from "../Said.jsx";
 import { useEffect, useRef, useState } from "react";
 import { getJSON } from "./api.js";
 import NeedsYou from "./NeedsYou.jsx";
@@ -234,7 +235,7 @@ export default function Now({ snapshot, graph, say, active, onSetup }) {
                   <div key={i} className="m-nova">
                     <span className="m-orb" aria-hidden="true" />
                     <div className="m-balloon">
-                      <p className="m-said">{m.text}</p>
+                      <Said text={m.text} />
                     </div>
                   </div>
                 ),
@@ -257,7 +258,7 @@ export default function Now({ snapshot, graph, say, active, onSetup }) {
           {!talking && newest ? (
             <button type="button" className="s-last" onClick={() => setTalking(true)}>
               <b>{newest.role === "user" ? "You" : "Nova"}</b>
-              <span>{newest.role === "user" && newest.source === "goal" ? goalText(newest.text) : newest.text}</span>
+              <span>{newest.role === "user" && newest.source === "goal" ? goalText(newest.text) : plain(newest.text)}</span>
               <em>Open conversation</em>
             </button>
           ) : null}

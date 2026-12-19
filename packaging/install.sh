@@ -6,7 +6,7 @@ set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 target="${NOVA_HOME:-$HOME/.local/share/nova}"
-packages=(python3-venv python3-gi python3-dbus gir1.2-atspi-2.0 gir1.2-webkit2-4.1 pipewire-bin ffmpeg libnotify-bin)
+packages=(python3-venv python3-gi python3-dbus at-spi2-core dbus gir1.2-atspi-2.0 gir1.2-webkit2-4.1 pipewire-bin ffmpeg libnotify-bin)
 
 say() { printf '\n\033[1m%s\033[0m\n' "$*"; }
 
