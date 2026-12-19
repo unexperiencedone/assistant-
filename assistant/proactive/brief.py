@@ -57,7 +57,8 @@ def facts(now: float, projects: list[dict[str, Any]], sources: dict[str, dict[st
                "commits_this_week": (p.get("commits_7d") or [])[:5], "open_items": (p.get("open_items") or [])[:5]}
         session = p.get("last_session")
         if session:
-            row["last_session"] = {"when": _ago(session["ended"], now), "about": session["title"],
+            # No date of its own: a session from nine days ago made a project opened today "untouched".
+            row["last_session"] = {"about": session["title"],
                                    "they_asked": session["asks"][-2:], "ended_with": session["report"][-700:]}
         rows.append({k: v for k, v in row.items() if v not in ("", [], 0, None)})
     return {"now": datetime.fromtimestamp(now).strftime("%A %d %B, %H:%M"), "active_projects": rows,

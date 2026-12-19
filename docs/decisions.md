@@ -34,7 +34,13 @@ conversation. New read-only tool `read_notes`. Pages titled like passwords or ba
 opened or named: what is read goes to a free cloud model. With Notion connected, a missing
 notes folder is no longer reported. A key added later is picked up without a restart.
 
-**Undo.** Remove `NOTION_TOKEN` from `.env`. **Open.** Not yet run against the real Notion.
+Sharing pages stamps them all as edited that minute, so pages stamped together take the date of
+their newest block.
+
+**Evidence.** Live, 2026-12-19: 39 pages visible and 2 held back by their titles. Nineteen old
+pages came back as "edited today", one of them last written in January 2025; now dated right.
+
+**Undo.** Remove `NOTION_TOKEN` from `.env`.
 
 ## 2026-12-19 — Gmail reads and writes
 

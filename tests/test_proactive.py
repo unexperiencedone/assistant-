@@ -199,7 +199,9 @@ class TheBrief(unittest.TestCase):
 
 class TheDates(unittest.TestCase):
     def test_a_project_opened_today_is_not_called_untouched(self):
-        known = brief.facts(NOW, [{"name": "shop", "opened_at": NOW, "altered_at": NOW - 9 * DAY}], {}, [], [])
+        session = {"ended": NOW - 9 * DAY, "title": "Prices", "asks": [], "report": "Done."}
+        known = brief.facts(NOW, [{"name": "shop", "opened_at": NOW, "altered_at": NOW - 9 * DAY, "last_session": session}],
+                            {}, [], [])
         self.assertEqual(known["active_projects"][0]["last_worked_on"], "today")
         self.assertNotIn("9 days", json.dumps(known))
 
@@ -242,6 +244,17 @@ class TheSources(Base):
         self.assertIn("Plain note", pages)
         self.assertNotIn("Tasks 2024", pages)
 
+    def test_sharing_pages_does_not_make_old_ones_new(self):
+        now = time.strftime("%Y-%m-%dT09:28:00.000Z", time.localtime(NOW))
+        rows = [{"id": str(i), "title": f"p{i}", "edited": now, "top": True} for i in range(4)]
+        rows.append({"id": "n", "title": "inside", "edited": "2026-12-01T10:00:00.000Z", "top": False})
+        with mock.patch.object(notion, "_call", lambda *a, **k: {"results": [{"last_edited_time": "2025-01-11T17:28:00.000Z"}]}):
+            dated = notion.true_dates(rows)
+            alone = notion.true_dates([{"id": "a", "title": "a", "edited": now, "top": True}])
+        self.assertEqual(dated[0]["title"], "inside")
+        self.assertEqual({r["edited"][:10] for r in dated[1:]}, {"2025-01-11"})
+        self.assertEqual(alone[0]["edited"], now)      # one page edited by hand keeps its date
+
     def test_a_password_page_is_never_opened_or_named(self):
         calls = self.notion(("My Passwords", "2026-12-19"), ("yono sbi", "2026-12-19"), ("JokingPass", "2026-12-19"),
                             ("Compass design", "2026-12-19"))
@@ -276,6 +289,13 @@ class TheSources(Base):
             "Status": {"type": "status", "status": {"name": "Done"}},
             "Due": {"type": "date", "date": {"start": "2026-12-20"}}}})
         self.assertEqual((row["title"], row["done"], row["due"]), ("Ship", True, "2026-12-20"))
+
+    def test_the_day_a_journal_entry_was_written_is_not_a_deadline(self):
+        written = {"type": "date", "date": {"start": "2025-06-16"}}
+        status = {"type": "status", "status": {"name": "Doing"}}
+        for properties, due in (({"Date": written}, ""), ({"Due date": written}, "2025-06-16"),
+                                ({"Date": written, "Status": status}, "2025-06-16")):
+            self.assertEqual(notion.page_row({"properties": properties})["due"], due, list(properties))
 
 
 class Brain:

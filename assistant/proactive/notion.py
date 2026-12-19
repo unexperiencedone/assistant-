@@ -12,6 +12,8 @@ from __future__ import annotations
 
 import os
 import re
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -26,6 +28,7 @@ DONE = {"done", "complete", "completed", "cancelled", "canceled", "archived", "s
 ENV_FILE: Path | None = None      # set by the running app, so a key added later needs no restart
 PRIVATE = re.compile(r"(?i)pass(?:word|code|phrase)|\bpass(?:es)?\b|(?-i:(?<=[a-z])Pass\b)|credential|\blogins\b|\blogin (?:details|info)|\b(?:pins?|otp|cvv|upi|sbi|aadhaar)\b"
                      r"|\bbank|seed phrase|secret|api keys?")
+DEADLINE = re.compile(r"(?i)\bdue\b|deadline|\bby\b|target|finish|\bend")
 LISTS = re.compile(r"(?i)\bto-?\s?dos?\b|\btasks?\b|\bpending\b|\bon-?going|\bongoning\b|\bbacklog\b")
 
 
@@ -65,7 +68,9 @@ def _plain(rich: Any) -> str:
 def page_row(page: dict[str, Any]) -> dict[str, Any]:
     """Title, status, due date and whether it is finished, from a page's own properties."""
     row = {"id": page.get("id", ""), "title": "", "status": "", "due": "", "done": False,
+           "top": (page.get("parent") or {}).get("type") == "workspace",
            "edited": page.get("last_edited_time", ""), "url": page.get("url", "")}
+    dated = False
     for name, prop in (page.get("properties") or {}).items():
         kind = prop.get("type")
         if kind == "title":
@@ -75,8 +80,13 @@ def page_row(page: dict[str, Any]) -> dict[str, Any]:
             row["done"] = row["done"] or row["status"].lower() in DONE
         elif kind == "checkbox" and name.lower() in ("done", "complete", "completed"):
             row["done"] = row["done"] or bool(prop.get("checkbox"))
-        elif kind == "date" and prop.get("date") and not row["due"]:
+        elif kind == "date" and prop.get("date") and (DEADLINE.search(name) or not dated):
+            dated = bool(DEADLINE.search(name))
             row["due"] = prop["date"].get("start") or ""
+    # A plain "Date" is a deadline on something with a status; on a journal entry it is the day
+    # it was written, and the brief called three of those overdue (2026-12-19).
+    if not (dated or row["status"]):
+        row["due"] = ""
     return row
 
 
@@ -93,12 +103,31 @@ def pages(query: str = "", limit: int = 50) -> tuple[list[dict[str, Any]], int]:
     return shown, len(rows) - len(shown)
 
 
+def _blocks(row: dict[str, Any]) -> list[dict[str, Any]]:
+    if "blocks" not in row:
+        row["blocks"] = _call("GET", f"/blocks/{row['id']}/children", params={"page_size": 100}).get("results") or []
+    return row["blocks"]
+
+
+def true_dates(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Sharing pages with the integration stamps each one as edited in that minute: on
+    2026-12-19 a to-do list from January 2025 came back as edited today, with 18 others. Top
+    pages stamped together take the date of their newest block instead. Newest first."""
+    minutes = Counter(row["edited"][:16] for row in rows if row["top"])
+    stamped = [row for row in rows if row["top"] and minutes[row["edited"][:16]] >= 4][:40]
+    if stamped:
+        with ThreadPoolExecutor(max_workers=3) as pool:      # Notion allows about three a second
+            for row, blocks in zip(stamped, pool.map(_blocks, stamped)):
+                row["edited"] = max((b.get("last_edited_time", "") for b in blocks), default=row["edited"])
+    return sorted(rows, key=lambda row: row["edited"], reverse=True)
+
+
 def recent(limit: int = 50, todos_from: int = 5) -> list[dict[str, Any]]:
     """The latest pages, with the open to-dos of the newest few and of any page that is a list."""
-    rows, _held = pages(limit=limit)
+    rows = true_dates(pages(limit=limit)[0])
     lists = [row for row in rows[todos_from:] if LISTS.search(row["title"])][:4]
     for row in rows[:todos_from] + lists:
-        blocks = _call("GET", f"/blocks/{row['id']}/children", params={"page_size": 100}).get("results") or []
+        blocks = _blocks(row)
         row["todos"] = [text for b in blocks if b.get("type") == "to_do" and not b["to_do"].get("checked")
                         and (text := _plain(b["to_do"].get("rich_text")))][:8]
     return rows
