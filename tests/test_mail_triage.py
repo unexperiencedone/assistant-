@@ -47,6 +47,42 @@ class Judging(unittest.TestCase):
     def test_calendar_invitations_are_meetings(self):
         self.assertEqual(judge(mail("Priya <calendar-notification@google.com>", "Invitation: Standup @ Mon 10am")).kind, "meeting")
 
+    def test_adverts_that_use_the_words_are_noise(self):
+        """Real ones from the week to 2026-12-19, each called important that week."""
+        updates, bulk = ("CATEGORY_UPDATES",), {"List-Unsubscribe": "<x>"}
+        for m in (mail("LinkedIn <jobalerts-noreply@linkedin.com>", "You may be a fit for a Senior ML Research Engineer role",
+                       "Actively hiring", updates, bulk),
+                  mail("Unstop <noreply@unstop.news>", "Paytm is hiring interns!", labels=updates, headers=bulk),
+                  mail("Naukri Campus <eventnc@naukri.com>", "Last few days to enroll for Quiz", "AI Skill Assessment",
+                       ("CATEGORY_PERSONAL",)),
+                  mail("Naukri Campus <eventnc@naukri.com>", "Act Now! You have a quiz waiting.", labels=("CATEGORY_PERSONAL",)),
+                  mail("Great Lakes <admissions@greatlakes.edu.in>", "PGDM | App Deadline: 2nd Jan, 2027",
+                       labels=("CATEGORY_PROMOTIONS",), headers=bulk),
+                  mail("Sarvgyan <news@connect.sarvgyan.com>", "Your UPES Dehradun Application is Pending",
+                       "The last date to apply", updates),
+                  mail("Railway <hello@news.railway.app>", "The Railway Express release", "now shipped", updates),
+                  mail("NetEase <game@service.netease.com>", "Claim Your Free Melody", labels=updates)):
+            self.assertEqual(judge(m).kind, "noise", m.subject)
+
+    def test_the_owners_own_business_still_gets_through_from_programs(self):
+        updates, bulk = ("CATEGORY_UPDATES",), {"List-Unsubscribe": "<x>"}
+        for sender, subject, snippet, kind in (
+                ("SBI <alerts@alerts.sbi.bank.in>", "CBSSBI ALERT", "Interest Rate on A/C no XX is changed", "payment"),
+                ("Neon <alerts@email.neon.tech>", "You've used 80% of your monthly compute allowance", "", "account"),
+                ("Vercel <notifications@vercel.com>", "Build failed for jewellery-store", "", "account"),
+                ("Claude <no-reply@mail.anthropic.com>", "Claude Duet was opened with your account", "", "security"),
+                ("Namecheap <support@namecheap.com>", "Your domain example.in expires in 7 days", "", "deadline"),
+                ("Paytm Careers <no-reply@greenhouse.io>", "Your interview is confirmed for Monday", "", "interview"),
+                ("Naukri <noreply@naukri.com>", "You have been shortlisted by Acme", "", "interview"),
+                ("Razorpay <no-reply@razorpay.com>", "Payment failed for order 12", "", "payment"),
+                ("Amazon <no-reply@amazon.in>", "Your package is arriving today", "", "delivery")):
+            self.assertEqual(judge(mail(sender, subject, snippet, updates, bulk)).kind, kind, subject)
+
+    def test_a_person_may_use_any_of_the_words(self):
+        for subject, kind in (("Are you hiring?", "interview"), ("Project deadline moved", "deadline"), ("Lunch?", "person")):
+            v = judge(mail("Rahul Sharma <rahul@gmail.com>", subject))
+            self.assertEqual((v.kind, v.score >= 3), (kind, True), subject)
+
 
 class Speaking(unittest.TestCase):
     def test_quiet_when_nothing_matters(self):

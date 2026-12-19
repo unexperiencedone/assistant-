@@ -21,6 +21,24 @@ Entry format:
 
 ---
 
+## 2026-12-19 — Important mail is mail about the owner, not mail with the words in it
+
+**Why.** The brief opened with "urgent job alerts" and a college advert, ahead of a blocked
+payment account. In his last 100 emails, 24 were called important and one of those was.
+
+**What changed.** Each kind has a second, stricter pattern for bulk mail: "your interview is
+confirmed" counts, "Paytm is hiring interns" doesn't. Promotions count only for a security
+alert. Job and college boards count only for that and for his own application. More signs mark
+mail as bulk: campaign subdomains, List-Id, Feedback-ID, invisible padding, Gmail's Updates
+label. New kind "account": usage limits and failed builds. Reads keep their connections open.
+
+**Evidence.** The same 100 emails: 3 important (an app opened with his account, a bank notice, a
+database at 80% of its allowance); the old rules had missed the first and the last. Reading
+them took 17 s instead of 223.
+
+**Undo.** Revert this commit. **Open.** No email from a person arrived that week, so that path
+is covered by tests only. A person's mail that Gmail files under Updates would be skipped.
+
 ## 2026-12-19 — The owner's notes are in Notion, so one connection covers both
 
 **Why.** He asked to connect Notion and his notes. This PC has no notes app or folder; his

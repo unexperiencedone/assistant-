@@ -21,6 +21,7 @@ import base64
 import re
 import time
 from dataclasses import dataclass, field
+from concurrent.futures import ThreadPoolExecutor
 from email.message import EmailMessage
 from email.utils import parseaddr
 from pathlib import Path
@@ -36,7 +37,7 @@ SCOPES = "https://www.googleapis.com/auth/gmail.modify"
 API = "https://gmail.googleapis.com/gmail/v1/users/me"
 TIMEOUT = 20
 MAX_MESSAGES = 60          # an hour of mail is far less; a first run over a day can be more
-HEADERS = ("From", "Subject", "Date", "List-Unsubscribe", "Precedence", "Auto-Submitted")
+HEADERS = ("From", "Subject", "Date", "List-Unsubscribe", "Precedence", "Auto-Submitted", "List-Id", "Feedback-ID")
 
 
 class MailError(RuntimeError):
@@ -100,12 +101,19 @@ def access_token(path: Path = TOKEN_FILE) -> str:
     return data["access_token"]
 
 
+# Reads keep their connections open: a new one costs over a second here (2026-12-19), and a
+# sweep is a hundred reads. Writes open their own, so none is lost on one that went stale.
+_READS = requests.Session()
+_READS.mount("https://", requests.adapters.HTTPAdapter(pool_connections=2, pool_maxsize=8))
+
+
 def _get(url: str, params: Any = None) -> dict[str, Any]:
     return _call("GET", url, params=params)
 
 
 def _call(method: str, url: str, **kwargs: Any) -> dict[str, Any]:
-    response = requests.request(method, url, headers={"Authorization": f"Bearer {access_token()}"},
+    ask = _READS.request if method == "GET" else requests.request
+    response = ask(method, url, headers={"Authorization": f"Bearer {access_token()}"},
                                 timeout=TIMEOUT, **kwargs)
     if response.status_code >= 400:
         try:
@@ -132,15 +140,18 @@ def since(after: float, limit: int = MAX_MESSAGES) -> list[Message]:
 def search(query: str, limit: int = 10) -> list[Message]:
     """Gmail's own search syntax ("from:rahul newer_than:7d"), newest first, no bodies."""
     listing = _get(f"{API}/messages", params={"q": query, "maxResults": min(limit, 100)})
-    out: list[Message] = []
-    for ref in (listing.get("messages") or [])[:limit]:
+
+    def one(ref: dict[str, Any]) -> Message:
         data = _get(f"{API}/messages/{ref['id']}",
                     params=[("format", "metadata"), *(("metadataHeaders", h) for h in HEADERS)])
         headers = {h["name"]: h["value"] for h in (data.get("payload") or {}).get("headers", [])}
-        out.append(Message(id=data["id"], sender=headers.get("From", ""), subject=headers.get("Subject", ""),
-                           snippet=_unescape(data.get("snippet", "")), labels=list(data.get("labelIds") or []),
-                           headers=headers, received=int(data.get("internalDate", 0)) / 1000))
-    return out
+        return Message(id=data["id"], sender=headers.get("From", ""), subject=headers.get("Subject", ""),
+                       snippet=_unescape(data.get("snippet", "")), labels=list(data.get("labelIds") or []),
+                       headers=headers, received=int(data.get("internalDate", 0)) / 1000)
+
+    # One after another, on new connections, this took 223 s for 100 messages (2026-12-19).
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        return list(pool.map(one, (listing.get("messages") or [])[:limit]))
 
 
 def _text_of(part: dict[str, Any], kind: str) -> str:
