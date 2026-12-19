@@ -1,0 +1,40 @@
+{
+ "research": "For the heat pump report Nova checked 62 claims against its 7 sources. It found support for 51, some of them after a correction. The other 11 are marked “unverified” in the text and listed at the end with the reason, so you know what to check yourself. It took 20 minutes.",
+ "jobs": [
+  {
+   "name": "Find a file",
+   "said": "Find my electricity bill",
+   "did": "Found it in Downloads, ready to open.",
+   "seconds": 1,
+   "at": 4
+  },
+  {
+   "name": "Reminder",
+   "said": "Remind me to call the electrician tomorrow at 10 am",
+   "did": "Put it on the schedule.",
+   "seconds": 4,
+   "at": 15
+  },
+  {
+   "name": "Delete a file",
+   "said": "Delete old-packing-list.txt from my downloads",
+   "did": "Asked first, then moved it to the Trash.",
+   "seconds": 17,
+   "at": 28.6
+  },
+  {
+   "name": "Study plan",
+   "said": "Read the AWS Cloud Practitioner exam guide and plan it out so that I can be ready in 10 days",
+   "did": "Read the official guide and wrote a 10-day plan in Word.",
+   "seconds": 91,
+   "at": 54.1
+  },
+  {
+   "name": "Research report",
+   "said": "Research whether heat pumps still work in very cold climates and write me a report",
+   "did": "Wrote a report with its sources and a fact check.",
+   "seconds": 1213,
+   "at": 93.6
+  }
+ ]
+}

@@ -1,0 +1,27 @@
+# The landing page (site/), built and put on GitHub Pages.
+name: Site
+on:
+  push:
+    branches: [linux-port, main]
+    paths: ["site/**", "canvas/src/spaces/relief.js", ".github/workflows/site.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency: { group: pages, cancel-in-progress: true }
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: { name: github-pages, url: "${{ steps.deploy.outputs.page_url }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      # The address people write to is a repository variable its owner sets, never a line in the code.
+      - run: node site/build.mjs
+        env: { NOVA_CONTACT: "${{ vars.NOVA_CONTACT }}" }
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: site/dist }
+      - id: deploy
+        uses: actions/deploy-pages@v4

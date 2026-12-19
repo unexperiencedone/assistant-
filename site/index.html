@@ -1,34 +1,135 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Site</title>
-  <link rel="stylesheet" href="style.css">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nova, an assistant that lives on your computer</title>
+<meta name="description" content="Tell Nova the goal. It finds the files, reads the web, writes the document, and asks before it deletes, installs or sends anything. Free for Windows and Ubuntu.">
+<meta name="theme-color" content="#2f4a3e">
+<link rel="canonical" href="{{URL}}">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Nova, an assistant that lives on your computer">
+<meta property="og:description" content="Tell it the goal. It does the steps, and asks before it deletes, installs or sends.">
+<meta property="og:url" content="{{URL}}">
+<meta property="og:image" content="{{URL}}media/poster.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="media/mark.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/alegreya-sans-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <header class="site-header">
-    <h1>Site</h1>
-    <nav>
-      <a href="#about">About</a>
-      <a href="#contact">Contact</a>
+<a class="skip" href="#main">Skip to the page</a>
+
+<div class="top">
+  {{RELIEF}}
+  <header class="bar">
+    <a class="word" href="./" aria-label="Nova, home">{{WORDMARK}}</a>
+    <nav aria-label="Page">
+      <a href="#jobs">What it did</a>
+      <a href="#install">Install</a>
+      <a href="{{REPO}}">Source code</a>
     </nav>
   </header>
 
-  <main>
-    <section id="about">
-      <h2>About</h2>
-      <p>This is a simple starter page. Replace this text with your own content.</p>
-    </section>
-
-    <section id="contact">
-      <h2>Contact</h2>
-      <p>Add your contact details here.</p>
-    </section>
+  <main id="main" class="hero">
+    <div class="pitch">
+      <h1>An assistant that gets on with it.</h1>
+      <p>Nova lives on your computer. Tell it the goal, out loud or typed. It finds the files, reads the web and writes the document, and it asks before it deletes, installs or sends anything.</p>
+      <div class="gets">
+        <a class="get" data-os="windows" href="{{DOWNLOADS}}/Nova-Windows.zip">Download for Windows</a>
+        <a class="get" data-os="linux" href="{{DOWNLOADS}}/Nova-Linux.tar.gz">Download for Ubuntu</a>
+      </div>
+      <p class="small">Free for noncommercial use. Windows 11, or Ubuntu with GNOME.</p>
+    </div>
+    <figure class="film">
+      <video id="film" controls playsinline preload="metadata" poster="media/poster.jpg" width="1920" height="1080">
+        <source src="media/nova-demo.mp4" type="video/mp4">
+        <track kind="captions" src="media/nova-demo.vtt" srclang="en" label="English">
+        <a href="media/nova-demo.mp4">Download the video</a>
+      </video>
+      <figcaption>Recorded on a demo computer with sample files. Every answer is Nova's own. Long waits are sped up, and labelled where they are.</figcaption>
+    </figure>
   </main>
+</div>
 
-  <footer class="site-footer">
-    <p>&copy; 2026</p>
-  </footer>
+<section id="jobs" class="jobs">
+  <div class="lead">
+    <h2>Five jobs, one evening</h2>
+    <p>Each hill is a job from the video. The longer it took, the higher the hill. Choose one to watch it.</p>
+  </div>
+  <div class="map">{{MAP}}</div>
+  <table>
+    <thead><tr><th scope="col">You say</th><th scope="col">Nova did</th><th scope="col">Took</th></tr></thead>
+    <tbody>{{ROWS}}</tbody>
+  </table>
+</section>
+
+<section class="shows">
+  <article class="show">
+    <div>
+      <h2>It asks before it touches things</h2>
+      <p>Deleting a file, installing a program and sending a message all wait for you. Nova says one short question. The exact command is on the screen next to the buttons, so you know what a yes means.</p>
+    </div>
+    <img src="media/ask.png" width="900" height="540" loading="lazy" alt="Nova's panel asking: May I move old-packing-list.txt to the Trash? Under it, the exact command and two buttons, Yes, run it and No.">
+  </article>
+  <article class="show flip">
+    <div>
+      <h2>You ask for the goal, not the search</h2>
+      <p>“Read the exam guide and plan it out so that I can be ready in 10 days.” Nova found the official PDF, read it, split the topics by how much they count, and saved a Word document you can print.</p>
+    </div>
+    <img src="media/plan.png" width="900" height="600" loading="lazy" alt="The study plan Nova wrote, open in a word processor, with the exam topics by weight and a section for each day.">
+  </article>
+  <article class="show">
+    <div>
+      <h2>Its reports show their checking</h2>
+      <p>{{RESEARCH}}</p>
+    </div>
+    <img src="media/report.png" width="900" height="600" loading="lazy" alt="The end of a report Nova wrote, with the fact check that lists what was verified.">
+  </article>
+</section>
+
+<section id="install" class="install">
+  <h2>Install</h2>
+  <div class="two">
+    <div data-os="windows">
+      <h3>Windows 11</h3>
+      <ol>
+        <li>Download and unzip <a href="{{DOWNLOADS}}/Nova-Windows.zip">Nova-Windows.zip</a>.</li>
+        <li>Run <b>Nova.exe</b>.</li>
+        <li>It isn't signed yet, so Windows may show a blue “unknown publisher” box. Choose <b>More info</b>, then <b>Run anyway</b>.</li>
+      </ol>
+    </div>
+    <div data-os="linux">
+      <h3>Ubuntu, with GNOME</h3>
+      <ol>
+        <li>Download <a href="{{DOWNLOADS}}/Nova-Linux.tar.gz">Nova-Linux.tar.gz</a>.</li>
+        <li>In a terminal, where you saved it:
+          <pre><code>tar -xzf Nova-Linux.tar.gz
+./nova-linux/install.sh</code></pre></li>
+        <li>Log out and in once, then run <code>nova</code>.</li>
+      </ol>
+    </div>
+  </div>
+  <p class="then"><b>On the first start,</b> open Connections and add a free key from <a href="https://console.groq.com/keys">Groq</a> or <a href="https://build.nvidia.com/settings/api-keys">NVIDIA</a>. That is what Nova thinks with. The key stays in a file on your computer. <a href="{{DOWNLOADS}}/SHA256SUMS.txt">Checksums</a> are with the downloads.</p>
+</section>
+
+<section class="plain">
+  <h2>Good to know first</h2>
+  <dl>
+    <div><dt>What leaves your computer</dt><dd>Your voice is turned into text on your computer. What you ask, and what Nova reads to answer it, goes to the model you chose.</dd></div>
+    <div><dt>What is off</dt><dd>Activity history, memory, phone control and posting for you stay off until you turn them on.</dd></div>
+    <div><dt>How early this is</dt><dd>One person built Nova and uses it every day on Ubuntu 26.04. The Windows version is built and started automatically, but has had less real use lately.</dd></div>
+    <div><dt>The voice in the video</dt><dd>That is an optional online voice. Without it, Nova speaks with one that runs on your computer.</dd></div>
+  </dl>
+</section>
+
+<footer>
+  <div>
+    <h2>Questions?</h2>
+    <p>{{CONTACT}}</p>
+  </div>
+  <p class="small">Made by Aakshant Kumar. <a href="{{REPO}}">Source code</a>, free for noncommercial use under <a href="{{REPO}}/blob/linux-port/LICENSE.md">PolyForm Noncommercial 1.0.0</a>.</p>
+</footer>
+<script src="page.js" defer></script>
 </body>
 </html>
