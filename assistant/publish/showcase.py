@@ -97,6 +97,9 @@ class Showcase:
         gap = self.ledger.days_since_last()
         if gap is not None and gap < float(self.settings.min_gap_days):
             return ""
+        refused = self._refused()         # a no is an answer too: don't come straight back with the next one
+        if refused and time.time() - float(refused[0].get("decided_at") or 0) < float(self.settings.min_gap_days) * 86400:
+            return ""
         if not self._signed_in():
             return ""
         candidates = self.unposted()
@@ -111,11 +114,13 @@ class Showcase:
         return [projects.read(folder, self._owner) for folder in folders]
 
     def unposted(self) -> list[Project]:
-        """Projects worth a post that the ledger has never seen, newest work first."""
+        """Projects worth a post that were never posted or turned down, newest work first."""
         covered = self.ledger.load()
         pending = {d.get("extra", {}).get("project") for d in self._pending()}
+        refused = self._refused()
         fresh = [p for p in self.scan()
-                 if p.key not in covered and p.key not in pending and projects.worth_posting(p)[0]]
+                 if p.key not in covered and p.key not in pending and not turned_down(p, refused)
+                 and projects.worth_posting(p)[0]]
         return sorted(fresh, key=lambda p: (p.last_commit or "", p.commits), reverse=True)
 
     def find(self, name: str) -> Project | None:
@@ -157,7 +162,7 @@ class Showcase:
                             f"{waiting[0].get('extra', {}).get('name', 'a project')}. Say post it, or drop it.")
                 candidates = self.unposted()
                 if not candidates:
-                    return "Every project I can see is already on LinkedIn, or not one I should post."
+                    return "Every project I can see is already on LinkedIn, one you turned down, or not one I should post."
                 project = candidates[0]
             said = self._draft(project)
             gap = self.ledger.days_since_last()
@@ -236,6 +241,10 @@ class Showcase:
         drafts = self.publisher.gate.pending(50) + self.publisher.gate.scheduled()
         return [d for d in drafts if d["kind"] == "linkedin_post" and (d.get("extra") or {}).get("project")]
 
+    def _refused(self) -> list[dict[str, Any]]:
+        """Project drafts the owner dropped, newest first. Asking for one by name still works."""
+        return [d for d in self.publisher.gate.discarded("linkedin_post") if (d.get("extra") or {}).get("project")]
+
     def _waiting(self) -> bool:
         return bool(self._pending())
 
@@ -247,7 +256,7 @@ class Showcase:
     def spoken_unposted(self) -> str:
         fresh = self.unposted()
         if not fresh:
-            return "Every project I can see is already on LinkedIn, or not one I should post."
+            return "Every project I can see is already on LinkedIn, one you turned down, or not one I should post."
         names = ", ".join(p.name for p in fresh[:5])
         more = f" and {len(fresh) - 5} more" if len(fresh) > 5 else ""
         return f"{len(fresh)} project{'s' if len(fresh) != 1 else ''} not on LinkedIn yet: {names}{more}."
@@ -258,6 +267,18 @@ class Showcase:
 
 
 # -- the post itself -----------------------------------------------------------------
+def turned_down(project: Project, refused: list[dict[str, Any]]) -> bool:
+    """Was this project dropped before? By folder, by name (a project moves: C:\\ to ~/DATA),
+    and for anything inside a dropped project's folder, which is the same work again."""
+    for draft in refused:
+        extra = draft["extra"]
+        key = str(extra["project"])
+        if project.key == key or project.key.startswith(key.rstrip("/\\") + ("\\" if "\\" in key else "/")) \
+                or (_norm(extra.get("name", "")) and _norm(project.name) == _norm(extra.get("name", ""))):
+            return True
+    return False
+
+
 def facts_block(project: Project) -> str:
     lines = [f"Name: {project.name}"]
     if project.description:

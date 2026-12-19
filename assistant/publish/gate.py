@@ -159,6 +159,9 @@ class PublishGate:
         self._decide(draft["id"], "discarded", "You said no.")
         if self.bus is not None:
             self.bus.publish("publish", id=draft["id"], kind=draft["kind"], status="discarded")
+        extra = draft.get("extra") or {}
+        if draft["kind"] == "linkedin_post" and extra.get("project"):   # showcase.py keeps this promise
+            return True, f"Dropped. I won't suggest {extra.get('name') or 'that project'} again unless you ask for it."
         return True, f"Dropped it. {describe(draft)}"
 
     def _decide(self, draft_id: int, status: str, result: str) -> None:
@@ -178,6 +181,13 @@ class PublishGate:
             rows = self._db.execute(
                 "SELECT * FROM drafts WHERE status = 'pending' ORDER BY created_at LIMIT ?",
                 (limit,)).fetchall()
+        return [_draft(r) for r in rows]
+
+    def discarded(self, kind: str) -> list[dict[str, Any]]:
+        """Every draft of this kind the owner said no to, newest first."""
+        with self._lock:
+            rows = self._db.execute("SELECT * FROM drafts WHERE status = 'discarded' AND kind = ?"
+                                    " ORDER BY decided_at DESC", (kind,)).fetchall()
         return [_draft(r) for r in rows]
 
     def oldest_pending(self) -> dict[str, Any] | None:

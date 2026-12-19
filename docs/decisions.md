@@ -21,6 +21,19 @@ Entry format:
 
 ---
 
+## 2026-12-19 — Dropping a project post means no, not "ask me again"
+
+**Why.** The owner dropped the same project's LinkedIn draft five times and it came back after
+each restart. Every drop was saved; the check that picks a project two minutes after a start
+only looked at what was posted and what was waiting, so the dropped one was always next.
+
+**What changed.** A dropped project is never drafted on Nova's own initiative again: matched by
+folder, by name (so a move doesn't reset it), and for projects inside its folder. After a drop
+the next project waits `min_gap_days`, as after a post. Asking for one by name still drafts it.
+Past drops count, since the gate kept them.
+
+**Undo.** Revert this commit.
+
 ## 2026-12-19 — Hours from every program, and Nova speaks as itself
 
 **Why.** The owner: the numbers are wrong, they should come from the editor and anywhere else a

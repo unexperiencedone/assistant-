@@ -12,7 +12,7 @@ from types import SimpleNamespace
 from assistant.intents import match_intent
 from assistant.publish import PublishService, linkedin, linkedin_auth, projects
 from assistant.publish.ledger import Ledger
-from assistant.publish.showcase import Showcase, compose, parse
+from assistant.publish.showcase import Showcase, compose, parse, turned_down
 
 
 def settings(roots, **over):
@@ -147,6 +147,51 @@ class LedgerAndGate(Folder):
         finally:
             linkedin.sender = original
             publisher.close()
+
+
+class TurnedDown(Folder):
+    """Dropped five times, drafted six (2026-12-19): the check only knew what was posted."""
+
+    def setUp(self):
+        super().setUp()
+        self.project("tasker", "# Tasker\n\nA tiny task tracker for people who hate them.")
+        self.publisher = PublishService(self.root / "publish.db")
+        self.addCleanup(self.publisher.close)
+
+    def showcase(self, **over):
+        found = Showcase(settings([self.root], **over), self.publisher, self.root)
+        found._signed_in = lambda: True
+        return found
+
+    def test_a_dropped_project_is_not_drafted_again_after_a_restart(self):
+        self.assertIn("Tasker", self.showcase(min_gap_days=0).auto())
+        self.assertIn("won't suggest Tasker again", self.publisher.discard())
+        again = self.showcase(min_gap_days=0)            # a new start, the same records
+        self.assertEqual(again.auto(), "")
+        self.assertEqual(again.unposted(), [])
+        self.assertEqual(self.publisher.gate.pending(), [])
+
+    def test_a_moved_project_and_one_inside_it_are_the_same_no(self):
+        old = [{"extra": {"project": "c:\\tasker", "name": "Tasker"}}]
+        here = projects.read(self.root / "tasker")
+        self.assertTrue(turned_down(here, old))
+        inside = SimpleNamespace(key=here.key + "/app", name="Something else")
+        beside = SimpleNamespace(key=here.key + "-two", name="Something else")
+        refused = [{"extra": {"project": here.key, "name": "Tasker"}}]
+        self.assertTrue(turned_down(inside, refused))
+        self.assertFalse(turned_down(beside, refused))
+
+    def test_the_next_project_waits_after_a_no(self):
+        self.project("weather-bot", "# Weather bot\n\nTells you the weather every morning.")
+        self.showcase(min_gap_days=4).auto()
+        self.publisher.discard()
+        self.assertEqual(self.showcase(min_gap_days=4).auto(), "")
+        self.assertNotEqual(self.showcase(min_gap_days=0).auto(), "")
+
+    def test_asking_for_it_by_name_still_works(self):
+        self.showcase(min_gap_days=0).auto()
+        self.publisher.discard()
+        self.assertIn("Drafted a LinkedIn post about Tasker", self.showcase().draft("tasker"))
 
 
 class Scheduling(Folder):
