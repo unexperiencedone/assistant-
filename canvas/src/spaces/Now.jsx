@@ -1,6 +1,7 @@
 import Said, { plain } from "../Said.jsx";
 import { useEffect, useRef, useState } from "react";
 import { getJSON } from "./api.js";
+import doing from "../doing.js";
 import NeedsYou from "./NeedsYou.jsx";
 import Projects, { nextLine, useProjects, weekLine } from "./Projects.jsx";
 
@@ -88,7 +89,22 @@ const liveSteps = (graph) => {
   return steps.some((s) => s.status === "running" || s.status === "pending") ? steps : [];
 };
 
+/** Seconds since these jobs arrived. The server sends a job when it changes, not every
+ * second, so a long read sat at "28 s" until the next step. */
+function useSince(jobs) {
+  const [, tick] = useState(0);
+  const at = useRef({ jobs, time: Date.now() });
+  if (at.current.jobs !== jobs) at.current = { jobs, time: Date.now() };
+  useEffect(() => {
+    if (!jobs.length) return undefined;
+    const timer = setInterval(() => tick((n) => n + 1), 1000);
+    return () => clearInterval(timer);
+  }, [jobs.length]);
+  return (Date.now() - at.current.time) / 1000;
+}
+
 function Running({ jobs, graph }) {
+  const since = useSince(jobs);
   const steps = liveSteps(graph);
   const done = steps.filter((s) => s.status === "done").length;
   if (!jobs.length) return <p className="m-empty">Nothing running.</p>;
@@ -98,7 +114,7 @@ function Running({ jobs, graph }) {
         <li key={job.task || i}>
           <b>{job.label || job.command?.tool?.replace(/_/g, " ") || "A task"}</b>
           <span>
-            {[job.phase, i === 0 && steps.length ? `${done} of ${steps.length} steps` : "", minutes(job.seconds)].filter(Boolean).join(", ")}
+            {[doing(job), i === 0 && steps.length ? `${done} of ${steps.length} steps` : "", minutes((job.seconds || 0) + since)].filter(Boolean).join(", ")}
           </span>
           {i === 0 && steps.length ? <progress max={steps.length} value={done} aria-label="Steps done" /> : <progress aria-label="Working" />}
         </li>

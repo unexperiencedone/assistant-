@@ -67,10 +67,11 @@ jobs:
       - name: Does it install and start?
         run: |
           sudo apt-get update -q
+          sudo apt-get install -y -q xvfb
           NOVA_SKIP_SETUP=1 NOVA_HOME="$RUNNER_TEMP/nova" out/nova-linux/install.sh
           cd "$RUNNER_TEMP/nova"
-          # A session bus of its own: the accessibility service is started on it, as on a desktop.
-          (dbus-run-session -- .venv/bin/python main.py --text --no-browser --no-dashboard < <(sleep 90) > run.log 2>&1 &)
+          # A session bus and a screen of its own, as on a desktop.
+          (dbus-run-session -- xvfb-run -a .venv/bin/python main.py --text --no-browser --no-dashboard < <(sleep 90) > run.log 2>&1 &)
           for i in $(seq 60); do
             sleep 1
             code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8765/ || true)

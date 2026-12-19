@@ -3,6 +3,7 @@
 
 import { useEffect, useRef } from "react";
 import Logo from "../Logo.jsx";
+import doing from "../doing.js";
 
 export const SPACES = [
   { id: "now", key: "1", en: "Now" },
@@ -30,11 +31,10 @@ const STATE_WORD = {
 
 function liveLine(live) {
   const job = live?.running?.[0];
-  const what = job ? job.phase || job.command?.tool?.replace(/_/g, " ") : live?.macro;
+  const what = job ? doing(job) : live?.macro;
   if (!what) return "";
-  const target = job && !job.phase ? job.command?.target : "";
   const more = (live?.running?.length ?? 0) - 1;
-  return `${what}${target ? ` on ${target}` : ""}${more > 0 ? `, and ${more} more` : ""}`;
+  return `${what}${more > 0 ? `, and ${more} more` : ""}`;
 }
 
 export default function Rail({ space, youTab, onSpace, onYou, status, working, count, live, talk, onBriefing }) {
