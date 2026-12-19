@@ -56,14 +56,17 @@ class Command:
     task: str = ""
     at: float = field(default_factory=time.time)
     ok: bool | None = None       # None while it is still going
+    detail: str = ""             # how a terminal command ended: "exit 0", "you said no", ...
 
     def spoken(self) -> str:
+        if self.tool == "run_command" and self.target:
+            return f"the command {self.target}"
         name = self.tool.replace("_", " ") or "something"
         return f"{name} on {self.target}" if self.target else name
 
     def as_dict(self) -> dict[str, Any]:
         return {"tool": self.tool, "target": self.target, "backend": self.backend,
-                "task": self.task, "at": round(self.at, 3), "ok": self.ok}
+                "task": self.task, "at": round(self.at, 3), "ok": self.ok, "detail": self.detail}
 
 
 @dataclass
@@ -94,6 +97,7 @@ class Watcher:
         bus.subscribe("agent", self._on_agent)
         bus.subscribe("macro_step", self._on_macro_step)
         bus.subscribe("macro_done", self._on_macro_done)
+        bus.subscribe("terminal", self._on_terminal)
         bus.subscribe("phase", lambda event: self.note_phase(
             str(event.data.get("task") or ""), str(event.data.get("phase") or "")))
 
@@ -123,22 +127,47 @@ class Watcher:
                                   backend=backend, task=task)
                 job = self.jobs.get(task)
                 if job is not None:
-                    if job.command is not None and job.command.ok is None:
-                        job.command.ok = True     # the previous call returned
-                        self.recent.append(job.command)
+                    if job.command is not None:
+                        if job.command.ok is None:
+                            job.command.ok = True     # the previous call returned
+                        self.recent.append(job.command)   # (a terminal command already says how)
                     job.command = command
                 else:
                     self.recent.append(command)
             elif kind in ("result", "error"):
                 job = self.jobs.get(task)
                 if job is not None and job.command is not None:
-                    job.command.ok = kind == "result"
+                    if job.command.ok is None:
+                        job.command.ok = kind == "result"
                     self.recent.append(job.command)
                 self.jobs.pop(task, None)
             else:
                 # Streamed text and the rest change nothing here; announcing on every
                 # chunk would push a slice per token.
                 return
+        self._announce()
+
+    def _on_terminal(self, event: Event) -> None:
+        """A command the online brain ran through the terminal (assistant/driver/hand.py)
+        has ended: mark the job's command with how, while it is still on screen."""
+        data = event.data
+        decision, code = str(data.get("decision") or ""), data.get("exit_code")
+        if decision == "asked-no":
+            ok, detail = False, "you said no"
+        elif decision == "refused":
+            ok, detail = False, f"refused: {data.get('reason') or 'not allowed'}"[:MAX_TARGET]
+        elif decision in ("run", "asked-yes") and data.get("tool") == "run":
+            ok = code == 0
+            detail = "timed out" if code is None else f"exit {code}"
+            if decision == "asked-yes":
+                detail += ", after your yes"
+        else:
+            ok, detail = decision in ("run", "asked-yes"), ""
+        with self._lock:
+            job = self.jobs.get(str(data.get("task") or ""))
+            if job is None or job.command is None:
+                return
+            job.command.ok, job.command.detail = ok, detail
         self._announce()
 
     def _on_macro_step(self, event: Event) -> None:

@@ -370,11 +370,15 @@ one_at_a_time = true  # a backlog goes out one per tick, never all at once
 # app in ("remember what I do in Chrome", or the Memory screen). Capture, embedding and
 # retrieval run on this PC with no network calls; recent memory expires after 7 days.
 enabled = true
-# Off since 2026-12-19: what it offered was window titles, not thoughts. It still watches and
-# remembers, and "recall ..." still works.
+# Off since 2026-12-19: what it offered was window titles, not thoughts ("Claude, Claude had
+# '✳ Claude Code'. Useful?"). It still watches and remembers, and "recall ..." still works;
+# being proactive is [proactive]'s job now.
 suggest = false
 threshold = 0.55          # similarity that gates a suggestion (calibrated for MiniLM; the deck's 0.75 never fires)
-voice_threshold = 0.65    # strong matches are also said out loud, when Nova is free
+voice_threshold = 0.75    # strong matches are also said out loud, when Nova is free (roadmap L3: was 0.65)
+voice_per_day = 3         # at most this many spoken a day; the tray and Memory screen get the rest
+voice_unanswered_stop = 3 # this many spoken in a row with no answer: no more spoken today
+resume = true             # back on a project after 45+ min: a question about the next step, from your last session
 cooldown_seconds = 180
 capture_clipboard = true
 capture_text = true       # the focused window's text, via accessibility (UI Automation)
@@ -387,6 +391,26 @@ consolidate_hour = 3
 watch_all = true
 deny_apps = ["whatsapp", "instagram"]
 deny_titles = ['\bwhatsapp\b', '\binstagram\b', 'web\.whatsapp\.com', 'instagram\.com']
+
+[proactive]
+# Nova acting first, from the projects you really opened or changed lately (docs/proactive.md).
+# data/projects.json is the directory; data/objectives.json your long-term goals. On a goal it
+# looks and drafts by itself, on a free model with no shell; anything that changes a project
+# is asked, and deleting or paying is never one spoken yes away.
+enabled = true
+roots = ["~/DATA/Projects"]
+ignore = []                # folder names or paths it must never look at
+active_days = 7
+refresh_minutes = 30
+notes_folders = []         # folders of .md/.txt notes, e.g. ["~/Documents/Notes"]
+brief_daily = true         # once a day, when you're at the laptop and free to hear it
+work = true                # steps on long-term goals without being asked
+brain = "nvidia"           # nvidia | groq | openrouter, never a paid one
+work_every_hours = 3
+steps_per_day = 8
+calls_per_step = 18
+spoken_per_day = 4
+max_goals = 5
 
 [today]
 # What today is, without an agent turn: weather (MSN, the same as the Windows Widgets
@@ -556,3 +580,14 @@ confirm_destructive = true # a text message is always confirmed first, wherever 
 # Dual-SIM phones: which card sends the texts. 0 is SIM 1, 1 is SIM 2. Calls follow the
 # phone's own default calling SIM (Android setting) -- Termux cannot pick a slot to dial on.
 sim_slot = 0
+
+[driver]
+# The terminal driver: `nova driver "<task>"` hands a task to an online brain that works
+# through bash, one checked command at a time (assistant/driver/, docs/driver.md).
+enabled = true       # Nova's online brains get a terminal (run_command); every command checked, risky ones asked by voice
+write_roots = []     # folders they may write in without asking (/tmp always); everything else is asked
+auto = true          # true: only deleting, writing code, sending, logging out and scripts are asked; false: anything unknown is asked
+brain = "nvidia"     # `nova driver`'s brain: groq | nvidia | openrouter (keys in .env)
+max_steps = 25       # brain calls per task
+step_timeout = 60    # seconds one command may run
+output_chars = 4000  # how much of a command's output the brain sees (the end of it)

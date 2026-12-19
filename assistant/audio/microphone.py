@@ -396,7 +396,7 @@ class MicrophoneListener:
             if nxt is not None and self._room_for(pieces):
                 pieces.append(nxt)
                 joined = join_audio(pieces)
-                pending = self._transcribe_pool.submit(self._safe_transcribe, joined)
+                pending = self._retranscribe(pending, joined)
                 self._start_voice(joined)
                 continue
 
@@ -412,7 +412,7 @@ class MicrophoneListener:
                     pieces.append(nxt)
                     extensions += 1
                     joined = join_audio(pieces)
-                    pending = self._transcribe_pool.submit(self._safe_transcribe, joined)
+                    pending = self._retranscribe(pending, joined)
                     self._start_voice(joined)
                     continue
             return heard if text else None
@@ -465,6 +465,14 @@ class MicrophoneListener:
     def _room_for(pieces: list[sr.AudioData]) -> bool:
         seconds = sum(len(p.frame_data) / (p.sample_rate * p.sample_width) for p in pieces)
         return seconds < MAX_REQUEST_SECONDS
+
+    def _retranscribe(self, pending: Future, joined: sr.AudioData) -> Future:
+        """Transcribe the longer clip, dropping the shorter one's job if it hasn't started.
+        Each piece of a long capture used to queue a full transcription of everything so
+        far, and none was ever dropped: a TV in the room kept Whisper at 200 % CPU for a
+        minute at a time, and the laptop at 92 °C (2026-12-05)."""
+        pending.cancel()          # a no-op once it is running; that one finishes
+        return self._transcribe_pool.submit(self._safe_transcribe, joined)
 
     def _safe_transcribe(self, audio: sr.AudioData) -> Transcript:
         try:

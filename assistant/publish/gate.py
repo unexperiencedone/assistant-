@@ -207,13 +207,14 @@ KINDS = {
     "linkedin_post": "a LinkedIn post",
     "instagram_post": "an Instagram post",
     "youtube_video": "a YouTube video",
+    "outreach_email": "an email",
 }
 
 
 def describe(draft: dict[str, Any]) -> str:
     """One line a person can judge without opening anything."""
     what = KINDS.get(draft["kind"], draft["kind"].replace("_", " "))
-    where = f" on {draft['target']}" if draft["target"] else ""
+    where = f" {'to' if draft['kind'] == 'outreach_email' else 'on'} {draft['target']}" if draft["target"] else ""
     text = " ".join(draft["text"].split())
     cut = "..." if len(text) > PREVIEW else ""
     files = len(draft["media"])

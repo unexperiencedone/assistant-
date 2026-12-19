@@ -71,7 +71,14 @@ class MiniLMEmbedder:
             tokenizer = Tokenizer.from_file(self._fetch("tokenizer.json"))
             tokenizer.enable_truncation(MAX_TOKENS)
             tokenizer.enable_padding(pad_id=0, pad_token="[PAD]")
-            self._session = ort.InferenceSession(self._fetch("onnx/model.onnx"),
+            # onnxruntime's default is a thread per core, spinning between runs: 34
+            # AfterThought threads on a 20-core laptop (2026-12-05). A sentence's embedding
+            # needs two, and nobody is waiting on it.
+            options = ort.SessionOptions()
+            options.intra_op_num_threads = 2
+            options.inter_op_num_threads = 1
+            options.add_session_config_entry("session.intra_op.allow_spinning", "0")
+            self._session = ort.InferenceSession(self._fetch("onnx/model.onnx"), options,
                                                  providers=["CPUExecutionProvider"])
             self._inputs = {i.name for i in self._session.get_inputs()}
             self._tokenizer = tokenizer

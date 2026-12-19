@@ -21,7 +21,7 @@ An automation is not done because its last click went through. Every run ends in
 - **unverified**: everything ran, but nothing looked afterwards. A `say` line would claim what nobody saw, so Nova says the plain version instead ("I pressed next, but I couldn't check that it worked"). The canvas and the log show it as unverified.
 - **failed**: a step raised. The `fallback` automation runs, then an agent, which is told the steps already done, the values they produced, where it stopped, and what finished looks like (the `done` line).
 
-Check steps: `wait_title` with `changed_from`, `wait_value`, `wait_window`, `expect_window`, `expect_media`, `browser_wait`, `media` with `expect`, and `read` / `browser_read` that compares (`contains`) or saves what it read. A new automation without one is refused by the review before it is offered (`automation/review.py`).
+Check steps: `wait_title` with `changed_from`, `wait_value`, `wait_window`, `expect_window`, `expect_media`, `browser_wait`, `media` with `expect`, `read` / `browser_read` that compares (`contains`) or saves what it read, and a `command` that compares (`contains`) or only reads and saves (`save_as`). A new automation without one is refused by the review before it is offered (`automation/review.py`).
 
 ## Top-level keys
 
@@ -89,6 +89,18 @@ Chrome shows one media session for all its tabs, the one that last had media, so
 | `browser_read` | a target as above, `save_as`, optional `contains` |
 
 The pages open in your Chrome profile with your logins (`[browser] chrome_profile`). When the extension is not connected, Nova falls back to a Playwright browser of its own; `nova web status` says which. A background open never reuses an existing tab, so a paused lecture is never navigated away from.
+
+## Terminal steps (from a driver run)
+
+| `do` | Fields | Notes |
+|---|---|---|
+| `command` | `command`, optional `cwd`, `save_as`, `contains`, `timeout` (30 s) | One bash command, checked by the driver's policy (`assistant/driver/policy.py`) with the values filled in. Anything it would ask about or refuse stops the step. Exit status other than 0 fails the step |
+
+Written by Nova from a run that worked (`assistant/driver/promote.py`, docs/driver.md).
+A slot's value is passed as an environment variable, never pasted into the command, so
+keep slots inside double quotes: `mkdir -p ~/Desktop/"{what}"`. A command that only
+reads (`wpctl get-volume`, `nmcli … show`, `ls`) with `save_as` is a check; one that
+changes something is an action and needs a check after it.
 
 ## Other steps
 

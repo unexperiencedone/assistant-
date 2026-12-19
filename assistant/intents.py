@@ -262,12 +262,14 @@ _RULES: list[tuple[str, re.Pattern[str]]] = [
                             r"(?:\s+to\s+(?:go\s+out|post|publish|be\s+posted))?\b"
                             r"|^(?:show|list)\s+(?:my\s+|the\s+)?drafts?\b"),
         ("publish_approve", r"^(?:post|publish|send)\s+it\b(?:\s+now)?[.!]?$"
+                            r"|^(?:yes[,.]?\s+)?(?:go\s+ahead\s+and\s+)?send\s+(?:the|that|this)\s+(?:e-?mail|mail|reply)(?:\s+now)?[.!]?$"
                             r"|^(?:yes[,.]?\s+)?(?:go\s+ahead\s+and\s+)?(?:post|publish)\s+(?:it|that|the\s+draft)\b"),
         # "drop that" is a draft; "drop that plan" is the plan. The lookahead is what
         # keeps this rule from stealing every plan and step phrasing that starts the
         # same way -- it did, and the answer came back about drafts.
         ("publish_discard", r"^(?:drop|discard|bin|delete|scrap|forget)\s+"
-                            r"(?:the\s+(?:draft|post)|(?:it|that|this)(?!\s+(?:plan|step|task|goal|automation)))\b"
+                            r"(?:the\s+(?:draft|post)(?!\s+(?:e-?mail|mail|reply)s\b)|(?:it|that|this)(?!\s+(?:plan|step|task|goal|automation|e-?mail|mail|message)))\b"
+                            r"|^(?:drop|discard|scrap)\s+(?:the|that|this)\s+(?:e-?mail|mail|reply)\s+draft\b"
                             r"|^don'?t\s+(?:post|publish|send)\s+(?:it|that)\b"),
         # -- your schedule (assistant/schedule): read back instantly, no agent turn -----
         ("schedule_list", r"^(?:what(?:'s|\s+is)\s+(?:on\s+)?my\s+(?:schedule|calendar|agenda|day)"
@@ -275,6 +277,17 @@ _RULES: list[tuple[str, re.Pattern[str]]] = [
                           r"|what(?:'s|\s+is)\s+(?:on\s+)?(?:the\s+)?(?:schedule|plan))"
                           r"(?:\s+(?:for|on))?\s*(?P<day>today|tonight|tomorrow|day after tomorrow"
                           r"|(?:mon|tues|wednes|thurs|fri|satur|sun)day)?\s*[?.!]*$"),
+        # -- acting first (assistant/proactive): the work brief and long-term goals ------
+        ("work_brief", r"^(?:brief me|catch me up|fill me in)(?:\s+(?:on|about)\s+(?:my|the)\s+(?:work|projects?|day))?[.!?]*$"
+                       r"|^what(?:'?s| is)\s+on\s+my\s+plate(?:\s+today)?[.!?]*$"
+                       r"|^what\s+(?:should|do)\s+i\s+(?:need\s+to\s+)?(?:work\s+on|do|get\s+done)(?:\s+(?:today|now|next|first))?[.!?]*$"
+                       r"|^what\s+needs\s+(?:doing|to\s+be\s+done)(?:\s+today)?[.!?]*$"),
+        ("objectives_list", r"^(?:what\s+are|list|show(?:\s+me)?)\s+(?:my|your|our|the)\s+long[- ]term\s+goals\b"
+                            r"|^how\s+are\s+(?:my|your|our|the)\s+long[- ]term\s+goals\b"),
+        ("objective_stop", r"^(?:stop|drop|pause|cancel)\s+(?:the\s+|my\s+)?long[- ]term\s+goal\s+(?:to\s+|of\s+|about\s+|on\s+)?(?P<what>.{3,200})$"
+                           r"|^(?:the\s+|my\s+)?long[- ]term\s+goal\s+(?:to\s+|of\s+|about\s+|on\s+)?(?P<finished>.{3,200}?)\s+is\s+(?:done|finished|complete)[.!]*$"),
+        ("objective_add", r"^(?:take\s+this\s+on|(?:add|set|new)\s+(?:a\s+|as\s+a\s+)?long[- ]term\s+goal|(?:my|a|our)\s+long[- ]term\s+goal\s+is)"
+                          r"\s*[:,]?\s*(?:to\s+)?(?P<what>.{4,300})$"),
         # -- standing goals (assistant/goals): the things Nova starts by itself ------
         ("goals_list", r"^(?:what|which)\s+(?:are\s+)?(?:your|the|my)?\s*standing\s+goals?\b"
                        r"|^what\s+(?:are\s+you|do\s+you)\s+do(?:ing)?\s+(?:on\s+your\s+own|by\s+yourself|without\s+me)\b"
@@ -315,7 +328,15 @@ _RULES: list[tuple[str, re.Pattern[str]]] = [
                      r"|^(?:just\s+)?point\s+(?:me\s+)?(?:at|to|out)\s+(?:the\s+)?(?P<what4>.{2,90}?)[?.!]*$"
                      r"|^(?:just\s+)?(?:draw|mark|ring|circle|highlight|show\s+me)\s+(?:me\s+)?where\s+(?:to|i\s+(?:should|can))\s+"
                      r"(?:click|press|tap)(?:\s+(?:to|for)\s+(?P<what5>.{2,60}?))?[?.!]*$"
-                     r"|^show\s+me\s+the\s+(?P<what6>.{2,60}?)\s+(?:button|option|icon|setting|menu|tab|toggle|switch|control)[?.!]*$"),
+                     r"|^show\s+me\s+the\s+(?P<what6>.{2,60}?)\s+(?:button|option|icon|setting|menu|tab|toggle|switch|control)[?.!]*$"
+                     # "ring the maximize button" was a phone call to "maximize", and "show
+                     # me maximize" went to a brain that pressed it (2026-12-05). Showing is
+                     # never pressing.
+                     r"|^(?:(?:no|nah|just)[,.!]?\s+)*(?:show|highlight|circle|mark|ring)\s+(?:me\s+)?(?:the\s+)?(?P<what7>.{2,60}?)\s+"
+                     r"(?:button|option|icon|menu|tab|toggle|switch|control)[?.!]*$"
+                     r"|^(?:(?:no|nah|just)[,.!]?\s+)*(?:highlight|circle)\s+(?:the\s+)?(?P<what8>.{2,60}?)[?.!]*$"
+                     r"|^(?:(?:no|nah|just)[,.!]?\s+)*show\s+me\s+(?:the\s+)?(?P<what9>minimi[sz]e|maximi[sz]e|close|settings|menu|"
+                     r"share(?:\s+screen)?|mute|unmute|back|search|send|download|upload|save|print)(?:\s+one)?[?.!]*$"),
         ("click_on_screen", r"^(?:click|press|tap|hit)\s+(?:on\s+)?(?:the\s+)?(?P<what>(?!it\b|that\b).{2,60}?)(?:\s+button)?[.!]*$"),
         # Local computer commands (handled by assistant/system/voice.py; they fall
         # through to the agent when nothing on disk matches confidently).
@@ -329,6 +350,16 @@ _RULES: list[tuple[str, re.Pattern[str]]] = [
         # Not "open X and prompt it to ..." or "open X in antigravity": opening is only the
         # first half of those, and the target came out as "claude and prompt it to write a poem".
         # Nor "open X and open Y in it": a second command after "and" needs more than a file search.
+        # "open news in chrome" was a file search for "news in chrome", which failed and
+        # went to a brain that asked "which news site or topic?" (2026-12-05). Opening
+        # news needs no question: a topic is a news search, no topic is the usual site.
+        ("open_news", r"^(?:(?:no|okay|ok|now|just|then)[,\s]+)*(?:open|launch|bring\s+up|pull\s+up|show(?:\s+me)?)\s+(?:up\s+)?"
+                      r"(?:the\s+|some\s+|me\s+)?(?:(?:latest|current|today'?s|recent)\s+)?(?:(?P<topic>[\w.'&-]+(?:\s+[\w.'&-]+){0,3}?)\s+)?"
+                      r"news(?:\s+(?:about|on|for|of)\s+(?P<topic2>.{2,40}?))?"
+                      r"(?:\s+(?:in|on)\s+(?:chrome|the\s+browser|browser|google))(?:\s+(?:please|now))?[.!]*$"
+                      r"|^(?:(?:no|okay|ok|now|just|then)[,\s]+)*(?:open|launch)\s+(?:the\s+|some\s+)?(?:(?:latest|current|today'?s)\s+)?"
+                      r"(?:(?P<topic3>(?!the\b|some\b)[\w.'&-]+(?:\s+[\w.'&-]+){0,3}?)\s+news|news\s+(?:about|on|for|of)\s+(?P<topic4>.{2,40}?))"
+                      r"(?:\s+(?:please|now))?[.!]*$"),
         ("open_item", r"^(?!.*\band\s+(?:prompt|ask|tell|get|have|make)\s+(?:it|him|her|them)\b)"
                       r"(?!.*\band\s+(?:then\s+)?(?:open|play|close|search|find|go|create|make|write|run|start|fill|book)\b)"
                       r"(?!.*\bin\s+anti[- ]?gravity\b)(?:open|launch)\s+(?:up\s+)?(?:my\s+|the\s+|a\s+)?(?:(?P<kind>file|folder|directory|app|application|program)\s+(?:called\s+|named\s+)?)?(?P<target>.+?)(?:\s+(?P<kind2>file|folder|directory|app))?$"),

@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 from assistant.agents.tools import ToolContext, call, schemas
@@ -107,13 +108,12 @@ class ThroughTheTool(unittest.TestCase):
         self.assertIn("Nothing has been sent", answer)
         self.assertEqual(len(self.pub.gate.pending()), 1)
 
-    def test_approving_says_plainly_that_email_is_not_wired_up(self) -> None:
-        """And does not claim the draft will send itself later, which it won't."""
+    def test_a_send_that_fails_never_claims_it_went(self) -> None:
         call(self.ctx, "draft_outreach",
              {"recipient": "a@b.in", "subject": "Your website", "body": CLEAN})
-        answer = self.pub.approve()
-        self.assertIn("can't send email yet", answer)
-        self.assertNotIn("it'll go out once", answer)
+        with mock.patch("assistant.mail.gmail.send", side_effect=RuntimeError("no network")):
+            answer = self.pub.approve()
+        self.assertIn("wasn't confirmed as sent", answer)
         self.assertEqual(self.pub.gate.pending(), [], "a refused send leaves the queue")
         self.assertTrue(self.pub.gate.recent(), "but it stays in the record")
 

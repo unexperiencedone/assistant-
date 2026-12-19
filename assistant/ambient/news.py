@@ -53,6 +53,16 @@ def _read_feed(source: str, url: str, timeout: float) -> list[dict[str, Any]]:
     return items
 
 
+_SPELLED = {"ai": r"ai|a\.i\.|artificial intelligence|genai|llms?|chatgpt|openai|gemini|anthropic|claude",
+            "ml": r"ml|machine learning", "ev": r"evs?|electric vehicles?", "us": r"u\.s\.|united states|america"}
+
+
+def _topic_pattern(topic: str) -> "re.Pattern[str]":
+    words = topic.lower().strip()
+    body = _SPELLED.get(words, re.escape(words))
+    return re.compile(rf"(?<![a-z0-9])(?:{body})(?![a-z0-9])")
+
+
 def fetch(count: int = 3, topics: list[str] | None = None, timeout: float = 8.0,
           strict: bool = False) -> tuple[list[dict[str, Any]], list[str]]:
     """Top `count` headlines, plus the names of the feeds that actually answered.
@@ -74,7 +84,9 @@ def fetch(count: int = 3, topics: list[str] | None = None, timeout: float = 8.0,
         if items:
             per_feed.append(items)
             read.append(source)
-    wanted = [t.lower() for t in (topics or [])]
+    # Whole words: "ai" as a substring is in "said" and "against", so "AI news" read
+    # whatever politics was on top (2026-12-05). "AI" also stands for its long form.
+    wanted = [_topic_pattern(t) for t in (topics or []) if t.strip()]
     picked: list[dict[str, Any]] = []
     seen: set[str] = set()
     now = int(time.time())
@@ -90,7 +102,7 @@ def fetch(count: int = 3, topics: list[str] | None = None, timeout: float = 8.0,
                 if key in seen:
                     continue
                 text = f"{item['title']} {item['summary']}".lower()
-                if match_topics and not any(t in text for t in wanted):
+                if match_topics and not any(t.search(text) for t in wanted):
                     continue
                 seen.add(key)
                 picked.append({**item, "at": now})

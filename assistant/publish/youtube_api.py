@@ -65,6 +65,8 @@ def load(path: Path = TOKEN_FILE) -> dict[str, Any]:
 
 def _save(data: dict[str, Any], path: Path = TOKEN_FILE) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
+    path.touch(mode=0o600, exist_ok=True)
+    path.chmod(0o600)      # a refresh token is a key: only the owner's account reads it
     path.write_text(json.dumps(data, indent=2), encoding="utf-8")
 
 

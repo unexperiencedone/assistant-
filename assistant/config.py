@@ -481,7 +481,10 @@ class AfterThoughtSettings:
     deny_titles: list[str] = field(default_factory=list)  # regexes, on top of the built-in list
     suggest: bool = True
     threshold: float = 0.55              # cosine that gates every suggestion (calibrated for MiniLM, rank.py)
-    voice_threshold: float = 0.65        # a match this strong is also said out loud, if you're free
+    voice_threshold: float = 0.75        # a match this strong is also said out loud, if you're free
+    voice_per_day: int = 3               # spoken suggestions a day, at most (roadmap L3)
+    voice_unanswered_stop: int = 3       # spoken in a row with no answer: no more spoken that day
+    resume: bool = True                  # back on a project: a question about the next step (afterthought/resume.py)
     voice: bool = True
     recall_threshold: float = 0.35       # when you ask, the bar is lower
     cooldown_seconds: float = 180        # at most one suggestion per this many seconds
@@ -489,6 +492,25 @@ class AfterThoughtSettings:
     short_term_days: float = 7
     promote_refs: int = 2                # referenced this often: promoted to long-term early
     consolidate_hour: int = 3            # the nightly pass (or on the next start, if the PC was off)
+
+
+@dataclass
+class ProactiveSettings:
+    """Acting first, from the projects that are really active (docs/proactive.md)."""
+    enabled: bool = True
+    roots: list[str] = field(default_factory=lambda: ["~/DATA/Projects"])
+    ignore: list[str] = field(default_factory=list)   # folder names or paths never looked at
+    active_days: float = 7           # opened or altered this recently: active
+    refresh_minutes: float = 30
+    notes_folders: list[str] = field(default_factory=list)
+    brief_daily: bool = True         # the day's brief, said once when you are there and free
+    work: bool = True                # take steps on long-term goals unasked (look and draft only)
+    brain: str = "nvidia"            # a free model: groq | nvidia | openrouter
+    work_every_hours: float = 3      # per goal
+    steps_per_day: int = 8           # all goals together
+    calls_per_step: int = 18
+    spoken_per_day: int = 4          # briefs and questions said unasked; the rest waits in Needs you
+    max_goals: int = 5
 
 
 @dataclass
@@ -631,6 +653,19 @@ class OrchestrateSettings:
 
 
 @dataclass
+class DriverSettings:
+    """The terminal driver (assistant/driver/, roadmap J1): an online brain running bash
+    commands, each one checked by driver/policy.py first."""
+    enabled: bool = True         # the online brains get run_command / toml_get / toml_set inside Nova
+    write_roots: list[str] = field(default_factory=list)  # folders Nova's brains may write without asking (/tmp always)
+    auto: bool = True            # inside Nova: run everything except deletes and code writes (driver/policy.py)
+    brain: str = "nvidia"        # `nova driver`'s brain; Groq's server rejects some of gpt-oss's tool calls
+    max_steps: int = 25          # brain calls per task
+    step_timeout: float = 60.0   # seconds one command may run; past it the shell is restarted
+    output_chars: int = 4000     # end of a command's output the brain sees
+
+
+@dataclass
 class RecipeSettings:
     """What worked last time, recorded and fed back (docs/recipes.md).
 
@@ -705,6 +740,8 @@ class Settings:
     reader: ReaderSettings = field(default_factory=ReaderSettings)
     browser: BrowserSettings = field(default_factory=BrowserSettings)
     commands: CommandSettings = field(default_factory=CommandSettings)
+    driver: DriverSettings = field(default_factory=DriverSettings)
+    proactive: ProactiveSettings = field(default_factory=ProactiveSettings)
     # Folder containing config.toml; relative paths in the config resolve against it.
     base_dir: Path = field(default_factory=lambda: APP_DIR)
 

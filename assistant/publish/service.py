@@ -11,6 +11,7 @@ LinkedIn and Instagram need credentials in .env.
 
 from __future__ import annotations
 
+import re
 import threading
 import time
 from pathlib import Path
@@ -35,9 +36,6 @@ class PublishService:
         self.gate.register("github_release", self._send_release)
         self.gate.register("github_push", self._send_push)
         self.gate.register("youtube_video", youtube.sender)
-        # Staged outreach has nowhere to go yet: there is no email arm. Registered all
-        # the same, so approving one gives a straight answer instead of a broken
-        # sentence about an unknown draft kind, and the draft stays for later.
         self.gate.register("outreach_email", self._send_email)
 
     # -- scheduled posts: checked every few minutes while Nova runs -------------------
@@ -119,10 +117,14 @@ class PublishService:
 
     # -- deciding ---------------------------------------------------------------------
     def approve(self, draft_id: int | None = None) -> str:
+        if draft_id == 0:
+            return "There's nothing like that waiting to go out."
         ok, detail = self.gate.approve(draft_id)
         return detail if ok else f"It didn't go out. {detail}"
 
     def discard(self, draft_id: int | None = None) -> str:
+        if draft_id == 0:
+            return "There's nothing like that waiting."
         return self.gate.discard(draft_id)[1]
 
     def waiting(self) -> str:
@@ -146,16 +148,33 @@ class PublishService:
         return ok, detail
 
     def _send_email(self, draft: dict[str, Any]) -> tuple[bool, str]:
-        """No email arm yet, said without pretending otherwise.
+        """One approved email, through Gmail. A failure says nothing was sent and why."""
+        from ..mail import gmail
 
-        The wording matters: an earlier version said the draft was "saved, so it'll go
-        out once there is one", which was not true. A refused send is recorded as failed
-        and leaves the pending queue, so promising it would send itself later was a
-        promise the gate does not keep. It is in the record, and that is all.
-        """
-        return False, ("I can't send email yet -- there's no mailbox set up. Nothing was "
-                       "sent. The draft is in the record but no longer queued, so once "
-                       "email works, ask me to write it again.")
+        extra = draft.get("extra") or {}
+        try:
+            gmail.send(draft["target"], extra.get("subject", ""), draft["text"], extra.get("reply_to_id", ""))
+        except Exception as error:
+            return False, f"The email wasn't confirmed as sent: {error}. The draft is in the record; ask me to write it again."
+        return True, f"Sent to {draft['target']}."
+
+    def pick(self, words: str, now: float | None = None) -> int | None:
+        """Which waiting draft "send it", "post it" or "drop that email" means; 0 for none.
+
+        The oldest used to go, whatever it was. That was safe while email couldn't be sent;
+        now "send it", said about an email just read back, would have published an older
+        LinkedIn post (2026-12-19). An email is sent, a post is posted, and the latest email
+        is meant for half an hour after it was drafted."""
+        rows = self.gate.pending(100)
+        emails = [d for d in rows if d["kind"] == "outreach_email"]
+        posts = [d for d in rows if d["kind"] != "outreach_email"]
+        said = words.lower()
+        if re.search(r"\b(?:e-?mail|mail|reply)\b", said):
+            return emails[-1]["id"] if emails else 0
+        fresh = emails and (now or time.time()) - emails[-1]["created_at"] < 1800
+        if fresh and not re.search(r"\b(?:post|publish)\b", said):
+            return emails[-1]["id"]
+        return posts[0]["id"] if posts else 0
 
     def _send_release(self, draft: dict[str, Any]) -> tuple[bool, str]:
         extra = draft.get("extra") or {}

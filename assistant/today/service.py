@@ -10,6 +10,8 @@ A small loop refreshes the weather, markets, news and calendars every
 
 from __future__ import annotations
 
+import re
+
 import json
 import os
 import threading
@@ -185,6 +187,22 @@ class TodayService:
             upcoming = self.agenda(start, datetime(now.year, now.month, now.day) + timedelta(days=2))
             parts.append("schedule: " + ("; ".join(upcoming[:4]) if upcoming else "nothing set for today or tomorrow"))
         return "[" + " | ".join(parts) + "]"
+
+    def card(self) -> str:
+        """The same facts for a person to read on the panel. The bracketed context line
+        is written for a model ("[Now: Saturday ... (local time), Kanpur | weather (MSN
+        Weather): ...]") and showed up on the TODAY card as-is (2026-12-05)."""
+        line = self.context().strip("[]")
+        out = []
+        for part in line.split(" | "):
+            part = part.replace(" (local time)", "").removeprefix("Now: ")
+            part = re.sub(r"^weather \([^)]*\): ", "", part)
+            part = re.sub(r"^markets: ", "", part)
+            part = re.sub(r"^schedule: nothing set for today or tomorrow$", "Nothing scheduled today or tomorrow", part)
+            part = re.sub(r"^schedule: ", "Next: ", part)
+            part = re.sub(r"^holidays: ", "Holidays: ", part)
+            out.append(part[:1].upper() + part[1:])
+        return " · ".join(p for p in out if p)
 
     def facts(self) -> dict[str, Any]:
         """Everything the greeting may mention, already in plain words."""

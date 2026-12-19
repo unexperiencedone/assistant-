@@ -28,6 +28,7 @@ from .controller_capture import CaptureCommands
 from .controller_pointing import PointingCommands
 from .events import EventBus
 from .intents import LOCAL_INTENTS, Intent, match_intent, names_wake_word, normalize, strip_wake_word
+from . import secrets_guard
 from .normalise import Normalised, normalise
 from . import addressing, matching, persona, progress, reader, understanding
 from pathlib import Path
@@ -35,6 +36,7 @@ from .persona import delivery
 from .persona import guard as persona_guard
 from .classify import classify
 from .intents import example_corpus as intent_examples
+from .speakable import for_the_ear
 from .phone import PhoneError, bridge as phone_bridge
 from .planning import Plan
 from .planning.plan import PLAN_BLOCK, strip_markup
@@ -138,6 +140,7 @@ class Controller(CaptureCommands, PointingCommands):
         # What today is and what's on it (assistant/today, assistant/schedule); set by the app.
         self.today: Any = None
         self.schedule: Any = None
+        self.proactive: Any = None      # assistant.proactive.ProactiveService
         self.afterthought: Any = None   # assistant.afterthought.AfterThoughtService
         # A question Nova asked on its own ("want to plan tomorrow?"): (request on yes, callback).
         self._pending_offer: tuple[str, Callable[[bool], None] | None] | None = None
@@ -196,7 +199,10 @@ class Controller(CaptureCommands, PointingCommands):
         # automation, the automation currently running (for fallback on failure), fixes
         # queued for a background turn once its fallback succeeds, and what the last
         # successful agent request was (for "remember that").
-        self._pending_promotion: tuple[str, str] | None = None
+        self._pending_promotion: tuple[str, str, str] | None = None   # (task type, request, task id)
+        # The online brains' terminal (assistant/driver/hand.py), set by the app: a run
+        # that worked there is proposed as an automation straight from its commands.
+        self.terminal = None
         # A phone action waiting on a yes: (action, args, how to describe it).
         self._pending_phone: tuple[str, dict, str] | None = None
         # An administrator task an agent asked for ([[SYSTEM: ...]]), waiting on your yes
@@ -214,11 +220,23 @@ class Controller(CaptureCommands, PointingCommands):
         self._macro_fixes: dict[str, dict] = {}
         self._last_command = ""
         self._last_task_type = ""
+        self._last_task_id = ""
         # The last few exchanges, so a task that starts its own session can be told
         # what was just said rather than beginning with nothing.
         from collections import deque
 
         self._recent: deque = deque(maxlen=12)
+        # What was said since the last agent turn started, so the next turn can be told
+        # about answers it never saw: an instant command's news headlines, a ring on the
+        # screen, a song started. Without it "no, open it on Chrome" right after the news
+        # went to the notes the brain had last talked about (2026-12-05).
+        self._unseen: deque = deque(maxlen=8)
+        self._agent_replying = False
+        # A question a brain asked in plain words ("Which news site or topic?"): the
+        # request it was about, the question, and when. The short reply that follows is
+        # its answer, not a new command -- "AI news" after that question read headlines
+        # aloud instead of opening AI news in Chrome (2026-12-05).
+        self._agent_asked: tuple[str, str, float] | None = None
         self.normalised: Normalised | None = None   # the request being handled, cleaned once
         self._frame_runner = None   # assistant.commands.run.FrameRunner, built with the catalogue
         # Addressing (assistant/addressing.py): the owner talking to someone else, the last
@@ -243,6 +261,8 @@ class Controller(CaptureCommands, PointingCommands):
         """
         heard = text if spoken is None else spoken
         self._recent.append(("Nova", fish_tts.strip_tags(text)[:300]))
+        if not self._agent_replying:      # a brain already knows its own answer
+            self._unseen.append(("Nova", fish_tts.strip_tags(text)[:300]))
         # Delivery tags ([chuckle], [long pause]) are instructions to the voice, not
         # words: they go to the speaker and never to the screen.
         self.bus.publish("transcript", role="assistant", text=fish_tts.strip_tags(text),
@@ -325,8 +345,14 @@ class Controller(CaptureCommands, PointingCommands):
             if not text.strip():
                 self.say("Yes?")  # ends in "?", so the next phrase needs no wake word
                 return
+        # A key or password never reaches the transcript, the history or a brain.
+        secret = secrets_guard.find(text)
+        if secret is not None:
+            self._on_secret(secret, text, source)
+            return
         self.bus.publish("transcript", role="user", text=text, source=source)
         self._recent.append(("You", text[:300]))
+        self._unseen.append(("You", text[:300]))
 
         # A question a job is blocked on comes before everything: "the second one",
         # "say the options again", "never mind". A reply that names no option but is an
@@ -403,6 +429,12 @@ class Controller(CaptureCommands, PointingCommands):
             # Never send something destructive because the next sentence was ambiguous.
             self._pending_phone = None
 
+        # ...or to a question a brain asked in plain words.
+        if self._agent_asked is not None:
+            asked, self._agent_asked = self._agent_asked, None
+            if self._answer_to_agent(text, *asked, brain=brain):
+                return
+
         if self.talk is not None and self.talk.idle():
             self._end_talk(quiet=True)   # a quiet spell ends the conversation's style, nothing else
 
@@ -420,9 +452,15 @@ class Controller(CaptureCommands, PointingCommands):
             return
 
         # Scripted automations first: user-defined phrases, instant, no Claude usage.
+        # "No, I didn't mean that" right after an automation: not small talk (2026-12-06).
+        if self._rejects_last_automation(said, text):
+            return
+
         found = self.automations.match(said) if self.automations else None
         if found:
             macro, params = found
+            params = self._music_for_mood(macro, params, said)
+            self._last_started = (macro, dict(params), text, time.time())
             self.bus.publish("route", utterance=text, route="automation", name=macro.name)
             self._saw_command(f"automation:{macro.path.stem}", params)
             if not self.automations.start(macro, params, text):
@@ -776,6 +814,12 @@ class Controller(CaptureCommands, PointingCommands):
         # Strip Claude's own [[TASK: type]] tag (AGENTS.md section 12) before anything
         # below speaks or shows the reply.
         task_type, result.summary = promotion.extract_task(result.summary)
+        if not task_type and result.ok and self.terminal is not None and task_id:
+            # The free brains seldom tag their work; what they ran through the terminal
+            # names the kind of request instead (driver/promote.py), so repeats still count.
+            from .driver.promote import task_shape
+
+            task_type = task_shape(self.terminal.steps_for(task_id))
         # Numbered next actions for the overlay ([[CHOICES: a | b | c]]): shown as
         # buttons, never read aloud.
         choices = CHOICES.search(result.summary or "")
@@ -819,7 +863,9 @@ class Controller(CaptureCommands, PointingCommands):
             result.summary = system_root.strip_markers(result.summary)
         if result.ok and command:
             self._remember_command(command)  # only requests that worked teach the quick actions
-            self._last_command, self._last_task_type = command, task_type
+            self._last_command, self._last_task_type, self._last_task_id = command, task_type, task_id
+            if self.terminal is not None and task_id:
+                self.terminal.note(task_id, brain=backend.label, answer=result.summary)
         # What worked, so the cheap tier can do this one next time (docs/recipes.md).
         # Recorded after the tag is extracted, because the tag is the key it is stored under.
         if self.recipes and task_type and command:
@@ -837,7 +883,7 @@ class Controller(CaptureCommands, PointingCommands):
             decision = self.promotion.record(task_type, command, result.data.get("cost_usd"),
                                              result.data.get("turns"), result.seconds)
             if decision == promotion.DECISION_AUTO:
-                self._queue_automation_write(task_type, command)
+                self._queue_automation_write(task_type, command, task_id)
             elif decision == promotion.DECISION_ASK and promotion.taught_itself(result.summary):
                 # It just taught Nova something as part of this very turn. Asking to be
                 # taught, one sentence later, is the question nobody wants.
@@ -874,18 +920,87 @@ class Controller(CaptureCommands, PointingCommands):
             spoken = self._failure_reason(backend, result) if not result.ok else (
                 f"{backend.label} finished but didn't report anything. Check the canvas to see what it did.")
             shown = self._failure_reason(backend, result, short=False) if not result.ok else spoken
-        self.say(prefix + shown, spoken=prefix + spoken)
+        self._agent_replying = True
+        try:
+            self.say(prefix + shown, spoken=prefix + spoken)
+        finally:
+            self._agent_replying = False
+        question = (spoken or "").strip()
+        self._agent_asked = ((command or label), question, time.time()) \
+            if result.ok and question.endswith("?") and not talking and not self._conversing() \
+            and not asked_for and not system_asks else None
         if system_asks:
             self._ask_system(*system_asks[0])   # one at a time; the rest can be asked for again
         if asked_for:
             self._run_phone_markers(asked_for)
         elif decision == promotion.DECISION_ASK:
-            self._pending_promotion = (task_type, command)
+            self._pending_promotion = (task_type, command, task_id)
             self.say("That one took a bit. Want me to save it as an instant command for next time?")
 
         self._start_waiting()
 
     # -- automation promotion (AGENTS.md section 12) --------------------------------------
+    _REJECT = re.compile(
+        r"(?i)^(?:(?:no|nope|nah|wait|arre|oh)[\s,]+)*(?:.*\b(?:did\s*n[o']?t|do\s*n[o']?t|never)\s+meant?\b.*"
+        r"|(?:not|wrong)\s+(?:that|this)(?:\s+(?:one|song))?|that'?s\s+(?:not\s+(?:it|what\s+i\s+(?:meant|wanted|asked))|wrong)"
+        r"|wrong\s+(?:song|one|thing)|not\s+what\s+i\s+(?:meant|wanted|asked(?:\s+for)?))[.!]*$")
+
+    def _music_for_mood(self, macro, params: dict, said: str) -> dict:
+        """"Play something refreshing" is a kind of music: one fitting song is searched
+        for, not the words (automation/mood.py)."""
+        query = params.get("query", "")
+        if not getattr(macro, "player", "") or not query:
+            return params
+        from .automation import mood
+
+        kind = mood.mood_of(query, said)
+        if not kind:
+            return params
+        song = mood.pick(kind, self._recent_plays(), self._ask_groq)
+        self.bus.log(f"'{query}' is a kind of music, not a title: searching for {song}")
+        return {**params, "query": song}
+
+    def _recent_plays(self) -> list[str]:
+        try:
+            return self.history.recent_plays() if self.history is not None else []
+        except Exception:
+            return []
+
+    def _ask_groq(self, system: str, user: str) -> str | None:
+        from . import groq_once
+
+        groq = getattr(getattr(self.settings, "agents", None), "groq", None)
+        key = self._classifier_key()
+        return groq_once.ask(key, getattr(groq, "model", ""), system, user, timeout=8, max_tokens=400) if key else None
+
+    def _rejects_last_automation(self, said: str, text: str) -> bool:
+        """Within two minutes of an automation, "no, by something refreshing I did not mean
+        that" says the automation read the request wrong. A song is picked again as a kind
+        of music; anything else goes to the agent with what was done, never to small talk."""
+        last = getattr(self, "_last_started", None)
+        if not last or time.time() - last[3] > 120 or not self._REJECT.match(said.strip()):
+            return False
+        macro, params, request, _at = last
+        self._last_started = None
+        self.bus.publish("route", utterance=text, route="correction", name=macro.name)
+        query = params.get("query", "")
+        if getattr(macro, "player", "") and query and self.automations:
+            from .automation import mood
+
+            kind = mood.mood_of(query, "music") or query
+            song = mood.pick(kind, self._recent_plays(), self._ask_groq)
+            if song.lower() == query.lower():
+                song = f"{query} songs"
+            self.say(f"Sorry, I read that as a title. Playing something {kind} instead.")
+            again = {**params, "query": song}
+            if self.automations.start(macro, again, request):
+                self._last_started = (macro, again, request, time.time())
+            return True
+        self.dispatch(f"Your earlier request was: \"{request}\". Nova ran the '{macro.name}' automation for it. "
+                      f"The owner says that was not what they meant: \"{text}\". Work out what they did mean and do that.",
+                      label=text, command=request)
+        return True
+
     def _on_macro_done(self, event) -> None:
         """Runs on the automation's own thread (see automation/macros.py), same as the
         existing `say` callback it's given, so it stays lightweight: hand real work to
@@ -909,20 +1024,61 @@ class Controller(CaptureCommands, PointingCommands):
             self._macro_fixes[task_id] = {**ctx, "step": data.get("step"), "error": data.get("error") or data.get("text", "")}
 
     def _resolve_pending_promotion(self, yes: bool) -> None:
-        task_type, command = self._pending_promotion
+        task_type, command, *rest = self._pending_promotion
+        task_id = rest[0] if rest else ""
         self._pending_promotion = None
         if yes:
-            self._queue_automation_write(task_type, command)
+            self._queue_automation_write(task_type, command, task_id)
             self.say("Okay, saving it.")
         else:
             if self.promotion:
                 self.promotion.mark_asked(task_type)
             self.say("No problem, I'll keep asking each time for now.")
 
-    def _queue_automation_write(self, task_type: str, command: str) -> None:
+    def _queue_automation_write(self, task_type: str, command: str, task_id: str = "") -> None:
         if self.promotion:
             self.promotion.mark_promoted(task_type)
+        if self._propose_from_terminal(task_type, command, task_id):
+            return
         self.dispatch(promotion.write_prompt(task_type, command), label=f"learning: {task_type}")
+
+    def _propose_from_terminal(self, task_type: str, command: str, task_id: str) -> bool:
+        """A request the online brain did through the terminal (roadmap J3): its commands
+        are on record, so the proposal is written from them, with no model turn and nothing
+        recalled from memory (driver/promote.py). False when there is no such run, or it
+        can't be one (it needed a yes, never checked its result, or fails review); the
+        request then takes the usual way, a turn asked to write it."""
+        if self.terminal is None or not task_id:
+            return False
+        steps = self.terminal.steps_for(task_id)
+        if not any(getattr(s, "tool", "") == "run" for s in steps):
+            return False
+        from .automation import review, staging
+        from .driver import promote
+
+        notes = self.terminal.notes.get(task_id, {})
+        proposal, why = promote.propose(task_type, command, steps, answer=notes.get("answer", ""),
+                                        brain=notes.get("brain", ""))
+        folder = self._staging_folder()
+        if proposal is not None and folder is not None:
+            why = review.verdict(proposal.text, match_intent)
+            target = staging.path_for(folder, task_type) if not why else None
+            if target is not None:
+                try:
+                    target.write_text(proposal.text, encoding="utf-8")
+                except OSError as exc:
+                    why = f"couldn't write {target.name} ({type(exc).__name__})"
+                else:
+                    self.bus.log(f"proposed automations/pending/{target.name} from the terminal run: "
+                                 + " && ".join(proposal.commands)[:160])
+                    self.say(f"I've written that up as an automation from the commands that worked. "
+                             f"Say keep that automation to use it.")
+                    return True
+            elif not why:
+                why = f"{task_type!r} isn't a safe file name"
+        self.bus.log(f"couldn't propose {task_type} from the terminal run ({why or 'automations are off'}); "
+                     "asking for it the usual way", "warn")
+        return False
 
     def _queue_automation_fix(self, ctx: dict) -> None:
         prompt = promotion.fix_prompt(ctx["macro_name"], ctx["macro_path"], ctx["utterance"], ctx.get("step"),
@@ -992,6 +1148,9 @@ class Controller(CaptureCommands, PointingCommands):
 
         `brain` pins the agent (a standing goal only Claude can do). It runs in its own
         session and leaves the brain you are talking to selected."""
+        text = secrets_guard.scrub(text)   # a key never reaches a brain, whatever path it took
+        if command:
+            command = secrets_guard.scrub(command)
         # A running automation never blocks the agent: separate threads, separate work.
         # Errands run alongside anything; two big jobs at once never do.
         weight = triage.weight(text, executing_plan)
@@ -1023,11 +1182,15 @@ class Controller(CaptureCommands, PointingCommands):
         # has to look up what day it is (assistant/today).
         # Asked straight out of a conversation: the brain doing it may not have been in
         # it (talk runs on the free model), so it is handed the last few turns.
+        unseen = self._unseen_since_last_turn(text)
         if self._talked_since_dispatch:
             self._talked_since_dispatch = False
             recent = self._recent_exchange()
             if recent:
                 prompt = f"The conversation this request came out of:\n{recent}\n\nRequest: {prompt}"
+        elif unseen:
+            prompt = (f"Said since your last turn, answered without you (so a short follow-up like \"open it\" "
+                      f"or \"not that one\" is most likely about the latest of these):\n{unseen}\n\nRequest: {prompt}")
         # Asked over another app: what was on that screen, for this question only.
         if self.screen_context and self.screen_context[0] == text:
             prompt = f"{self.screen_context[1]}\n\nQuestion: {prompt}"
@@ -1037,6 +1200,10 @@ class Controller(CaptureCommands, PointingCommands):
                 prompt = f"{self.today.context()}\n{prompt}"
             except Exception as error:
                 self.bus.log(f"today's context unavailable: {error}", "warn")
+        if self.proactive is not None:
+            active = self.proactive.directory.line()
+            if active:
+                prompt = f"{active}\n{prompt}"
         # How a job like this went last time. Silent unless a stored request really
         # resembles this one -- a hint about the wrong task is worse than no hint, since
         # a model given a confident irrelevant instruction follows it anyway.
@@ -1853,6 +2020,74 @@ class Controller(CaptureCommands, PointingCommands):
         self.say("Closed it.")
 
     # -- reviewing what Nova wrote for itself (automation/staging.py) ------------------
+    def _on_secret(self, secret, text: str, source: str) -> None:
+        """Shown and remembered with the key blanked; offered a place in .env; sent nowhere."""
+        shown = secrets_guard.scrub(text)
+        self.bus.publish("transcript", role="user", text=shown, source=source)
+        self._recent.append(("You", shown[:300]))
+        self.bus.log("a secret was given: kept out of the transcript, the history and every brain")
+        if not secret.env_name:
+            self.say("That looks like a key or password, so I haven't sent it anywhere or kept it. "
+                     "If a job needs it, put it in the .env file and ask me again.")
+            return
+        value, name, service = secret.value, secret.env_name, secret.service
+
+        def on_answer(yes: bool) -> str:
+            if not yes:
+                return "Okay, I've dropped it."
+            try:
+                secrets_guard.save_to_env(self._env_file(), name, value)
+            except (OSError, ValueError) as error:
+                return f"I couldn't save it: {error}."
+            return f"Saved as {name} in the .env file. Ask me again for what needed it."
+
+        self._pending_offer = ("", on_answer)
+        self.say(f"That's a {service} key. I haven't sent it anywhere. Save it in the .env file as {name}?")
+
+    def _env_file(self) -> Path:
+        from .paths import APP_DIR
+
+        return APP_DIR / ".env"
+
+    AGENT_ANSWER_SECONDS = 120
+    AGENT_ANSWER_WORDS = 8
+    # Said right after a question, these still mean themselves: "pause", "stop", "louder".
+    _STILL_COMMANDS = ("stop", "cancel", "pause", "resume", "volume", "mute", "skip", "next", "previous",
+                       "media", "status", "repeat")
+
+    def _answer_to_agent(self, text: str, request: str, question: str, at: float, brain: str | None = None) -> bool:
+        """A short reply soon after a brain's question goes back to it, with the request."""
+        if time.time() - at > self.AGENT_ANSWER_SECONDS or len(text.split()) > self.AGENT_ANSWER_WORDS:
+            return False
+        said = normalise(text, self.settings.assistant.wake_word,
+                         getattr(self.settings.assistant, "wake_aliases", ())).cased
+        if re.match(r"^(?:never\s*mind|forget\s+(?:it|that)|leave\s+it|cancel(?:\s+that)?|nothing)[.!]*$", said, re.I):
+            self.say(random.choice(["Okay, leaving it.", "Alright, never mind."]))
+            return True
+        intent = match_intent(said)
+        if intent is not None and any(word in intent.name for word in self._STILL_COMMANDS):
+            return False
+        frame = self._frame_by_rules(said)
+        if frame is not None and frame.action.startswith(("media.", "nova.", "apps.close", "apps.minimise")):
+            return False
+        self.bus.log(f"answer to the question '{short(question, 60)}'")
+        self.dispatch(f"Your earlier request was: {request}\nYou asked: {question}\nMy answer: {text}\n"
+                      f"Now do the request with that answer; don't ask again.",
+                      command=request, label=short(f"{request} — {text}", 60), brain=brain)
+        return True
+
+    def _unseen_since_last_turn(self, text: str) -> str:
+        """The lines said since the last agent turn began, when at least one of them is an
+        answer no agent gave (an instant command, an automation, a ring on the screen).
+        Cleared each time, so each turn hears about them once."""
+        lines = list(self._unseen)
+        self._unseen.clear()
+        if lines and lines[-1] == ("You", text[:300]):
+            lines = lines[:-1]                     # the request itself is said below
+        if not any(who == "Nova" for who, _ in lines):
+            return ""
+        return "\n".join(f"{who}: {what}" for who, what in lines[-6:])
+
     def _recent_exchange(self, turns: int = 4) -> str:
         """The last few things said, for a session that is about to start from nothing."""
         lines = [f"{who}: {what}" for who, what in list(self._recent)[-turns * 2:]]
@@ -1990,6 +2225,45 @@ class Controller(CaptureCommands, PointingCommands):
                 if spoken in ("morning", "monday") else "every day")
         self.say(f"Right. {when}, I'll {what}. Say what are your standing goals to hear them back.")
 
+    # -- acting first (assistant/proactive) ------------------------------------------------
+    def _proactive_off(self) -> bool:
+        if self.proactive is None:
+            self.say("Working on projects by myself is turned off in the config.")
+        return self.proactive is None
+
+    def _intent_work_brief(self, _text: str) -> None:
+        if not self._proactive_off():
+            self.speaker.say("Let me look.")
+            threading.Thread(target=self._brief, name="work-brief", daemon=True).start()
+
+    def _brief(self) -> None:
+        try:
+            self.proactive.brief_now()
+        except Exception as error:
+            self.bus.log(f"brief failed: {error}", "warn")
+            self.announce("I couldn't put the brief together. The log says why.")
+
+    def _intent_objective_add(self, _text: str, what: str = "") -> None:
+        if self._proactive_off():
+            return
+        goal = self.proactive.take_on(what)
+        if goal is None:
+            self.say("I didn't catch what you want done.")
+            return
+        place = f" in {goal['project'].replace('_', ' ')}" if goal["project"] else ""
+        self.say(f"Taken on{place}. I'll research and draft by myself, and ask before I change anything.")
+
+    def _intent_objectives_list(self, _text: str) -> None:
+        if not self._proactive_off():
+            self.say(self.proactive.goals.spoken())
+
+    def _intent_objective_stop(self, _text: str, what: str = "", finished: str = "") -> None:
+        if self._proactive_off():
+            return
+        goal = self.proactive.finish(finished) if finished else self.proactive.drop(what)
+        self.say((f"Marked done: {goal['title']}." if finished else f"Stopped working on {goal['title']}.")
+                 if goal else "I don't have a long-term goal like that.")
+
     def _intent_recap(self, _text: str, when: str = "") -> None:
         if self.history is None:
             self.say("The work history is turned off in the config.")
@@ -2017,6 +2291,24 @@ class Controller(CaptureCommands, PointingCommands):
         self.say(news.to_speech(headlines))
         if headlines:
             self._write_briefing(settings, headlines, read)
+
+    def _intent_open_news(self, _text: str, topic: str = "", topic2: str = "", topic3: str = "",
+                          topic4: str = "") -> None:
+        """News in Chrome without a question: a named topic is a Google News search, no
+        topic is the owner's usual news site (`[commands.sites] news`)."""
+        import urllib.parse
+
+        topic = re.sub(r"\b(?:the|some|latest|current|today'?s|recent|one)\b", " ",
+                       (topic or topic2 or topic3 or topic4)).strip(" .")
+        topic = re.sub(r"\s+", " ", topic)
+        if topic:
+            url = "https://news.google.com/search?q=" + urllib.parse.quote(topic) + "&hl=en-IN&gl=IN&ceid=IN:en"
+        else:
+            url = self.command_sites().get("news") or "https://news.google.com/?hl=en-IN&gl=IN&ceid=IN:en"
+        if not self.frames._open_url(url):
+            self.say("I couldn't open the browser.")
+            return
+        self.say(f"Opening {topic} news in Chrome." if topic else "Opening the news in Chrome.")
 
     def _write_briefing(self, settings, headlines: list, read: list) -> None:
         import os
@@ -2079,6 +2371,7 @@ def spoken_reply(text: str, max_sentences: int = MAX_SPOKEN_SENTENCES,
     tests/test_spoken_reply.py) and the gap is said out loud rather than spliced over.
     """
     text = re.sub(r"```.*?```", " ", strip_markup(text), flags=re.S)
+    text = for_the_ear(text)      # no commands, paths, links or raw output read aloud (speakable.py)
     text = re.sub(r"[*`#]+", "", text)
     lines = [ln.strip(" -*#>") for ln in text.splitlines() if ln.strip()]
     whole = " ".join(lines).strip()

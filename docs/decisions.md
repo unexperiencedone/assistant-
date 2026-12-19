@@ -21,6 +21,562 @@ Entry format:
 
 ---
 
+## 2026-12-19 — Gmail reads and writes
+
+**Why.** The owner asked for Gmail to be "read and write, not read-only". Approving a drafted
+email only answered "I can't send email yet".
+
+**What changed.**
+- The scope is `gmail.modify`: read, send, label, archive, trash. Google refuses permanent
+  deletion under it. It needs one new sign-in: `nova mail auth`.
+- Tools `mail_search`, `mail_read`, `mail_draft`, `mail_change`, offered only when the request
+  is about mail. A draft goes to the publishing gate and is sent only by the owner's yes; a
+  reply stays in its thread. Marking, archiving and starring are done at once, up to ten
+  messages; trash, spam and bigger batches are asked, and silence is a no.
+- "Send it" picks the right draft. The gate sent the oldest, and a LinkedIn post had been
+  waiting since 9 December: "send it" after an email would have published that post. "Delete
+  that email" no longer drops a draft either.
+- Mail text is handed to models marked as other people's words. The unattended worker has no
+  mail tool. Token files are readable by the owner's account only, from the next save.
+
+**Undo.** Put `gmail.readonly` back in `assistant/mail/gmail.py` and sign in again.
+
+**Open.** Tested against a stand-in for Gmail, not the real one: the Gmail API was still off in
+the Google Cloud project. Mail read in a turn goes to the free cloud model answering it.
+
+## 2026-12-19 — Acting first from the active projects; AfterThought's suggestions are off
+
+**Why.** The owner: AfterThought is "still producing gibberish although the tracking itself is
+useful". The last one, at 12:41 that day, was "Claude, Claude had '✳ Claude Code'. Useful?".
+Matching what is on screen to similar text finds similar text, not work. What he asked for is
+a directory of his projects, the ones opened or altered in the last 7 days as context, mail,
+calendar, notes and Notion beside it, and long-term goals that Nova moves forward by itself,
+asking or not by how severe the change is.
+
+**What changed.**
+- `[afterthought] suggest = false`. It still watches, remembers and answers "recall ...", and
+  the return-to-a-project question stays.
+- New package `assistant/proactive/` (docs/proactive.md): `data/projects.json`, a daily brief,
+  long-term goals in `data/objectives.json`, and a background worker on a free model.
+- The worker has no shell. Classifying commands suits an owner there to say yes; unattended,
+  one misjudged command is an action. It can read the goal's project (never a secret file),
+  search the web, and write in the goal's own folder. All else comes back as a question, graded
+  by `severity.py`; a yes runs through the ordinary pipeline and its checks.
+- The brief is worded by a free model and dropped for plain sentences if it has a number that is
+  not in the facts. A source that can't be read is said, never passed off as empty.
+- Every agent turn gets one line naming the active projects.
+
+**Evidence.** Live: 38 projects scanned in 0.4 s, 3 active, all right. A real unattended step
+(NVIDIA, 44 s) reviewed nine uncommitted files correctly and changed nothing. The first brief
+offered a goal only the owner could do and the first review guessed its date: both fixed. 28
+new tests.
+
+**Undo.** `[proactive] enabled = false`; `[afterthought] suggest = true`.
+
+**Open.** Not yet heard in daily use. Notion is tested against sample data only (no key yet).
+Gmail's sign-in had lapsed, so the mail part ran only as far as saying so. Code changes on a
+goal's own branch, unasked, need F2.
+
+## 2026-12-06 — "Play something refreshing" is a kind of music; typing proves the cursor first
+
+**Status:** on `advancing_nova`.
+
+**What happened** (the owner, from the log):
+- "Play something refreshing" matched `play {query}`, and "something refreshing" became the search.
+- In Spotify the text never reached the search box. `grab_focus()` returned True, but the box was
+  not focused (checked over AT-SPI). The keys went to Spotify's window, where the space is
+  play/pause, so the old song played. Enter then did the same.
+- The check failed, so YT Music took over correctly, but searched the same words and played
+  "Practice Something New".
+- "No, by something refreshing I did not mean that" was judged small talk.
+
+**Decision:**
+- **Moods** (`automation/mood.py`). "something …", "anything …", or describing words with
+  "songs/music/vibes" are a kind of music. Titles and artists ("happy", "tum hi ho") stay as said.
+  Before a player automation starts, the free Groq model picks one real song ("Title – Artist"),
+  with recent plays (`HistoryStore.recent_plays`) as the taste. Without a model, Nova searches
+  "<mood> songs". The fallback gets the same pick.
+- **Typing into a named field** (`linux/desktop._focus_field`). Focus is proven before any key:
+  grab_focus, then the field's own "activate" action (twice, up to 0.9 s each). Ctrl+A goes only
+  into a focused field. A focusable field that won't take focus raises, so nothing is typed blind.
+- **The search check** (`desktop.search_probes`) accepts a result named by the title or the
+  opening words: "Play Ilahi" for "Ilahi – Arijit Singh".
+- **"No, I didn't mean that"** within 2 minutes of an automation is a rejection, not talk. A song
+  is picked again as a mood. Any other automation goes to the agent with what was done.
+- `groq_once.ask` is the one-shot Groq call, now shared by the mood picker and the L4 briefing.
+
+**Evidence:** `tests/test_mood_and_typing.py` (12); full suite 1357 OK. Live on Spotify:
+- Before: the box stayed unfocused after grab_focus, and activate focused it.
+- After: "kun faya kun" searched and played A.R. Rahman - Kun Faya Kun (14.8 s). The Ilahi
+  search showed its results.
+
+**Open:** Spotify's result list doesn't always expose the top track's play button. For "Ilahi"
+only "Play Ilahi Lofi Mix" and "Play Safarnama" were pressable, and a run played "Apna Bana
+Le". `click_best` needs to press the top-result row itself.
+
+**Undo:** revert. A mood then goes back to being searched as words.
+
+---
+
+## 2026-12-05 — Back on a project, Nova asks about the next step (roadmap L4)
+
+**Status:** on `advancing_nova`.
+
+**Why.** The owner: "the suggestion is not the problem. I am developing the assistant, so the next
+time I open it, it should ask what was done last time and if I'd like to work on that more". Then:
+"it should ask relevant questions or answers, not just read the memory".
+
+**Decision:** `afterthought/resume.py`.
+- **A return** is an editor or Files window naming a project folder, or a new interactive Claude
+  Code session in it. The last owner session there must have ended 45+ minutes ago. It fires once
+  per project per 4 hours.
+- **The source** is Claude Code's own session files. They record the folder, title, asks and final
+  report; `"entrypoint":"cli"` is the owner's, and Nova's `claude -p` sessions are "sdk-cli". The
+  folder's recent commits are added. Keys are blanked by `secrets_guard`.
+- **The briefing.** Groq (free, background key lane; never Anthropic's API) writes the spoken line
+  (done, open, one specific question) and the request a yes means. `controller.offer` runs the
+  request on yes. Without a model, the offer is to reopen the session in a terminal.
+
+**Evidence:** `tests/test_resume.py` (6); full suite 1345 OK. Live on this session's own ending,
+Groq wrote: "…The prompt to resume the last subject on reopening is still pending. Should we
+implement that resume prompt now?", with a matching request for yes.
+
+**Undo:** `[afterthought] resume = false`, or revert.
+
+**Follow-up fix (10bd9a8):** the first wiring called `data_path`, a helper local to
+`App.__init__`, from a method. Nova failed to start (NameError) until the path was passed in. The
+unit tests don't start the app, so the restart caught it; check startup after touching `app.py`.
+
+**Open:** the first real return.
+
+---
+
+## 2026-12-05 — AfterThought offers a connection, not the window in front of you (roadmap L3)
+
+**Status:** on `advancing_nova`.
+
+**Was it broken?** Yes. The owner: "still of no use to us in the current state". Over 359
+suggestions, 2 were answered. Of the 215 whose memory still exists:
+- 161 matched the window already in front once spinner glyphs and app suffixes are ignored;
+- most of the rest were a screen-reader hint, a menu bar, a page footer, a bare link, or
+  Nova's own replies.
+
+**Decision** (`afterthought/service.py`):
+- `normal_title` compares windows (the same app and title skips at any age);
+- similarity ≥ 0.95 is a copy;
+- `clean_text` strips glyphs, boilerplate and menu bars, and `contentless` drops what is left
+  with under 40 characters beyond the title;
+- Nova's own conversation and window are never offered unprompted;
+- `thin` drops an offer under five spoken words;
+- a memory shown three times and never accepted is no longer offered.
+
+Speaking:
+- `voice_threshold` 0.75, at most 3 spoken a day, and none after 3 unanswered in a row
+  (`may_speak`);
+- the offer is one line of the memory's own words (at most 12, through `for_the_ear`), never
+  the source title.
+
+`memory status` reports the week and the held-back counts per rule.
+
+**Evidence:** `tests/test_afterthought_worth.py` (10); full suite 1339 OK. Replayed read-only
+over `data/afterthought.db`, 13 of 215 survive, and those are real content.
+
+**Undo:** revert the commit. Settings `voice_threshold`, `voice_per_day` and
+`voice_unanswered_stop` in `[afterthought]`.
+
+**Follow-up fix (f31c661):** unanswered suggestions are stored with outcome "shown", not left
+empty. The week's count read 0 unanswered, and the stop-after-3-unanswered check would never have
+stopped. Both now count only "accepted" and "dismissed" as answers.
+
+**Open:** the 3-day check (no suggestion of the window in front, at most 3 spoken a day, 1 in
+5 spoken answered "useful").
+
+---
+
+## 2026-12-05 — Nova's CPU: thread pools sized for Nova, superseded transcriptions dropped
+
+**Status:** on `advancing_nova`.
+
+**Was it broken?** Yes. After 26 minutes Nova ran at 450 % CPU and 1.4 GB, with the laptop at
+92 °C. It had 70 worker threads:
+- 34 AfterThought: onnxruntime's default of one thread per core, spinning, plus the tokenizer's
+  Rayon pool;
+- 21 voiceid: numpy's OpenBLAS starts 20 threads on its first matrix product (the filterbank)
+  and keeps them spinning;
+- 15 tts.
+
+The remaining spikes were Whisper. While sound kept coming (a TV, people), each new piece
+queued a full transcription of the whole clip so far, and no earlier job was ever dropped.
+
+**Decision:**
+- `main.py` sets OPENBLAS/OMP/MKL/RAYON thread counts to 2 for Nova alone. Programs it starts
+  get them back off through `NOVA_SELF_ONLY_ENV`.
+- AfterThought's and voice ID's onnxruntime sessions: 2 intra-op threads, 1 inter-op, no
+  spinning.
+- `microphone._retranscribe` cancels the previous transcription when it hasn't started; one
+  that has already started finishes.
+
+**Evidence:** measured on this laptop after restart.
+- Idle: about 35 % → about 4 %.
+- Three minutes with sound in the room: average 39 %, where it had held 350–460 %.
+- Threads: voiceid 21 → 3, AfterThought 34 → 4.
+
+Full suite 1329 OK.
+
+**Not Nova:** three `ssh-add ~/.ssh/id_ed25519` processes under gcr-ssh-agent had been
+spinning at about 97 % each for 7–9 hours. The owner said yes and they were stopped (TERM); the
+CPU went from 92 °C to 69 °C within a minute. The key file was untouched.
+
+**Undo:** revert the commit.
+
+---
+
+## 2026-12-05 — A key never leaves the machine; at most two questions per job
+
+**Status:** on `advancing_nova`.
+
+**Was it broken?** Yes. Asked for a DSA roadmap, NVIDIA asked ten multiple-choice questions
+in three minutes. The tenth asked the owner to paste a Notion integration token, and the turn
+ended without the roadmap. Seventeen minutes later the owner pasted the token. It went to Groq,
+into the transcript and history, the usage log, AfterThought and the panel state.
+
+**Decision:**
+- `assistant/secrets_guard.py` recognises keys:
+  - known prefixes: ntn_, gsk_, nvapi-, sk-or-, ghp_, AIza, AKIA, xox, sk-, private keys;
+  - any long random string of letters and digits (not a git hash, not a link);
+  - "password is …".
+- What was heard or typed with a key in it is shown and remembered blanked. It goes to no brain.
+  Nova offers to save a known key in `.env` under its name (yes/no), with the file at mode 600.
+  `dispatch` blanks keys too, whatever path a request took.
+- `ask_user` refuses a question that asks for a key, and allows two questions per job. After
+  that it tells the brain to take the recommended options and deliver.
+- Every brain's prompt (chat brains, Claude, Antigravity) says: never ask for or repeat a key,
+  name the .env variable instead. Deliver the thing asked for first; setup comes after, as one
+  line.
+- The leaked token was blanked in `history.db` (10 rows, search index rebuilt, vacuumed),
+  `usage.db` (1), `afterthought.db` (3), `state.json` and the Groq turn log, with Nova stopped.
+  The owner is revoking it; that is what makes the Groq copy harmless.
+
+**A mistake on the way, recorded:** the first version of the controller test patched the
+wrong `APP_DIR` and wrote its made-up token into the real `.env`. It was caught at once and the
+one appended line removed. No other line was touched, and no `NOTION_TOKEN` existed before. The
+test now replaces `_env_file`, and a module guard fails any test that would write the real
+`.env`.
+
+**Evidence:** `tests/test_secrets_guard.py` (7); full suite 1329 OK; real `.env` checksum
+unchanged across the suite.
+
+**Undo:** revert the commit.
+
+---
+
+## 2026-12-05 — "Open news in Chrome" opens it; a reply to a brain's question goes back to it
+
+**Status:** on `advancing_nova`.
+
+**Was it broken?** Yes. The owner asked for news in Chrome, and a brain asked "Which news site
+or topic?". The owner said "AI news", and Nova read headlines aloud instead of opening AI news
+in Chrome. Two faults:
+- "open news in chrome" matched `open_item` (a file search for "news in chrome"), which failed
+  and went to a brain that asked instead of choosing;
+- a question a brain asks in plain words left nothing pending, so the answer was taken as a new
+  command, and the instant headline command took it.
+
+**Decision:**
+- **The new `open_news` intent** takes "open (topic) news in chrome", "open ai news" and "open
+  news about X". A topic is a Google News search (India edition); no topic opens the usual site
+  from `[commands.sites] news`. "Open the news" keeps its old route through the sites table.
+- **A brain's final reply ending in "?"** (outside chat and talk) is remembered for 120 s. The
+  next reply of up to 8 words goes back as "earlier request / you asked / my answer", with the
+  original request as the command. Exceptions:
+  - media, volume, Nova window, close/minimise and stop commands still act at once;
+  - "never mind" drops the question.
+- **The brains are told** a detail with an obvious default is not a question.
+
+**Evidence:** `tests/test_intent_and_context.py` (19); full suite 1322 OK. Against the real
+catalogue, "AI news" reads as `info.news`, which is now an answer, while "pause the music" and
+"louder" still run at once.
+
+**Undo:** revert the commit.
+
+---
+
+## 2026-12-05 — Tools before the terminal; what Nova made and said is remembered
+
+**Status:** on `advancing_nova`.
+
+**Was it broken?** Yes. Each item below is from the service log for 19:03–20:04.
+- **Opening a fresh folder failed.** A brain cloned a repo, then `open_item` said "no confident
+  match": the index hadn't seen the folder yet. The brain fell back to `xdg-open`.
+- **"No, open it on Chrome"** came right after the instant news answer. It opened the notes on
+  GitHub, because the brain never saw the news reply.
+- **"AI news"** read three political headlines. The topic filter matched "ai" inside "said".
+- **"Open the roadmap you just created"** opened the wrong roadmap. "Not this one" then started
+  20 permission questions about `find | xargs grep "dsa\|…"`: the policy split commands at `|`
+  even inside quotes.
+- **"Yes" to "Want me to open the roadmap?"** was judged talk. The tool-less talk model made up a
+  "ROADMAP.md" and read it out.
+- **"Show me maximize"** pressed it, and "ring the maximize button" was read as a phone call.
+- **The TODAY card** showed the bracketed line written for the brains.
+
+**Decision:**
+- **What Nova made or opened** is noted by `agents/items.py`: tools, terminal clones, mkdir,
+  redirects, xdg-open and reports. The chat brains see the newest six. `open_item` and `find_items`
+  fall back to that list and then to a two-level look in the usual folders.
+- **The brains are told to use their tools first:** `open_item`, `find_items`, and `browse_open`,
+  which now opens local paths in Chrome. Searches are bounded, and no command is repeated with
+  only a number changed.
+- **Answers a brain didn't give** (instant commands, automations, rings) are handed to the next
+  agent turn once, as "said since your last turn".
+- **News topics match whole words**, and "AI" also matches its spelled-out forms.
+- **The policy splits commands only outside quotes.**
+- **"Yes" right after an offer from Nova is a request.** Several lead-in words ("okay now
+  check…") are allowed. The talk model is told it can't open or read anything.
+- **Pointing:** "show me / ring / highlight X (button)" rings X; the tool description says showing
+  never means pressing.
+- **The TODAY card** gets `TodayService.card()`, a readable line.
+
+**Evidence:** `tests/test_intent_and_context.py` (15); full suite 1318 OK. On this machine,
+`items.on_disk("STRIVER-DSA-NOTES")` finds ~/Downloads/STRIVER-DSA-NOTES.
+
+**Undo:** revert the commit. Each part is separate.
+
+**Open:** a live voice run of the same sequence after restart.
+
+---
+
+## 2026-12-05 — Replies are said for the ear; Part L (speech, talk, AfterThought) in the roadmap
+
+**Status:** on `advancing_nova`.
+
+**Was it broken?** Yes. The owner: "hearing commands is not good … sometimes it starts
+reading the output from start to finish". In `data/delivery.jsonl`, 25 of 113 spoken
+items in a week ran over 60 words. The two longest (303, 252) read a whole script
+aloud. AfterThought: 349 suggestions, 60 spoken, 2 answered; 74 were the window
+already in front.
+
+**Decision:** `assistant/speakable.py for_the_ear`, applied in `spoken_reply` before
+anything is said:
+- an inline command becomes "that command";
+- a path becomes its file name, a link its site;
+- constants like @DEFAULT_AUDIO_SINK@ go;
+- raw output lines (mostly digits and symbols, the terminal's "[exit 0] (cwd …)") are
+  dropped.
+
+The canvas still shows all of it. The rest of the work is roadmap Part L with exact
+steps: narration, greetings, one voice (L1); talk rules and a post-model guard (L2);
+the six AfterThought fixes with the numbers above (L3).
+
+**Evidence:** `tests/test_speakable.py` (6); `tests/test_spoken_reply.py` unchanged
+and passing.
+
+**Undo:** remove the `for_the_ear` line in `controller.spoken_reply`.
+
+**Open:** L1 steps 1–4, L2, L3.
+
+---
+
+## 2026-12-05 — A question is said in one line; the panel keeps the whole command
+
+**Status:** on `advancing_nova`.
+
+**Was it broken?** Yes. A permission question read the whole command aloud ("May I run
+last minus s minus 30days pipe head minus 30? It `last` is not a program…"), and then
+"One, Yes, run it, which I'd recommend. Two, No. Which one?". Owner: "it must not read
+the whole equation, just a summary of one line".
+
+**Decision:** `Question.said`, a one-line spoken form, while the panel shows the text.
+`driver/summary.py` turns a command into what it does: "delete a.txt, b.txt and
+1 more", "move old.pdf to the Trash", "write to app.py", "run git add, commit and
+push", "send data to api.example.com". It tokenizes like a shell, so quoted `;`
+separates nothing and what is piped into `head` is not the action. A yes/no question
+is said as "May I delete y? Yes or no?". Any other question is said as its first
+sentence, cut at about 140 characters.
+
+**Evidence:** `tests/test_driver_in_nova.py` OneLine (3) and AutoMode; the suite.
+
+**Undo:** revert the commit; `said` empty falls back to the text.
+
+---
+
+## 2026-12-05 — Auto mode: only deletes and code writes are asked
+
+**Status:** on `advancing_nova`, `[driver] auto = true`.
+
+**Was it broken?** Yes. In the owner's first real test ("design a personalized roadmap…",
+18:54), the brain asked five times in 30 seconds. Each was for a read-only lookup
+(`last`, `apt-cache policy`, `dpkg -L`, `utmpdump`, `strings`), and three of those
+programs didn't exist. The spoken question also read "It `last` is not a program I
+know to be safe". The owner: "make it auto", then "run commands until they are delete
+or write to some code".
+
+**Decision:**
+- `Policy(auto=True)` inside Nova asks only for:
+  - deleting or moving;
+  - writing code (a file in a git repository or with a source suffix, and git
+    commit/push/checkout/reset/pull/merge);
+  - three things whatever the mode: sending (AGENTS.md section 6), ending the
+    session, and scripts (they can delete unseen).
+- Kill, installs, services, network changes, unknown programs and other writes in home
+  now run.
+- Also:
+  - more read-only inspectors are known (`last`, `who`, `strings`, `apt-cache`,
+    `dpkg -L`, ...);
+  - a program given by path counts by its name only under the system bin folders
+    (`/tmp/x/ls` was passing as `ls`);
+  - every reason reads after "It", and backticks are not spoken.
+
+**Evidence:** `tests/test_driver_in_nova.py` AutoMode (5 tests); the full suite.
+
+**Alternatives rejected:**
+- Asking once per task and then trusting the rest: a delete late in a task would go
+  unasked.
+- No questions at all: deletes and code writes are the owner's line.
+
+**Undo:** `[driver] auto = false`.
+
+**Open:** whether `kill` and `systemctl restart` running unasked turn out fine in a week
+of use.
+
+---
+
+## 2026-12-05 — A terminal run becomes an automation; the live view shows the command (J3, second half)
+
+**Status:** on `advancing_nova`; `linux-port` is unchanged.
+
+**Was it broken?** Yes, in two ways. (1) Promotion asked "the current brain" to write
+the automation from memory. With NVIDIA as the default, that brain can't write into
+the repository without asking. It also has no `[[TASK]]` rule, so its requests were never
+counted at all. (2) The live view showed `run command` with `command=wpctl get-vol…` as
+its target. It never said whether the command worked, or that Nova was waiting for a yes.
+
+**Decision:**
+- The Terminal keeps each task's steps (with exit status and starting folder) by task
+  id, taken from the task thread's name.
+- A repeat or "remember that" after a terminal run writes
+  `automations/pending/<type>.toml` straight from the commands that worked
+  (`driver/promote.py`): no model turn, nothing recalled.
+- New automation step `do = "command"`: policy-checked again at run time. A step that
+  would need a yes stops, because nobody is there. Slot values go to bash as
+  environment variables only.
+- `outcome.is_act` and `is_check` understand it: a command that only reads
+  (`policy.reads_only`) and saves its output is a check.
+- No tag from the brain: the commands name the kind of request
+  (`terminal_wpctl_set_volume`). The terminal rule also asks for the tag.
+- Live view: the command's own text is the target. A `terminal` bus event marks how it
+  ended (`exit 0`, `you said no`, `refused: …`), and "waiting for your yes to …" shows
+  as the phase.
+
+**Evidence:**
+- Live, NVIDIA, "set the volume to 60 percent and tell me what it is now" (5.1 s):
+  `wpctl set-volume … 60%` then `wpctl get-volume …`, both `exit 0` in the live view.
+  The proposal took `{what}` for 60, has a check step, and the review passed it.
+- "Which wifi am I connected to": NVIDIA gave no tag. The first slot rule also made
+  "wifi" a slot inside `nmcli dev wifi`, so lone plain words are no longer slots.
+- `tests/test_driver_promote.py` (28): reads_only, the proposal rules, slot quoting,
+  values never run as code, write-root escape stopped, a proposal loaded and run from
+  start to finish with a new value (verified), Terminal records, Watcher, Controller.
+- Full suite 1,289 OK. Also fixed: `test_inbox` read the owner's real LinkedIn sign-in
+  from `data/` and failed within 7 days of it lapsing. It is now patched out.
+
+**Alternatives rejected:**
+- Asking the brain to write the TOML: it has no write access without a yes, and it
+  writes from memory.
+- Having the brain call `nova driver` for the file: a second model and a second loop.
+- Pasting values into the command with shell quoting: one quoting mistake and a song
+  title becomes a command.
+
+**Undo:** revert this commit. Without a terminal (`[driver] enabled = false`), promotion
+takes the old path: a turn asked to write it.
+
+**Open:** what "keep that automation" feels like for a `say "{out1}"` answer (raw
+`wpctl` output, "Volume: 0.60"); a week of `nova usage` to compare escalations.
+
+---
+
+## 2026-12-05 — The online brains run commands themselves (J3, first half)
+
+**Status:** on `advancing_nova`. Running live from that branch for the owner to test;
+`linux-port` is unchanged.
+
+**Was it broken?** Partly. The rules sent "running commands" to Claude, so "which
+Wi-Fi am I on, how strong" either went to Claude (slow, costly) or failed with the free
+brain's fixed tool list.
+
+**Decision:**
+- The chat brains get `run_command` in their core tools, and `toml_get`/`toml_set`
+  when config or settings come up. They go straight into the existing tool loop rather
+  than through a `use_terminal(task)` call: a second brain loop behind one tool would
+  add a model round trip to every step and lose the conversation.
+- Their delegate rule now keeps commands with the brain; Claude is for writing code
+  and for what the terminal couldn't finish.
+- Commands pass through the same policy as `nova driver`. One that needs a yes is asked
+  through the question service, marked risky, so silence is a no.
+- Writes in home are asked too, which is stricter than `nova driver`, where the working
+  folder is free.
+
+**Evidence:**
+- Through the real NVIDIA brain with Nova's rules: "what's playing and what's my
+  volume" used `now_playing` and `wpctl`, 7.7 s, correct (`Volume: 1.00` in the log).
+- "Which Wi-Fi and how strong": one `nmcli` command, 8.0 s, correct.
+- `tests/test_driver_in_nova.py`: 13 tests. Yes runs, no and silence don't, one shell
+  per thread, offered only with a terminal, the rule rewritten. The full suite passes.
+
+**Undo:** `[driver] enabled = false`, or revert the commit.
+
+**Open:**
+- Turning a run that worked into an automation in `automations/pending/` (promotion).
+- Showing the running command in the live view.
+- A week of `nova usage` to see fewer turns escalated to Claude.
+
+---
+
+## 2026-12-05 — The terminal driver core (J1)
+
+**Status:** shipped on `advancing_nova`; not wired into the voice path yet (J3).
+
+**Was it broken?** No. It's new. The free brains could only use the tools Nova lists.
+Anything else ("which Wi-Fi am I on, and how full is the disk") went to Claude or
+failed.
+
+**Decision:** `assistant/driver/` lets an online brain work through one bash session
+per task, with `run`, `read_file`, `edit_file`, `toml_get`, `toml_set` and `done`.
+- Every command is classified first: run, ask or refuse (docs/driver.md has the
+  table). A compound command is as strict as its strictest part.
+- Secrets never reach the shell: their variables are removed from its environment, and
+  any command naming `.env`, the token or key files is refused.
+- Each run leaves a transcript in `data/driver/`.
+- `nova driver "<task>"` runs it from a terminal.
+
+Three changes from the J1 plan:
+- **No tomlkit.** `tomledit.py` changes one `key = value` line in place, then checks
+  that the result parses and reads back. That keeps every comment without adding a
+  dependency. A value that spans several lines goes through `edit_file`.
+- **Default brain is NVIDIA, not Groq.** Groq's server rejected gpt-oss-120b's final
+  `done` call twice in a row (400 `tool_use_failed`). The driver now tells the brain
+  once, then asks for a plain-words answer with no tools. Groq still answers
+  correctly, in 23 s instead of 7.
+- **Handover to Claude/agy, and questions by voice, move to J3.** J1 returns
+  `stalled` or `max_steps` with the transcript, and asks its questions on the terminal.
+
+**Evidence:**
+- Free space in Downloads: NVIDIA, 4 steps, 6.9 s, correct.
+- Volume, Wi-Fi and disk: NVIDIA, 7.7 s; Groq, 22.9 s after the fallback. Both correct.
+- `release_hidden_minutes` to 15 on a copy of `config.toml`: Groq, 3.5 s, comment kept.
+- `tests/test_driver.py`: 38 tests (policy table, session, TOML edits with the real
+  `config.toml`, tools, and the loop with a scripted brain). The full suite passes.
+
+**Alternatives rejected:** a container or bubblewrap sandbox. The driver has to reach
+the real desktop (D-Bus, PipeWire, the GNOME extension). Driving the brains through
+Claude Code headless would cost API money the owner doesn't have.
+
+**Undo:** delete `assistant/driver/`, the `driver` branch in `main.py` and `[driver]`.
+
+**Open:** J2 (desktop vocabulary and an eval set), J3 (the brains call the driver;
+voice questions; handover), J4 (yesterday/today review).
+
+---
+
 ## 2026-12-05 — An overlay session is one conversation about one screen
 
 **Status:** shipped (the selection part takes effect at the next login).

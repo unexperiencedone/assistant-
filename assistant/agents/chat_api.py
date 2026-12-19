@@ -106,6 +106,37 @@ RESEARCH_RULE = (
     "\n- If a tool fails in a way that leaves you unable to finish at all, hand the whole request to "
     "delegate_to_claude rather than reporting a dead end.")
 
+# With a terminal (assistant/driver), work on the machine is the brain's own job; Claude is
+# kept for code and for what the terminal could not finish (roadmap J3).
+TERMINAL_RULE = (
+    "\n- A tool that does the job comes before run_command: open_item opens any app, file or folder (by name "
+    "or full path; never xdg-open), find_items finds files and folders, browse_open opens a web page or a "
+    "local file in Chrome. One answer from a tool is the answer; don't redo it with a command."
+    "\n- A detail with an obvious default is not a question: \"open the news\" opens the owner's usual news "
+    "site or a Google News search for the topic, \"in the browser\" means Chrome. Do it and say which you "
+    "used; ask only when no choice is sensible."
+    "\n- Looking for something of the owner's: find_items first, then at most two bounded `find` commands "
+    "(a named folder, -maxdepth 3). Not found: say so and ask where it is, never sweep the whole disk. Never run "
+    "the same command again with only a number or path changed; write one command that covers them all."
+    "\n- Anything on this machine that no specific tool covers (media, volume, settings, network, apps, "
+    "windows, files, services, a config value, git status): do it yourself with run_command, one command "
+    "at a time, reading each result, and check that it worked before you say so. It is fast and free. "
+    "If the owner says no to a command, don't retry it; say what you didn't do."
+    "\n- When run_command finished a general, repeatable kind of request (not a one-off, not small talk), end "
+    "your reply with a hidden tag on its own line: [[TASK: task_type]], a short snake_case name for the kind "
+    "of request (\"set_volume\", \"wifi_status\"), not its details. It is stripped before anything is said; "
+    "once a kind repeats, the commands that worked become an instant automation.")
+
+
+def with_terminal(rule: str) -> str:
+    """The delegate rule for a brain that has run_command: commands are no longer Claude's."""
+    return TERMINAL_RULE + rule.replace("Coding, editing or creating files, running commands, git, or a job "
+                                        "that needs several careful steps", "Writing or changing code, or a "
+                                        "job run_command could not finish").replace(
+        "Coding, editing or creating files, running commands, git, or a job that needs several careful "
+        "steps on the machine itself", "Writing or changing code, or a job run_command could not finish")
+
+
 from ..automation.report import STANDARD as REPORT_STANDARD  # noqa: E402  (shared with the research pipeline)
 
 
@@ -271,7 +302,8 @@ class ChatAgent(AgentBackend):
             name=self.assistant_name,
             delivery=delivery.TASK_GUIDE,
             tools=", ".join(names) or "none",
-            delegate=self.delegate_rule if "delegate_to_claude" in names else "",
+            delegate=(with_terminal(self.delegate_rule) if "run_command" in names else self.delegate_rule)
+            if "delegate_to_claude" in names else "",
             skills=SKILLS_RULE.format(names=skill_registry.names(installed))
             if installed and "read_skill" in names else "")
         # Naming the one skill that fits, rather than leaving the model to notice it.
@@ -288,6 +320,17 @@ class ChatAgent(AgentBackend):
                        "two sentences what it found.")
         if "write_report" in names:
             prompt += REPORT_STANDARD.replace("{today}", time.strftime("%Y-%m-%d"))
+        from . import items
+
+        from .. import secrets_guard
+
+        prompt += secrets_guard.ASK_RULE
+        prompt += ("\n- Deliver what was asked for in this turn. A choice you could ask about has a recommended "
+                   "answer: use it and say so. Setup that needs the owner (a key, a sign-in) comes after the thing "
+                   "itself, as one line of what to do next.")
+        made = items.spoken_list()
+        if made:
+            prompt += "\n\n" + made
         return f"{prompt}\n\n{self.profile}" if self.profile else prompt
 
     def set_profile(self, standing: str) -> None:

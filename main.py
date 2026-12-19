@@ -53,6 +53,19 @@ if sys.platform.startswith("linux"):
             _path.insert(0, str(_extra))
     os.environ["PATH"] = os.pathsep.join(p for p in _path if p)
 
+# Numpy's OpenBLAS starts one thread per core (20 here) on its first matrix product and
+# keeps them spinning between calls. The voiceprint's filterbank does one per piece of
+# audio, so a room with a TV in it held Nova at 350-460 % CPU and the laptop at 92 °C
+# (2026-12-05). Two threads are plenty for Nova's small products. Set before numpy is
+# imported anywhere, and only for Nova: programs it starts get them taken back off.
+_limits = ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS", "RAYON_NUM_THREADS")
+_mine = [name for name in _limits if name not in os.environ]
+for _name in _mine:
+    os.environ[_name] = "2"
+if _mine:
+    os.environ["NOVA_SELF_ONLY_ENV"] = ",".join(
+        filter(None, os.environ.get("NOVA_SELF_ONLY_ENV", "").split(",") + _mine))
+
 
 def _ensure_output_streams() -> Path | None:
     """A windowed .exe (or pythonw) has no console: send output to a log file instead."""
@@ -155,6 +168,10 @@ def main(argv: list[str] | None = None) -> int:
         from assistant.afterthought.__main__ import main as memory_main
 
         return memory_main(argv[1:])
+    if argv and argv[0] == "driver":
+        from assistant.driver.__main__ import main as driver_main
+
+        return driver_main(argv[1:])
     if argv and argv[0] == "schedule":
         from assistant.schedule.__main__ import main as schedule_main
 
@@ -201,6 +218,10 @@ def main(argv: list[str] | None = None) -> int:
         from assistant.persona.__main__ import main as drift_main
 
         return drift_main(argv[1:])
+    if argv and argv[0] == "proactive":
+        from assistant.proactive.__main__ import main as proactive_main
+
+        return proactive_main(argv[1:])
     if argv and argv[0] == "mail":
         from assistant.mail import main as mail_main
 

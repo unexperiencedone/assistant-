@@ -19,6 +19,7 @@ if __name__ == "__main__" and not __package__:
 
 import os
 import queue
+import subprocess
 import sys
 import threading
 import time
@@ -191,7 +192,11 @@ class VoiceAssistant:
                 notify=self._tray_note,
                 offer=lambda question, answered: self.controller.offer(question, "", answered),
                 can_speak=self._free_to_speak,
-                known=lambda: [w for w in self.profile.hotwords().split(", ") if w])
+                known=lambda: [w for w in self.profile.hotwords().split(", ") if w],
+                resume=self._resume_watcher(settings, data_path("data/resume.json")))
+
+        # Acting first: the active projects, the daily brief, long-term goals (docs/proactive.md).
+        self.proactive = self._proactive(settings, data_path("data")) if settings.proactive.enabled else None
 
         # Linux: the desktop's notifications, for "what did I miss" (assistant/linux/notifications.py).
         # Off with the `notifications` permission; AfterThought's excluded apps are never kept.
@@ -391,12 +396,13 @@ class VoiceAssistant:
             delegate=self._delegate_to_claude, delegate_agy=self._delegate_to_agy,
             workspace=settings.workspace,
             runner=self.runner, capture=self.capture, publisher=self.publisher, goals=self.goals,
-            schedule=self.schedule, afterthought=self.afterthought,
+            schedule=self.schedule, afterthought=self.afterthought, proactive=self.proactive,
             watcher=self.watcher,
             skills=installed_skills, skill_limit=settings.skills.read_limit,
             capture_settings=settings.capture, orchestrator=self.orchestrator, plan=self.plan,
             profile=self.profile, assistant_name=settings.assistant.name,
             browser=settings.browser.enabled, notifications=self.notifications,
+            terminal=self._terminal(settings),
         ))
         # Research reports through fixed, fact-checked steps (assistant/research), on the
         # brain [research] names; without that brain the tool is simply not offered.
@@ -450,6 +456,11 @@ class VoiceAssistant:
         self.controller.creator_voice = self.creator_voice   # "I created you" is checked by voice
         self.controller.hide_canvas = self.hide_canvas
         self.controller.notifications = self.notifications   # "what did I miss", answered locally
+        # The online brains' terminal: its commands show in the live view, and a run that
+        # worked becomes a proposed automation (assistant/driver/promote.py).
+        self.controller.terminal = getattr(self, "terminal", None)
+        if self.controller.terminal is not None:
+            self.controller.terminal.bus = self.bus
         # The owner's standing rule: a project posted on LinkedIn also gets its portfolio
         # articles. The showcase calls this right after it stages a project post.
         showcase = getattr(self.publisher, "showcase", None) if self.publisher else None
@@ -464,6 +475,7 @@ class VoiceAssistant:
         self.controller.restore_queue(self._saved_queue)
         self.controller.today, self.controller.schedule = self.today, self.schedule
         self.controller.afterthought = self.afterthought
+        self.controller.proactive = self.proactive
         if self.server is not None:
             self.server.afterthought = self.afterthought
         # Needs you: one list of every decision waiting on the owner (assistant/inbox.py).
@@ -526,6 +538,8 @@ class VoiceAssistant:
             context = getattr(backend, "context", None)
             if context is not None:
                 context.clarify = self.clarify
+                if getattr(context, "terminal", None) is not None:
+                    context.terminal.clarify = self.clarify   # "may I delete...?" is asked by voice
 
     def _restore_previous_session(self, settings: Settings) -> None:
         """Conversation and plan survive a restart (Nova is meant to run for days)."""
@@ -587,6 +601,19 @@ class VoiceAssistant:
             return "Cancelled."
         return result.summary or (f"{backend.label} finished." if result.ok
                                   else f"{backend.label} hit a problem.")
+
+    def _terminal(self, settings):
+        """The online brains' terminal (assistant/driver): one checked bash shell per task."""
+        conf = getattr(settings, "driver", None)
+        if conf is None or not conf.enabled or not sys.platform.startswith("linux"):
+            return None
+        from .driver.hand import Terminal
+        from .paths import APP_DIR
+
+        self.terminal = Terminal(Path.home(), write_roots=[Path(os.path.expanduser(p)) for p in conf.write_roots],
+                                 log_dir=APP_DIR / "data" / "driver", step_timeout=conf.step_timeout,
+                                 output_chars=conf.output_chars, auto=conf.auto)
+        return self.terminal
 
     def _delegate_to_claude(self, task: str) -> str:
         return self._delegate("claude", task, "Claude Code isn't installed on this machine.")
@@ -772,6 +799,8 @@ class VoiceAssistant:
                 self.journal.stop()
             if self.goals:
                 self.goals.stop()
+            if self.proactive:
+                self.proactive.stop()
             if self.schedule:
                 self.schedule.stop()
             if self.afterthought:
@@ -968,7 +997,7 @@ class VoiceAssistant:
         facts: dict = {}
         if self.today is not None:
             try:
-                facts["today"] = self.today.context()
+                facts["today"] = self.today.card()
             except Exception:
                 facts["today"] = ""
         if sys.platform.startswith("linux"):
@@ -992,6 +1021,48 @@ class VoiceAssistant:
             facts["came_in"] = {"count": len(self.notifications.recent(240, 200)),
                                 "items": [{"app": r["app"], "title": r["title"], "at": r["at"]} for r in rows[::-1]]}
         return facts
+
+    def _resume_watcher(self, settings, state_path: Path):
+        """Back on a project after a while: offer to pick up the last session there."""
+        if not getattr(settings.afterthought, "resume", True):
+            return None
+        from .afterthought.resume import ResumeWatcher
+
+        from .afterthought.resume import groq_brief
+
+        def think(text: str):
+            groq = getattr(getattr(settings, "agents", None), "groq", None)
+            key = self.controller._classifier_key() if groq is not None else ""
+            return groq_brief(key, getattr(groq, "model", ""))(text) if key else None
+
+        return ResumeWatcher(
+            offer=lambda question, request, answered: self.controller.offer(question, request, answered),
+            can_speak=self._free_to_speak, state_path=state_path,
+            log=lambda text: self.bus.log(text), think=think)
+
+    def _proactive(self, settings, data: Path):
+        from .agents import web
+        from .afterthought import capture
+        from .driver.loop import ChatBrain
+        from .proactive import ProactiveService
+
+        def present() -> tuple[bool, str]:
+            front = capture.foreground()
+            return capture.idle_seconds() < 120, front[1] if front else ""
+
+        return ProactiveService(
+            settings.proactive, data, self.bus, compose=self._compose,
+            brain=lambda: ChatBrain(settings.proactive.brain, settings), web=web,
+            offer=lambda question, request, answered: self.controller.offer(question, request, answered),
+            announce=lambda text: self.controller.announce(text),
+            submit=lambda text: self.submit(text, "goal"),
+            can_speak=self._free_to_speak, busy=lambda: bool(self.runner.running or not self.inbox.empty()),
+            waking=lambda: self.goals.waking() if self.goals else True, present=present,
+            agenda=self.schedule.lines if self.schedule else None,
+            open_file=lambda path: subprocess.Popen(["xdg-open", str(path)], stdout=subprocess.DEVNULL,
+                                                    stderr=subprocess.DEVNULL, start_new_session=True),
+            mail_just_read=lambda: bool(self.today) and
+            time.time() - float(self.today.state().get("mail_digest_at") or 0) < 2 * 3600)
 
     def _tray_note(self, text: str) -> None:
         tray = getattr(getattr(self, "shell", None), "tray", None)
@@ -1048,7 +1119,10 @@ class VoiceAssistant:
             self.goals.start()
         if self.today:
             self.today.start()
+        self.needs_you.proactive = self.proactive
         self.needs_you.start()
+        if self.proactive:
+            self.proactive.start()
         if self.publisher is not None:
             self.publisher.notify = self._tray_note
             self.publisher.start()          # sends scheduled posts when their time comes

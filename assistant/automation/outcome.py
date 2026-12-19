@@ -31,9 +31,28 @@ ACTS = {"open", "click", "click_best", "type", "keys", "minimize", "phone", "med
         "browser_goto", "browser_click", "browser_fill", "browser_press"}
 
 
+def _reads(step: dict[str, Any]) -> bool:
+    from ..driver.policy import reads_only
+
+    return reads_only(str(step.get("command", "")))
+
+
+def is_act(step: dict[str, Any]) -> bool:
+    """Does this step change something? A `command` step does unless every part of it
+    only reads (driver/policy.py `reads_only`)."""
+    kind = step.get("do", "") if isinstance(step, dict) else ""
+    if kind == "command":
+        return not _reads(step)
+    return kind in ACTS
+
+
 def is_check(step: dict[str, Any]) -> bool:
     """Does this step look at the result, and fail when it is not there?"""
     kind = step.get("do", "")
+    if kind == "command":
+        # Its exit status is always checked; it is a look at the result when it compares
+        # (`contains`), or when it only reads and keeps what it saw (`save_as`).
+        return bool(step.get("contains")) or (bool(step.get("save_as")) and _reads(step))
     if kind == "wait_title":
         return bool(step.get("changed_from"))
     if kind in ("wait_value", "browser_wait", "wait_window", "expect_window"):
@@ -52,7 +71,7 @@ def is_check(step: dict[str, Any]) -> bool:
 
 def proves_itself(steps: list[dict[str, Any]]) -> bool:
     """A non-optional check after the last acting step: can this automation ever be verified?"""
-    last_act = max((i for i, s in enumerate(steps) if isinstance(s, dict) and s.get("do") in ACTS), default=-1)
+    last_act = max((i for i, s in enumerate(steps) if is_act(s)), default=-1)
     # A media step with `expect` acts and checks itself, so it counts from where it stands.
     start = last_act if last_act >= 0 and is_check(steps[last_act]) else last_act + 1
     return any(is_check(s) and not s.get("optional") for s in steps[start:] if isinstance(s, dict))
@@ -118,6 +137,7 @@ def honest(step: dict[str, Any] | None) -> str:
         "browser_fill": lambda: "filled it in on the page",
         "browser_press": lambda: "pressed the key on the page",
         "phone": lambda: "sent that to the phone",
+        "command": lambda: f"ran {_plain(step.get('command', 'the command'))[:60]}",
     }.get(kind, lambda: "did that")()
     return f"I {what}, but I couldn't check that it worked."
 

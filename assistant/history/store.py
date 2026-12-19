@@ -170,6 +170,19 @@ class HistoryStore:
                 (ts, row["title"] or (title or ""), requests, results, failures, actions, cost,
                  backends, tags, session_id))
 
+    def recent_plays(self, limit: int = 15) -> list[str]:
+        """What Nova said it was playing lately, newest first: "Teri Galiyon Mein"."""
+        with self.connect() as conn:
+            rows = conn.execute("SELECT text FROM events WHERE text LIKE 'Playing %' ORDER BY id DESC LIMIT ?",
+                                (limit * 2,)).fetchall()
+        out: list[str] = []
+        for (text,) in rows:
+            name = re.sub(r"^Playing\s+|(?:\s+on\s+(?:YT Music|Spotify|YouTube)(?:\s+now)?)?\.?(?:\s+\(\d+s\))?$", "",
+                          str(text)).strip()
+            if name and name not in out:
+                out.append(name)
+        return out[:limit]
+
     def prune(self, keep_days: float) -> int:
         cutoff = time.time() - keep_days * 86400
         with self.connect() as conn:

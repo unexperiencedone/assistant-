@@ -110,7 +110,8 @@ class ReleaseHidden(unittest.TestCase):
         ui = make_shell()
         ui.window_action("panel", "show")
         ui.window_action("panel", "hide")
-        hidden_at = ui._hidden_since["panel"]
+        # A whole number: on the live clock (t + 600) - t is often 599.9999, and this failed at random.
+        hidden_at = ui._hidden_since["panel"] = 1000.0
         self.assertEqual(ui.release_hidden(now=hidden_at + 599), [])
         first = ui.mini["panel"]
         self.assertEqual(ui.release_hidden(now=hidden_at + 600), ["panel"])
@@ -140,7 +141,7 @@ class ReleaseHidden(unittest.TestCase):
         overlay = ui.overlay = FakeWindow()
         ui._overlay_shown = False
         ui.hide_overlay()
-        self.assertEqual(ui.release_hidden(now=ui._hidden_since["overlay"] + 600), ["overlay"])
+        self.assertEqual(ui.release_hidden(now=ui._hidden_since["overlay"] + 601), ["overlay"])
         self.assertTrue(overlay.destroyed)
         self.assertIsNone(ui.overlay)
 
@@ -150,7 +151,7 @@ class ReleaseHidden(unittest.TestCase):
         ui._canvas_loaded = True
         ui.visible = True
         ui.hide()
-        self.assertEqual(ui.release_hidden(now=ui._hidden_since["canvas"] + 600), ["canvas"])
+        self.assertEqual(ui.release_hidden(now=ui._hidden_since["canvas"] + 601), ["canvas"])
         self.assertFalse(ui.window.destroyed)   # it keeps webview.start running
         self.assertFalse(ui._canvas_live)
         self.assertEqual(ui.window.loaded, [])
