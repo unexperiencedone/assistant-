@@ -47,6 +47,10 @@ class YouTubeError(RuntimeError):
     pass
 
 
+class SignInLapsed(YouTubeError):
+    """The saved sign-in no longer works. Nothing was sent, so Chrome can still do it."""
+
+
 # -- sign-in ------------------------------------------------------------------------------
 def client() -> tuple[str, str]:
     return os.environ.get("GOOGLE_CLIENT_ID", "").strip(), os.environ.get("GOOGLE_CLIENT_SECRET", "").strip()
@@ -141,7 +145,7 @@ def access_token(path: Path = TOKEN_FILE) -> str:
                              timeout=TIMEOUT)
     fresh = response.json()
     if response.status_code != 200:
-        raise YouTubeError(f"YouTube sign-in has lapsed ({fresh.get('error')}): run python main.py youtube auth")
+        raise SignInLapsed(f"YouTube sign-in has lapsed ({fresh.get('error')}): run python main.py youtube auth")
     data.update(access_token=fresh["access_token"], expires_at=time.time() + float(fresh.get("expires_in", 0)) - 60)
     _save(data, path)
     return data["access_token"]

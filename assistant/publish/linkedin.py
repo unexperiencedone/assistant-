@@ -22,8 +22,8 @@ escaped, or LinkedIn quietly cuts the post at the first one.
 Images go up through the Images API first (initializeUpload, then a PUT of the bytes),
 and the post refers to the image URNs that come back.
 
-Not yet run against a live account from here. The shapes below follow the current
-Posts and Images API documentation; treat the first real post as the test.
+A video goes up the same way through the Videos API, in the parts LinkedIn asks for, and the
+post waits until LinkedIn can play it. First real post with one: 2026-12-19.
 """
 
 from __future__ import annotations
@@ -32,6 +32,7 @@ import json
 import mimetypes
 import os
 import re
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -50,6 +51,9 @@ MAX_IMAGES = 9          # the API takes up to 20; past a handful a post reads as
 MAX_IMAGE_BYTES = 8 * 1024 * 1024
 MAX_TEXT = 3000         # LinkedIn's limit on commentary
 IMAGE_TYPES = (".png", ".jpg", ".jpeg", ".gif")
+VIDEO_TYPES = (".mp4",)
+MAX_VIDEO_BYTES = 500 * 1024 * 1024   # the API's own limit
+VIDEO_WAIT = 600        # seconds LinkedIn gets to process a video before the post is given up
 
 _urn_cache: dict[str, str] = {}
 
@@ -175,10 +179,56 @@ def upload_image(path: str | Path, owner: str) -> tuple[bool, str]:
     return True, image
 
 
+# -- video ---------------------------------------------------------------------------
+def upload_video(path: str | Path, owner: str, sleep: Any = time.sleep) -> tuple[bool, str]:
+    """Put one local video on LinkedIn, wait until it can be played, and return its
+    urn:li:video:... id. LinkedIn says which bytes go to which address."""
+    file = Path(path)
+    try:
+        size = file.stat().st_size
+    except OSError as error:
+        return False, f"I couldn't read {file.name}: {error}"
+    if size > MAX_VIDEO_BYTES:
+        return False, f"{file.name} is over {MAX_VIDEO_BYTES // (1024 * 1024)} MB."
+    ok, answer = _call("/rest/videos?action=initializeUpload", {"initializeUploadRequest": {
+        "owner": owner, "fileSizeBytes": size, "uploadCaptions": False, "uploadThumbnail": False}})
+    if not ok:
+        return False, answer
+    value = (answer or {}).get("value") or {}
+    video, steps = value.get("video"), value.get("uploadInstructions") or []
+    if not (video and steps):
+        return False, "LinkedIn didn't give me somewhere to upload the video."
+    parts: list[str] = []
+    with file.open("rb") as fh:
+        for step in steps:
+            fh.seek(step["firstByte"])
+            request = urllib.request.Request(
+                step["uploadUrl"], data=fh.read(step["lastByte"] - step["firstByte"] + 1), method="PUT",
+                headers={"Content-Type": "application/octet-stream"})
+            try:
+                with urllib.request.urlopen(request, timeout=300) as response:
+                    parts.append((response.headers.get("ETag") or "").strip('"'))
+            except OSError as error:   # HTTPError is one too
+                return False, f"Uploading {file.name} failed: {error}"
+    ok, answer = _call("/rest/videos?action=finalizeUpload", {"finalizeUploadRequest": {
+        "video": video, "uploadToken": value.get("uploadToken") or "", "uploadedPartIds": parts}})
+    if not ok:
+        return False, answer
+    for _ in range(VIDEO_WAIT // 5):
+        ok, answer = _call(f"/rest/videos/{urllib.parse.quote(video, safe='')}")
+        state = (answer or {}).get("status") if ok and isinstance(answer, dict) else ""
+        if state == "AVAILABLE":
+            return True, video
+        if state == "PROCESSING_FAILED":
+            return False, f"LinkedIn couldn't process {file.name}. Nothing was posted."
+        sleep(5)
+    return False, f"LinkedIn was still processing {file.name} after {VIDEO_WAIT // 60} minutes. Nothing was posted."
+
+
 # -- posting -------------------------------------------------------------------------
 def post(text: str, visibility: str = "PUBLIC", images: list[str] | None = None,
-         alt: str = "") -> tuple[bool, str]:
-    """One post on your own feed, text plus optional images. Called only by the gate."""
+         alt: str = "", video: str = "", title: str = "") -> tuple[bool, str]:
+    """One post on your own feed, text plus optional images or one video. Called only by the gate."""
     ok, author = member_urn()
     if not ok:
         return False, author
@@ -198,7 +248,12 @@ def post(text: str, visibility: str = "PUBLIC", images: list[str] | None = None,
         "lifecycleState": "PUBLISHED",
         "isReshareDisabledByAuthor": False,
     }
-    if len(media) == 1:
+    if video:
+        ok, urn = upload_video(video, author)
+        if not ok:
+            return False, urn
+        payload["content"] = {"media": {"id": urn, "title": (title or Path(video).stem.replace("_", " "))[:200]}}
+    elif len(media) == 1:
         payload["content"] = {"media": media[0]}
     elif media:
         payload["content"] = {"multiImage": {"images": media}}
@@ -206,7 +261,7 @@ def post(text: str, visibility: str = "PUBLIC", images: list[str] | None = None,
     if not ok:
         return False, data
     posted = (data or {}).get("id") if isinstance(data, dict) else ""
-    pictures = f" with {len(media)} image{'s' if len(media) != 1 else ''}" if media else ""
+    pictures = " with the video" if video else f" with {len(media)} image{'s' if len(media) != 1 else ''}" if media else ""
     return True, f"Posted to LinkedIn{pictures}{f' ({posted})' if posted else ''}."
 
 
@@ -236,8 +291,13 @@ def update_text(urn: str, text: str) -> tuple[bool, str]:
 def sender(draft: dict[str, Any]) -> tuple[bool, str]:
     """The gate's entry point for a `linkedin_post` draft."""
     media = [str(m) for m in draft.get("media") or []]
-    other = [m for m in media if not m.lower().endswith(IMAGE_TYPES)]
+    extra = draft.get("extra") or {}
+    videos = [m for m in media if m.lower().endswith(VIDEO_TYPES)]
+    other = [m for m in media if not m.lower().endswith(IMAGE_TYPES + VIDEO_TYPES)]
     if other:
-        return False, ("I can only attach images to LinkedIn so far; video needs the videos "
-                       f"upload endpoint, which isn't wired up. Not sent: {Path(other[0]).name}")
-    return post(draft["text"], images=media, alt=(draft.get("extra") or {}).get("alt", ""))
+        return False, f"LinkedIn takes pictures and MP4 videos. Not sent: {Path(other[0]).name}"
+    if videos and len(media) > 1:
+        return False, "A LinkedIn post holds one video or several pictures, not both. Not sent."
+    if videos:
+        return post(draft["text"], video=videos[0], title=extra.get("title", ""))
+    return post(draft["text"], images=media, alt=extra.get("alt", ""))

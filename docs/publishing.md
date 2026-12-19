@@ -76,8 +76,8 @@ Ceilings, not approvals, are what will bite: roughly **100 calls per day per mem
 tokens expire after **60 days** and refresh tokens after **365**. `linkedin.check()` exists so
 an expired token reads as "sign in again" rather than as a mystery.
 
-Text and images (Images API: initializeUpload, PUT, then the URNs go in the post). Video
-is not wired up. The commentary is "little text": `( ) [ ] # @ * _ ~ < > { } |` are markup
+Text and images (Images API: initializeUpload, PUT, then the URNs go in the post). One MP4
+can go up instead (Videos API, in parts; posted once LinkedIn can play it). The commentary is "little text": `( ) [ ] # @ * _ ~ < > { } |` are markup
 and are escaped by `little_text()`, or LinkedIn cuts the post at the first one.
 
 ### Showcase: your unposted projects (`assistant/publish/showcase.py`)

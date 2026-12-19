@@ -61,6 +61,9 @@ didn't need, one camera moves over a real desktop. All of it is still with reduc
   saved as one long line. Talk now asks Groq for little thought, 300 tokens for the same recap, and the
   file keeps its lines.
 - Portfolio articles and videos could not start: `controller_capture.py` imported from outside the package.
+- Launch posts went out on YouTube, LinkedIn and Reddit. LinkedIn posts can now carry one MP4 (Videos
+  API; posted only once LinkedIn reports it playable). When YouTube's own sign-in has lapsed, the upload
+  goes through Studio in the owner's Chrome instead of failing, and always in a new tab.
 - The Windows download had no `extension` folder, so the Chrome add-on couldn't be loaded, and no phone
   listener to hand out. Both are packed now.
 

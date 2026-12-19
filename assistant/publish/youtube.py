@@ -105,6 +105,8 @@ def sender(draft: dict[str, Any]) -> tuple[bool, str]:
     if youtube_api.signed_in():
         try:
             return youtube_api.publish(package, full_description(package))
+        except youtube_api.SignInLapsed:
+            pass   # Chrome is usually still signed in, so Studio can do it
         except youtube_api.YouTubeError as error:
             return False, str(error)
     return _studio_sender(package)
@@ -119,7 +121,7 @@ def _studio_sender(package: dict[str, Any]) -> tuple[bool, str]:
     browser = ExtensionBrowser()
     step = "opening YouTube Studio"
     try:
-        browser.goto(UPLOAD_URL)
+        browser.goto(UPLOAD_URL, new_tab=True)   # never over a page he has open
         step = "attaching the video"
         browser.upload([package["video"]], selector="input[type=file][name=Filedata], input[type=file]", timeout=60)
         step = "waiting for the details page"
