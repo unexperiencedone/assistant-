@@ -117,7 +117,7 @@ function ActionRow({ action }) {
   return (
     <li className={`hist-action${open ? " open" : ""}`}>
       <span className="t">{clock(action.ts)}</span>
-      <span className="hist-tool">{action.tool || action.backend}</span>
+      <span className="hist-tool">{action.tool || "answer"}</span>
       <button type="button" className="hist-text" onClick={() => long && setOpen((v) => !v)} disabled={!long}>
         {action.text || "(no arguments)"}
       </button>
@@ -136,9 +136,8 @@ function RequestCard({ card, live }) {
         <span className={`dot dot-${status}`} />
         <div>
           <p className="request-text">{request.text || "(request)"}</p>
-          <p className="muted request-meta">
+          <p className="muted request-meta" title={card.backend ? `Model used: ${card.backend}` : undefined}>
             {clock(request.ts)}
-            {card.backend ? ` · ${card.backend}` : ""}
             {seconds != null ? ` · ${seconds < 60 ? `${Math.round(seconds)} s` : duration(seconds)}` : ""}
             {status === "failed" ? " · failed" : status === "running" ? " · running" : ""}
           </p>
@@ -429,7 +428,6 @@ export default function History({ onClose, live }) {
                         <b>${s.cost_usd.toFixed(3)}</b>
                       </span>
                     ) : null}
-                    {s.backends.length ? <span className="chip">{s.backends.join(", ")}</span> : null}
                     {s.projects.map((p) => (
                       <span key={p} className="project-tag">
                         {p}

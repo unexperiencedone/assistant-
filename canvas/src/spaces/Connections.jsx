@@ -257,7 +257,7 @@ export default function Connections() {
   const routes = [...accounts.filter((a) => a.connected).map(account), ...apps.filter((a) => a.signed_in).map(app)];
   const out = [...accounts.filter((a) => !a.connected), ...apps.filter((a) => !a.signed_in)];
   const sections = [
-    { id: "brains", en: "Brains", rows: providers.filter((p) => p.brain) },
+    { id: "brains", en: "What Nova thinks with", rows: providers.filter((p) => p.brain) },
     { id: "voice", en: "Voice", rows: providers.filter((p) => !p.brain) },
   ];
 
@@ -271,7 +271,7 @@ export default function Connections() {
       {data && !data.ready ? (
         <div className="m-balloon m-conn-first">
           <p className="m-said">
-            Nova needs at least one brain to think with. The quickest start is a free Groq key; sign in to Claude for the big jobs.
+            Nova needs at least one AI model to think with. The quickest start is a free Groq key.
           </p>
         </div>
       ) : null}

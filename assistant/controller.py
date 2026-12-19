@@ -1286,7 +1286,7 @@ class Controller(CaptureCommands, PointingCommands):
     def _intent_switch_backend(self, _text: str, backend: str) -> None:
         name = self.registry.resolve(backend)
         if not name:
-            self.say("I only know Claude and Antigravity.")
+            self.say("I don't know that one. I can use NVIDIA, Groq, OpenRouter, Claude or Antigravity.")
             return
         chosen = self.registry.select(name)
         self.bus.publish("backend", name=chosen.label)

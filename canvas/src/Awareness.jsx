@@ -244,7 +244,6 @@ export default function Awareness({ onClose, revision }) {
                   <div className="aw-chips">
                     <span className="aw-chip">read {answer.rows} rows</span>
                     <span className="aw-chip">no screenshots</span>
-                    {answer.backend ? <span className="aw-chip">{answer.backend}</span> : null}
                   </div>
                 </>
               ) : (

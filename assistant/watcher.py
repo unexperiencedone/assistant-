@@ -253,8 +253,8 @@ class Watcher:
             # A declared phase beats the command, and the command beats a category: the
             # complaint that started this was hearing "running things" five times.
             where = job.phase or (job.command.spoken() if job.command else "thinking it through")
-            label = f"{job.backend} on {job.label}" if job.label else job.backend
-            parts.append(f"{label} for {int(job.elapsed())} seconds, currently {where}")
+            # Nova is who is working; which model it thinks with is not part of the answer.
+            parts.append(f"I'm on {job.label or 'something'}, {int(job.elapsed())} seconds in, currently {where}")
         if macro:
             parts.append(macro)
         if parts:

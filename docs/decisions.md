@@ -21,6 +21,33 @@ Entry format:
 
 ---
 
+## 2026-12-19 — Hours from every program, and Nova speaks as itself
+
+**Why.** The owner: the numbers are wrong, they should come from the editor and anywhere else a
+project is open; and the application should read as a proper assistant, not as something Claude
+operates. Both were fair. The map counted only Claude Code sessions and commits while the
+activity record already knew which window was in front, and Connections, Usage, the monitor and
+"what are you doing" all led with Claude although NVIDIA's model answers first.
+
+**The hours.** Each look at the front window now also works out its project
+(`proactive/presence.py`): the editor's folder, a terminal's folder, Files, the dev server or
+repository behind a tab, or a file a program was started with. `directory.py` joins those
+stretches with coding sessions, editor saves, changed files and the local git reflog (so other
+people's commits don't count). Overlaps count once. An ordinary word in a page title is never
+enough to claim a project. Only the folder is stored, never an address, in the same local file
+and with the same deletion dates as the rest of the activity record.
+
+**The framing.** Now opens with a greeting and what is waiting, next and running, in the first
+person. The model's name is gone from the monitor, the panel, History's cards and spoken status.
+Connections lists models under "What Nova thinks with", in the order they are used. Usage says
+"paid model". Names stay where they are the fact needed. Routing is unchanged.
+
+**Limits.** Window time starts 2026-12-19 12:24, when recording began on this week's data;
+earlier days rest on the other records. A tab on a local page needs Nova's Chrome extension
+connected. A background window isn't counted, only the one in front.
+
+**Undo.** Revert this commit; the extra `project` column in `awareness.db` is ignored by older code.
+
 ## 2026-12-19 — Survey Sheet: a side menu, and projects as hills
 
 **Why.** Four designs were built as working mock-ups. The owner picked the map-sheet one and

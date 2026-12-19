@@ -93,7 +93,7 @@ else:  # the collector simply never sees anything to record elsewhere
         return None
 
 
-def sample(idle_after: float) -> dict[str, Any]:
+def sample(idle_after: float, spot: Callable[[str, str, str], str] | None = None) -> dict[str, Any]:
     """One observation: what is in front right now, or that nobody is here."""
     now = time.time()
     from .. import permissions
@@ -106,10 +106,17 @@ def sample(idle_after: float) -> dict[str, Any]:
     if not front:
         return {"ts": now, "app": "idle", "category": "idle", "context": "no window", "title": ""}
     process, title = front
-    category = classify(process)
+    category, app = classify(process), app_name(process)
+    project = ""
+    if spot is not None:
+        try:
+            project = spot(category, app, title)   # which project this window shows (proactive/presence.py)
+        except Exception:                           # not knowing must never cost the record itself
+            project = ""
     return {
         "ts": now,
-        "app": app_name(process),
+        "project": project,
+        "app": app,
         "category": category,
         "context": context_of(category, title),
         "title": title,
@@ -128,6 +135,7 @@ class Collector:
         self.store = store
         self.settings = settings
         self.on_change = on_change
+        self.spot: Callable[[str, str, str], str] | None = None
         self._thread: threading.Thread | None = None
         self._stop = threading.Event()
         self._block: dict[str, Any] | None = None
@@ -177,7 +185,7 @@ class Collector:
     def _observe(self) -> None:
         try:
             with self._tick_lock:
-                self.tick(sample(float(getattr(self.settings, "idle_seconds", 120))))
+                self.tick(sample(float(getattr(self.settings, "idle_seconds", 120)), self.spot))
         except Exception:  # a probe failure must never take the assistant down
             pass
 
@@ -190,14 +198,15 @@ class Collector:
     def tick(self, event: dict[str, Any]) -> None:
         """Fold one observation into the open block, closing the previous one if this
         is somewhere new."""
-        key = (event["category"], event["app"], event["context"])
+        key = (event["category"], event["app"], event["context"], event.get("project", ""))
         if self._block and self._block["key"] == key:
             self._block["end"] = event["ts"]
         else:
             self._flush()
             self.store.add_event(event)
             self._block = {"key": key, "start": event["ts"], "end": event["ts"],
-                           "app": event["app"], "category": event["category"], "context": event["context"]}
+                           "app": event["app"], "category": event["category"], "context": event["context"],
+                           "project": event.get("project", "")}
             self._session_id = None
         self._persist()
         self._maybe_prune(event["ts"])
@@ -212,7 +221,8 @@ class Collector:
             return
         if self._session_id is None:
             gap = float(getattr(self.settings, "merge_gap_seconds", 120))
-            previous = self.store.merge_candidate(block["app"], block["context"], block["start"] - gap)
+            previous = self.store.merge_candidate(block["app"], block["context"], block["start"] - gap,
+                                                  project=block["project"])
             if previous is not None:
                 # Back in the same place after a short detour: one stretch, not two.
                 self._session_id = int(previous["id"])

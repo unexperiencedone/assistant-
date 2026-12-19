@@ -65,6 +65,22 @@ function Today({ items, now }) {
 
 const minutes = (seconds) => (seconds >= 90 ? `${Math.round(seconds / 60)} min` : `${Math.round(seconds || 0)} s`);
 
+/** What a person at the desk would say first: the hour, what is waiting, what is next. */
+function hello(now, name) {
+  const h = new Date(now).getHours();
+  const part = h < 5 ? "Hello" : h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
+  return `${part}${name ? `, ${name}` : ""}.`;
+}
+
+function briefly({ waiting, jobs, today, now }) {
+  const next = today.filter((i) => !i.all_day && i.start * 1000 >= now).sort((a, b) => a.start - b.start)[0];
+  const said = [];
+  if (jobs) said.push(`I'm working on ${jobs === 1 ? "one thing" : `${jobs} things`}.`);
+  if (waiting) said.push(`${waiting === 1 ? "One thing needs" : `${waiting} things need`} your answer.`);
+  said.push(next ? `Next is ${next.title} at ${clock(next.start * 1000)}.` : today.length ? "Nothing else is scheduled today." : "Nothing is scheduled today.");
+  return said.join(" ");
+}
+
 /** The steps of the job in hand; a graph with nothing left to do is the job before it. */
 const liveSteps = (graph) => {
   const steps = (graph?.nodes ?? []).filter((n) => n.kind !== "request" && n.kind !== "route");
@@ -182,7 +198,7 @@ export default function Now({ snapshot, graph, say, active, onSetup }) {
       <div className="m-story">
         {setupNeeded ? (
           <div className="m-balloon m-setup">
-            <p className="m-said">Nova has no brain connected yet, so it can't answer anything. Connect one first: a free Groq key takes a minute.</p>
+            <p className="m-said">I can't answer yet, because no AI model is connected. A free Groq key takes a minute.</p>
             <button type="button" className="m-btn spot" onClick={onSetup}>
               Set up connections
             </button>
@@ -229,8 +245,10 @@ export default function Now({ snapshot, graph, say, active, onSetup }) {
           </section>
         ) : (
           <section className="s-week" aria-label="Your projects this week">
-            <h2>{projects ? weekLine(projects) : "Looking at your week"}</h2>
-            {projects ? <p>{nextLine(projects)}</p> : null}
+            <h2>{hello(now, snapshot?.profile?.name)}</h2>
+            <p>
+              {briefly({ waiting: items.length, jobs: jobs.length, today, now })} {projects ? `${weekLine(projects)} ${nextLine(projects)}` : ""}
+            </p>
             <Projects projects={projects} say={say} />
           </section>
         )}

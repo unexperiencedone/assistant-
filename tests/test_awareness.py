@@ -95,7 +95,7 @@ class FakeStore:
         self.sessions[session_id] = dict(session)
         return session_id
 
-    def merge_candidate(self, app, context, since):
+    def merge_candidate(self, app, context, since, project=""):
         for key, session in sorted(self.sessions.items(), reverse=True):
             if session["app"] == app and session["context"] == context and session["end"] >= since:
                 return {"id": key, "started_at": session["start"]}

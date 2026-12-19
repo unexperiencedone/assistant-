@@ -25,9 +25,8 @@ export function useProjects() {
 
 export const spent = (seconds) => (seconds >= 5400 ? `${(seconds / 3600).toFixed(seconds >= 36000 ? 0 : 1)} h` : seconds >= 60 ? `${Math.round(seconds / 60)} min` : "none");
 
-// Opened in an editor but no session or commit: there is no time to show, and "none" beside
-// "Today" would read as a mistake.
-const thisWeek = (p) => (p.seconds ? spent(p.seconds) : days(p.touched) < 7 ? "opened" : "none");
+// Opened, but not in front long enough to count: "none" beside "Today" would read as a mistake.
+const thisWeek = (p) => (p.seconds >= 60 ? spent(p.seconds) : days(p.touched) < 7 ? "opened" : "none");
 
 const days = (ts) => {
   const midnight = new Date().setHours(0, 0, 0, 0) / 1000;
@@ -48,12 +47,8 @@ export function weekLine(projects) {
 }
 
 export function nextLine(projects) {
-  const unsaved = projects.filter((p) => days(p.touched) < 7 && p.uncommitted > 0);
   const quiet = projects.find((p) => days(p.touched) >= 2 && days(p.touched) < 7);
-  const parts = [];
-  if (unsaved.length) parts.push(`${unsaved[0].name} has ${unsaved[0].uncommitted} changed file${unsaved[0].uncommitted === 1 ? "" : "s"} not committed`);
-  if (quiet) parts.push(`${quiet.name} has not moved for ${days(quiet.touched)} days`);
-  return parts.length ? `${parts.join(", and ")}.` : "";
+  return quiet ? `${quiet.name} has not moved for ${days(quiet.touched)} days.` : "";
 }
 
 function Map({ projects, picked, onPick }) {
@@ -112,7 +107,7 @@ export default function Projects({ projects, say }) {
             <th>Project</th>
             <th>Where you left off</th>
             <th>Last worked</th>
-            <th className="num" title="From your Claude Code sessions and commits there, pauses left out">
+            <th className="num" title="The last 7 days, in any program: the project open in front of you, plus coding sessions, saves and commits. Breaks are left out.">
               This week
             </th>
           </tr>
@@ -136,6 +131,7 @@ export default function Projects({ projects, say }) {
                   <td colSpan={4}>
                     <div>
                       <p>
+                        {p.programs?.length ? `Open in front of you in ${p.programs.map(([app, s]) => `${app} for ${spent(s)}`).join(", ")}. ` : ""}
                         {p.branch ? `On ${p.branch}. ` : ""}
                         {p.uncommitted ? `${p.uncommitted} changed file${p.uncommitted === 1 ? "" : "s"} not committed. ` : "Everything is committed. "}
                         {p.unpushed ? `${p.unpushed} commit${p.unpushed === 1 ? "" : "s"} not pushed. ` : ""}

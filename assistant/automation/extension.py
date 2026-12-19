@@ -156,7 +156,7 @@ class ExtensionBridge:
             log.debug("on_measure failed: %s", exc)
 
     def _report(self, method: str, params: dict[str, Any], ok: bool, seconds: float, failure: str) -> None:
-        if method in ("status",):
+        if method in ("status",) or params.get("quiet"):
             return
         line = f"{method} {describe(params)}".strip() + f" ({seconds:.1f}s)"
         if not ok:

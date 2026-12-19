@@ -19,10 +19,10 @@ from typing import Any
 
 SCHEMA_VERSION = 1
 VISIBILITY = [
-    {"value": "all", "label": "All agents",
-     "help": "Claude Code, Antigravity and the free cloud models (Groq, OpenRouter)."},
-    {"value": "trusted", "label": "Claude & Antigravity",
-     "help": "Only the coding agents that run under your own accounts."},
+    {"value": "all", "label": "Every model",
+     "help": "Any model Nova uses, the free cloud ones included (NVIDIA, Groq, OpenRouter)."},
+    {"value": "trusted", "label": "Your own accounts",
+     "help": "Only models you are signed in to yourself (Claude, Antigravity)."},
     {"value": "local", "label": "This PC only",
      "help": "Never put in a prompt. Used for speech recognition and opening folders."},
 ]

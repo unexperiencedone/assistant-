@@ -36,11 +36,10 @@ the things you repeat so they stop costing anything at all.
 
 Most assistants cost the same on day 300 as they did on day 1, because every request
 goes to a model. **Nova treats reaching for a model as a failure to have learned
-something.** It started on 15 September 2026 as a voice that handed everything to the
-`claude` CLI. It is now a cascade where no single place decides the route. Where a
+something.** Nova is the assistant; the models it thinks with are parts it can swap. Where a
 request goes comes out of what Nova has learned so far: its saved automations, recipes,
-command catalogue, and what it made or opened lately. The whole path from one to the
-other, with the failures that forced each step, is in [`EVOLUTION.md`](EVOLUTION.md).
+command catalogue, and what it made or opened lately. How it got here, with the failures
+that forced each step, is in [`EVOLUTION.md`](EVOLUTION.md).
 
 As the diagram below shows, a request falls through three bands: free and instant, free
 models, and only then a subscription agent.
@@ -538,7 +537,7 @@ memory, usage, Connections).
 | **Ctrl+Alt+H, over any app** | A still of the screen you were on, ink brackets on what Nova read (your selection or the focused window), and an answer panel ending in numbered choices. Esc or the same keys close it |
 | **Needs you** | Every decision waiting on you, each with its buttons and an F-key: drafts, scheduled posts, proposed automations |
 | **Studio** | Every post at any date in one queue (going out, waiting on you, went out, didn't go out); the week pages back and forward; the picked post shows exactly as it will go out: full text, real images or the video with its chapters, when it goes, where the feed folds it; post now, move, unschedule, schedule or drop |
-| **Connections** | Sign in to Claude or Antigravity and add Groq, OpenRouter or Fish keys, each checked with its provider before it's saved |
+| **Connections** | Your apps and what Nova may read or post in each, then the models it thinks with; every key is checked with its provider before it's saved |
 | **Every turn logged raw** | `data/sessions/<date>/<backend>/turn-NN.jsonl`, surviving restarts |
 | **Parallel tasks** | Errands start immediately; big jobs queue. One lane each, so conversations never mix |
 | **Restored after a restart** | Conversation and plan both |

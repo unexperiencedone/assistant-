@@ -9,6 +9,10 @@ guessed from window titles:
     altered   the last commit, and the newest changed or untracked file git reports. Ignored
               files are left out: Nova's own data/ folder changes every minute.
 
+The hours are the time a project was open in front of the owner in any program (the activity
+record, read through presence.py), joined with the moments other records hold: coding sessions,
+files saved, and what git did. One minute counts once, however many of them saw it.
+
 Two checkouts of one repository (a git worktree) are one project with two branches.
 """
 
@@ -17,6 +21,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import sqlite3
 import subprocess
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -27,9 +32,11 @@ from urllib.parse import unquote, urlparse
 
 from ..publish.projects import SKIP_DIRS, discover
 from ..secrets_guard import scrub
+from . import presence
 
 DAY = 86400.0
 EDITOR_STORES = ("~/.config/Code/User/workspaceStorage", "~/.config/Antigravity/User/workspaceStorage")
+EDITOR_HISTORY = ("~/.config/Code/User/History", "~/.config/Antigravity/User/History")
 NOTE_FILES = ("TODO.md", "todo.md", "NOTES.md", "notes.md", "ROADMAP.md", "docs/TODO.md")
 _OPEN_BOX = re.compile(r"^\s*[-*]\s+\[ \]\s+(.+)$", re.M)
 
@@ -115,13 +122,72 @@ def session_times(since: float, root: Path | None = None) -> dict[str, list[floa
     return found
 
 
-def worked(times: list[float]) -> float:
-    """Seconds of work a set of moments stands for: the gaps between them, pauses left out."""
-    total, last = 0.0, None
+def stretches(times: list[float]) -> list[tuple[float, float]]:
+    """The stretches of work a set of moments stands for, pauses left out."""
+    out: list[tuple[float, float]] = []
     for at in sorted(times):
-        total += LONE if last is None or at - last > PAUSE else at - last
-        last = at
+        if out and at - out[-1][1] <= PAUSE:
+            out[-1] = (out[-1][0], at)
+        else:
+            out.append((at - LONE, at))
+    return out
+
+
+def covered(spans: list[tuple[float, float]]) -> float:
+    """Seconds covered by spans that may overlap: the same minute is never counted twice."""
+    total, until = 0.0, float("-inf")
+    for start, end in sorted(spans):
+        total += max(0.0, end - max(start, until))
+        until = max(until, end)
     return total
+
+
+def worked(times: list[float]) -> float:
+    return covered(stretches(times))
+
+
+def editor_saves(since: float, stores: tuple[str, ...] = EDITOR_HISTORY) -> dict[str, list[float]]:
+    """File -> when an editor saved it, from the editor's own local history."""
+    found: dict[str, list[float]] = {}
+    for store in stores:
+        root = Path(store).expanduser()
+        for note in root.glob("*/entries.json") if root.is_dir() else ():
+            if _mtime(note) < since:
+                continue
+            try:
+                data = json.loads(note.read_text(encoding="utf-8"))
+                uri = str(data.get("resource") or "")
+                times = [float(e.get("timestamp") or 0) / 1000 for e in data.get("entries") or []]
+            except (OSError, ValueError, AttributeError, TypeError):
+                continue
+            if uri.startswith("file://"):
+                found.setdefault(unquote(urlparse(uri).path), []).extend(t for t in times if t >= since)
+    return found
+
+
+def git_moments(folder: str | Path, since: float) -> list[float]:
+    """When git did something here: a commit, a switch, a merge, a pull. The reflog is this
+    machine's own, so somebody else's commits never count as the owner's time."""
+    if not (Path(folder) / ".git").exists():
+        return []
+    out = _git(folder, "reflog", "--date=unix", "--format=%gd", "-400")
+    return [at for at in map(float, re.findall(r"@\{(\d+)\}", out)) if at >= since]
+
+
+def in_front(activity: Path | None, since: float) -> list[dict[str, Any]]:
+    """The stretches the activity record holds. Opened read-only: the running Nova owns it."""
+    if activity is None or not activity.is_file():
+        return []
+    try:
+        db = sqlite3.connect(f"{activity.resolve().as_uri()}?mode=ro", uri=True, timeout=2)
+        db.row_factory = sqlite3.Row
+        try:
+            rows = db.execute("SELECT * FROM sessions WHERE ended_at >= ? AND category != 'idle'", (since,)).fetchall()
+        finally:
+            db.close()
+    except sqlite3.Error:
+        return []
+    return [dict(row) for row in rows]
 
 
 def _under(folder: str, project: str) -> bool:
@@ -182,6 +248,9 @@ def read_project(folder: Path, now: float) -> dict[str, Any]:
         return row
     row["repo"] = common
     row["branch"] = _git(folder, "rev-parse", "--abbrev-ref", "HEAD")
+    remote = re.search(r"[/:]([^/:]+/[^/]+?)(?:\.git)?/?$", _git(folder, "remote", "get-url", "origin"))
+    row["remote"] = remote.group(1) if remote else ""
+    row["saved"] = []
     stamp, _, subject = _git(folder, "log", "-1", "--format=%ct%x09%s").partition("\t")
     committed = float(stamp) if stamp.isdigit() else 0.0
     row["last_commit"] = {"at": committed, "subject": scrub(subject)[:160]} if committed else None
@@ -196,6 +265,7 @@ def read_project(folder: Path, now: float) -> dict[str, Any]:
     ahead = _git(folder, "rev-list", "--count", "@{upstream}..HEAD")
     row["unpushed"] = int(ahead) if ahead.isdigit() else 0
     row["altered_at"] = max([committed, *(when for _, when in changed)])
+    row["saved"] = [when for _, when in changed]
     return row
 
 
@@ -214,13 +284,21 @@ def _merge_worktrees(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return list(merged.values())
 
 
+def plain_subject(subject: str) -> str:
+    """"feat(canvas): a side menu" -> "A side menu"."""
+    text = re.sub(r"^[a-z]+(?:\([^)]*\))?!?:\s*", "", subject or "").strip()
+    return text[:1].upper() + text[1:]
+
+
 class ProjectDirectory:
     def __init__(self, path: Path, roots: list[str], ignore: list[str] | None = None, active_days: float = 7,
                  clock: Callable[[], float] = time.time, sessions_root: Path | None = None,
-                 stores: tuple[str, ...] = EDITOR_STORES) -> None:
+                 stores: tuple[str, ...] = EDITOR_STORES, history: tuple[str, ...] = EDITOR_HISTORY,
+                 activity: Path | None = None) -> None:
         self.path, self.roots, self.ignore = path, roots, list(ignore or [])
         self.active_days, self.clock = active_days, clock
         self.sessions_root, self.stores = sessions_root, stores
+        self.history, self.activity = history, activity       # editor saves; the activity record's file
         self.data = self._load()
 
     def _load(self) -> dict[str, Any]:
@@ -244,6 +322,8 @@ class ProjectDirectory:
             row = by_path.get(_owner_of(folder, paths))
             if row:
                 row["opened_at"] = max(row.get("opened_at", 0.0), when)
+                if Path(folder).name != row["name"]:      # the editor's title will say this folder's name
+                    row["aliases"] = sorted({*row.get("aliases", []), Path(folder).name})
         newest: dict[str, tuple[float, Path]] = {}
         for cwd, (when, file) in claude_sessions(now - 30 * DAY, self.sessions_root).items():
             owner = _owner_of(cwd, paths)
@@ -261,14 +341,34 @@ class ProjectDirectory:
         times: dict[str, list[float]] = {}
         for cwd, stamps in session_times(since, self.sessions_root).items():
             times.setdefault(_owner_of(cwd, paths), []).extend(stamps)
-        for path in paths:
-            times.setdefault(path, []).extend(
-                float(at) for at in _git(path, "log", "--since=@%d" % since, "--format=%at").split() if float(at) >= since)
+        for file, stamps in editor_saves(since, self.history).items():
+            times.setdefault(_owner_of(file, paths), []).extend(stamps)
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            for path, stamps in zip(paths, pool.map(lambda p: git_moments(p, since), paths)):
+                saved = [at for at in by_path[path].pop("saved", []) if since <= at <= now]
+                times.setdefault(path, []).extend([*stamps, *saved])
         rows = _merge_worktrees(rows)
         for row in rows:
+            row["touched_at"] = max(row.get("opened_at", 0.0), row["altered_at"])   # settles two of one name
+        fronts: dict[str, list[tuple[float, float]]] = {}
+        programs: dict[str, dict[str, float]] = {}
+        main = {f: row["path"] for row in rows for f in presence._folders(row)}
+        for seen in in_front(self.activity, since):
+            path = main.get(seen.get("project") or "") or \
+                presence.by_title(seen["category"], seen["app"], seen["context"], rows)
+            if path:
+                start = max(since, seen["started_at"])
+                fronts.setdefault(path, []).append((start, seen["ended_at"]))
+                used = programs.setdefault(path, {})
+                used[seen["app"]] = used.get(seen["app"], 0.0) + seen["ended_at"] - start
+        for row in rows:
             own = [row["path"], *(c["path"] for c in row.get("other_checkouts", []))]
-            row["seconds"] = round(worked(list({at for path in own for at in times.get(path, [])})))
-            row.setdefault("opened_at", 0.0)
+            moments = stretches(list({at for path in own for at in times.get(path, [])}))
+            front = fronts.get(row["path"], [])
+            row["seconds"] = round(covered([(max(since, a), b) for a, b in moments] + front))
+            row["programs"] = {app: round(s) for app, s in
+                               sorted(programs.get(row["path"], {}).items(), key=lambda kv: -kv[1]) if s >= 60}
+            row["opened_at"] = max([row.get("opened_at", 0.0), *(end for _, end in front)])
             row["touched_at"] = max(row["opened_at"], row["altered_at"])
             row["active"] = row["touched_at"] >= since
         rows.sort(key=lambda r: -r["touched_at"])
@@ -292,15 +392,18 @@ class ProjectDirectory:
 
     def hills(self, limit: int = 6, days: float = 30) -> list[dict[str, Any]]:
         """For the map on the Now screen: the projects touched lately, and the time each took."""
-        if self.age() > 300 or any("seconds" not in p for p in self.projects()):
+        if self.age() > 300 or any("programs" not in p for p in self.projects()):
             self.refresh()                                # under a second; the hours must be this week's
         since, out = self.clock() - days * DAY, []
         for p in self.projects():
             if float(p.get("touched_at") or 0) < since or len(out) == limit:
                 break                                     # newest first
             session, commit = p.get("last_session") or {}, p.get("last_commit") or {}
-            left = session.get("title") if session.get("ended", 0) >= commit.get("at", 0) else commit.get("subject")
-            out.append({"name": p["name"], "seconds": int(p.get("seconds") or 0), "touched": p["touched_at"],
+            # The last thing finished says where you were better than what a session was called.
+            fresh = commit.get("at", 0) >= session.get("ended", 0) - DAY / 2
+            left = plain_subject(commit.get("subject", "")) if fresh else session.get("title")
+            out.append({"name": p["name"], "seconds": int(p.get("seconds") or 0),
+                        "programs": list((p.get("programs") or {}).items())[:3], "touched": p["touched_at"],
                         "left": left or p.get("about", ""), "branch": p.get("branch") or "",
                         "uncommitted": int(p.get("uncommitted") or 0), "unpushed": int(p.get("unpushed") or 0),
                         "open": list(p.get("open_items") or [])[:3]})

@@ -130,10 +130,9 @@ function useWork(snapshot) {
   return useMemo(() => {
     const running = live.running ?? [];
     const recent = live.recent ?? [];
-    // The tools and apps in use: the brains running jobs, the tools their commands use,
+    // The tools and apps in use: the tools the running jobs use,
     // and whatever app or page those commands name.
     const tools = new Map();
-    for (const job of running) if (job.backend) tools.set(`brain:${job.backend}`, { kind: "brain", name: job.backend });
     for (const c of [...running.map((j) => j.command).filter(Boolean), ...recent].slice(0, 10)) {
       if (c.tool) tools.set(`tool:${c.tool}`, { kind: "tool", name: toolWord(c.tool), ok: c.ok });
     }
@@ -241,7 +240,7 @@ export function MonitorWindow({ snapshot, connected }) {
                 <div>
                   <strong>{headline}</strong>
                   <small>
-                    {[job.backend, job.phase, seconds(job.seconds + (Date.now() / 1000 - received.current.at))]
+                    {[job.phase, seconds(job.seconds + (Date.now() / 1000 - received.current.at))]
                       .filter(Boolean).join(" · ")}
                   </small>
                 </div>
@@ -500,7 +499,7 @@ export function PanelWindow({ snapshot, connected, say }) {
                 <i className="m-mark live" />
                 <div>
                   <strong>{job.label || "A task"}</strong>
-                  <small>{[job.backend, job.phase, job.command && `${toolWord(job.command.tool)} ${job.command.target ?? ""}`].filter(Boolean).join(" · ")}</small>
+                  <small>{[job.phase, job.command && `${toolWord(job.command.tool)} ${job.command.target ?? ""}`].filter(Boolean).join(" · ")}</small>
                 </div>
               </div>
             ))}

@@ -52,7 +52,7 @@ class ProactiveService:
         self.can_speak, self.busy, self.waking, self.present = can_speak, busy, waking, present
         self.agenda, self.mail_just_read = agenda, mail_just_read
         self.directory = ProjectDirectory(data / "projects.json", list(settings.roots), list(settings.ignore),
-                                          settings.active_days, clock)
+                                          settings.active_days, clock, activity=data / "awareness.db")
         self.goals = Objectives(data / "objectives.json", clock)
         self.state_path = data / "proactive.json"
         self._state_lock = threading.Lock()

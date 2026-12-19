@@ -125,8 +125,8 @@ Flat. No shadows. Depth is the shade of the paper and the weight of a 1 to 1.5px
 
 ### The map (signature)
 Every project touched in the last month is a hill, as high as the time it took this week. Time
-is the gaps between moments in the owner's Claude Code sessions and commits, pauses over 15
-minutes left out. Contours are traced from that height field and the river follows its lowest
+is every minute a project was open in front of the owner in any program, joined with coding
+sessions, saves and commits; each minute counts once and breaks are left out. Contours are traced from that height field and the river follows its lowest
 ground (`canvas/src/spaces/relief.js`); nothing is drawn by hand. The table under it carries
 the same numbers and is what the keyboard and a screen reader use.
 

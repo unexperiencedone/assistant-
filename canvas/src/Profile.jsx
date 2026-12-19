@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 // (assistant/profile/schema.py), so a field added there shows up here without UI work.
 
 const PREVIEW_TABS = [
-  { key: "trusted", label: "Claude & Antigravity" },
+  { key: "trusted", label: "Your own accounts" },
   { key: "all", label: "Free cloud models" },
   { key: "speech", label: "Speech words" },
 ];

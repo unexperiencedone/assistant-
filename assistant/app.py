@@ -1124,6 +1124,11 @@ class VoiceAssistant:
         if self.ambient:
             self.ambient.start()
         if self.awareness:
+            if self.proactive:
+                from .proactive import presence
+
+                self.awareness.collector.spot = presence.Spotter(self.proactive.directory.projects, presence.front_page,
+                                                                 presence.front_pid)
             self.awareness.start()
         if self.journal:
             self.journal.start()

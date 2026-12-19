@@ -32,7 +32,8 @@ CREATE TABLE IF NOT EXISTS sessions (
     app TEXT NOT NULL,
     category TEXT NOT NULL,
     context TEXT NOT NULL,
-    seconds REAL NOT NULL
+    seconds REAL NOT NULL,
+    project TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS sessions_started ON sessions(started_at);
 """
@@ -47,6 +48,8 @@ class AwarenessStore:
         self._db.row_factory = sqlite3.Row
         with self._lock:
             self._db.executescript(SCHEMA)
+            if "project" not in {row["name"] for row in self._db.execute("PRAGMA table_info(sessions)")}:
+                self._db.execute("ALTER TABLE sessions ADD COLUMN project TEXT NOT NULL DEFAULT ''")   # 2026-12-19
             self._db.commit()
 
     def close(self) -> None:
@@ -68,10 +71,10 @@ class AwarenessStore:
         with self._lock:
             if session_id is None:
                 cursor = self._db.execute(
-                    "INSERT INTO sessions (started_at, ended_at, app, category, context, seconds)"
-                    " VALUES (?, ?, ?, ?, ?, ?)",
+                    "INSERT INTO sessions (started_at, ended_at, app, category, context, seconds, project)"
+                    " VALUES (?, ?, ?, ?, ?, ?, ?)",
                     (session["start"], session["end"], session["app"], session["category"],
-                     session["context"], session["end"] - session["start"]),
+                     session["context"], session["end"] - session["start"], session.get("project", "")),
                 )
                 self._db.commit()
                 return int(cursor.lastrowid)
@@ -82,14 +85,14 @@ class AwarenessStore:
             self._db.commit()
             return session_id
 
-    def merge_candidate(self, app: str, context: str, since: float) -> sqlite3.Row | None:
+    def merge_candidate(self, app: str, context: str, since: float, project: str = "") -> sqlite3.Row | None:
         """The last session of the same app and context, if it ended recently enough
         that this is really the same stretch of work coming back."""
         with self._lock:
             return self._db.execute(
-                "SELECT * FROM sessions WHERE app = ? AND context = ? AND ended_at >= ?"
+                "SELECT * FROM sessions WHERE app = ? AND context = ? AND project = ? AND ended_at >= ?"
                 " ORDER BY ended_at DESC LIMIT 1",
-                (app, context, since),
+                (app, context, project, since),
             ).fetchone()
 
     # -- reading ----------------------------------------------------------------------
@@ -108,6 +111,7 @@ class AwarenessStore:
                 "category": row["category"],
                 "context": row["context"],
                 "seconds": row["seconds"],
+                "project": row["project"],
             }
             for row in rows
         ]

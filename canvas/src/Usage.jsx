@@ -173,7 +173,7 @@ function MoneyChart({ daily }) {
 
   return (
     <div ref={ref} className="us-chart">
-      <svg width={width} height={height} role="img" aria-label="Claude usage and estimated savings per day, in dollars">
+      <svg width={width} height={height} role="img" aria-label="Paid model use and estimated savings per day, in dollars">
         {[0, max / 2, max].map((v) => (
           <g key={v}>
             <line x1={pad.l} x2={width - pad.r} y1={y(v)} y2={y(v)} className="us-grid" />
@@ -200,7 +200,7 @@ function MoneyChart({ daily }) {
                     y: 6,
                     title: shortDay(d.day),
                     rows: [
-                      ["Claude used", usd(d.spent_usd), SPENT],
+                      ["Paid model used", usd(d.spent_usd), SPENT],
                       ["Saved (est.)", usd(d.saved_usd), SAVED],
                       ["Tokens", tok(d.tokens)],
                     ],
@@ -284,7 +284,7 @@ export default function Usage({ onClose, revision }) {
       <header className="profile-bar">
         <div>
           <h2>Usage</h2>
-          <p className="mono">tokens are each provider's own count · dollars are Claude's list price · savings are estimates</p>
+          <p className="mono">tokens are each provider's own count · dollars are the paid model's list price · savings are estimates</p>
         </div>
         <div className="profile-bar-actions">
           <div className="us-range" role="group" aria-label="Time range">
@@ -314,7 +314,7 @@ export default function Usage({ onClose, revision }) {
         <div className="usage-body">
           <div className="us-tiles">
             <Tile
-              label="Claude used"
+              label="Paid model used"
               value={usd(spent.cost_usd)}
               sub={`list price of ${tok(spent.paid_tokens)} tokens · your plan is a subscription`}
             />
@@ -322,17 +322,17 @@ export default function Usage({ onClose, revision }) {
               label="Saved (estimated)"
               value={usd(saved.usd)}
               accent="var(--done)"
-              sub={`at least ${usd(saved.floor_usd)} · ${tok(saved.tokens)} tokens kept off Claude`}
+              sub={`at least ${usd(saved.floor_usd)} · ${tok(saved.tokens)} tokens kept off the paid model`}
             />
             <Tile
-              label="Never reached a paid brain"
+              label="Handled without a paid model"
               value={saved.without_paid_model == null ? "—" : `${Math.round(saved.without_paid_model * 100)}%`}
               sub={`of ${saved.requests} requests`}
             />
             <Tile
-              label="Claude cache hits"
+              label="Read from cache"
               value={spent.cache_hit == null ? "—" : `${Math.round(spent.cache_hit * 100)}%`}
-              sub="of Claude's input was read from cache, which is what keeps a turn cheap"
+              sub="of the paid model's input, which is what keeps a turn cheap"
             />
           </div>
 
@@ -352,7 +352,7 @@ export default function Usage({ onClose, revision }) {
                 </h3>
                 <Legend
                   items={[
-                    { label: "Claude used", color: SPENT },
+                    { label: "Paid model used", color: SPENT },
                     { label: "Saved (estimated)", color: SAVED },
                   ]}
                 />
@@ -361,12 +361,12 @@ export default function Usage({ onClose, revision }) {
 
               <div className="aw-card">
                 <h3>
-                  By brain <span>tokens as each provider counted them</span>
+                  By model <span>tokens as each provider counted them</span>
                 </h3>
                 <table className="us-table">
                   <thead>
                     <tr>
-                      <th>Brain</th>
+                      <th>Model</th>
                       <th>Turns</th>
                       <th>Fresh in</th>
                       <th>Cache read</th>
@@ -402,7 +402,7 @@ export default function Usage({ onClose, revision }) {
                 ) : null}
                 {spent.hidden_delegated_usd ? (
                   <p className="brief-note">
-                    {usd(spent.hidden_delegated_usd)} of Claude's use came from jobs a free model handed over.
+                    {usd(spent.hidden_delegated_usd)} of that came from jobs a free model handed over.
                   </p>
                 ) : null}
               </div>
@@ -415,7 +415,7 @@ export default function Usage({ onClose, revision }) {
                   <thead>
                     <tr>
                       <th>When</th>
-                      <th>Brain</th>
+                      <th>Model</th>
                       <th>Request</th>
                       <th>Tokens</th>
                       <th>Cost</th>
@@ -428,7 +428,7 @@ export default function Usage({ onClose, revision }) {
                         <td>
                           {t.backend}
                           {t.delegated ? <span className="us-note"> · delegated</span> : null}
-                          {t.escalated ? <span className="us-note"> · handed to Claude</span> : null}
+                          {t.escalated ? <span className="us-note"> · handed to a paid model</span> : null}
                         </td>
                         <td className="req" title={t.request}>
                           {t.task_type ? <span className="us-type">{t.task_type}</span> : null}
@@ -449,7 +449,7 @@ export default function Usage({ onClose, revision }) {
             <div>
               <div className="aw-card">
                 <h3>
-                  Where the saving came from <span>tokens kept off Claude</span>
+                  Where the saving came from <span>tokens kept off the paid model</span>
                 </h3>
                 {saved.sources.map((s) => (
                   <div key={s.source} className="aw-meter">
@@ -473,7 +473,7 @@ export default function Usage({ onClose, revision }) {
                 <div className="aw-card aw-ask">
                   <h3>Where to save next</h3>
                   <p className="answer">
-                    Repeated Claude work with no automation yet. Say “save that as an automation” after the next one.
+                    Repeated paid work with no automation yet. Say “save that as an automation” after the next one.
                   </p>
                   {data.next_savings.map((k) => (
                     <div key={k.task_type} className="aw-meter">

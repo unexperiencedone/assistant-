@@ -109,8 +109,8 @@ class ToolsFromEveryAgent(unittest.TestCase):
     def test_novas_own_tools(self) -> None:
         for tool, expected in (("web_search", "searching the web"), ("browse_open", "in the browser"),
                                ("run_automation", "running an automation"),
-                               ("delegate_to_agy", "handing work to Antigravity"),
-                               ("delegate_to_claude", "handing work to Claude")):
+                               ("delegate_to_agy", "passing it to a stronger model"),
+                               ("delegate_to_claude", "passing it to a stronger model")):
             self.assertEqual(Tracker().saw(tool), expected, tool)
 
 

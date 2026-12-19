@@ -50,8 +50,8 @@ KINDS: dict[str, str] = {
     "browse_open": "in the browser", "browse_read": "in the browser",
     "browse_click": "in the browser", "browse_fill": "in the browser",
     # working with others
-    "task": "with a helper agent", "delegate_to_claude": "handing work to Claude",
-    "delegate_to_agy": "handing work to Antigravity",
+    "task": "with a helper agent", "delegate_to_claude": "passing it to a stronger model",
+    "delegate_to_agy": "passing it to a stronger model",
     "start_task": "starting something in the background", "run_steps": "running several things at once",
     # the rest
     "write_word": "writing a document", "read_skill": "reading up on how to do this",
