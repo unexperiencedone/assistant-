@@ -193,6 +193,13 @@ class TheBrief(unittest.TestCase):
         self.assertIn("32 uncommitted files", brief.plain(self.known))
 
 
+class TheDates(unittest.TestCase):
+    def test_a_project_opened_today_is_not_called_untouched(self):
+        known = brief.facts(NOW, [{"name": "shop", "opened_at": NOW, "altered_at": NOW - 9 * DAY}], {}, [], [])
+        self.assertEqual(known["active_projects"][0]["last_worked_on"], "today")
+        self.assertNotIn("9 days", json.dumps(known))
+
+
 class TheSources(Base):
     def test_a_source_that_cannot_be_read_says_why(self):
         old = os.environ.pop("NOTION_TOKEN", None)
@@ -296,6 +303,12 @@ class TheService(Base):
         self.said[0][1](True)
         self.assertEqual(service.goals.open()[0]["title"], "Review the shop checkout")
         self.assertNotEqual(service.tick(), "brief")
+
+    def test_mail_that_cannot_be_read_is_said_aloud(self):
+        service = self.service()
+        service.make_brief = lambda with_mail=True: ({"say": "All quiet.", "goal": None}, ["mail: Gmail said 403: disabled"])
+        service.brief_now()
+        self.assertIn("I couldn't read your mail", self.said[0][0])
 
     def test_a_goal_stopped_while_it_ran_stays_stopped(self):
         service = self.service(settings={"brief_daily": False})

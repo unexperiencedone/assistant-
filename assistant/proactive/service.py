@@ -179,9 +179,11 @@ class ProactiveService:
         if missing:
             self.bus.log("brief: couldn't read " + "; ".join(missing), "warn")
         said = made["say"]
-        fixable = [m.split(":", 1)[0] for m in missing if "lapsed" in m or "isn't signed in" in m]
-        if fixable:
-            said += f" I couldn't read your {fixable[0]}; it needs you to sign in again."
+        # Notes and Notion may simply not be set up; mail that fails is said, whatever the reason.
+        mail = next((m for m in missing if m.startswith("mail:")), "")
+        if mail:
+            said += " I couldn't read your mail; " + ("it needs you to sign in again." if "sign" in mail
+                                                      else "the log says why.")
         goal = made["goal"]
         titles = {g["title"].lower() for g in self.goals.all()}
         if goal and goal["title"].lower() not in titles and len(self.goals.open()) < self.settings.max_goals:
