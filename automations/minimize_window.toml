@@ -1,3 +1,7 @@
+# Kept by the owner on 2026-11-14, from a proposal. Roadmap B2, 2026-11-14: the same two minimize attempts, then a check that
+# the window really is minimized (expect_window, through GNOME Shell), so the run can end
+# verified instead of unverified.
+# Verified live: verified, 2026-11-14 (doctor --pending --live on a GNOME Calculator window).
 name = "Minimize a window"
 description = "Minimizes an app's window, leaving whatever it's doing running."
 # Two focus attempts, then one Win+Down, so the app is found whether it names its window
@@ -27,3 +31,10 @@ do = "minimize"
 label = "Minimize {app} by its window title"
 window = "{app}"
 optional = true
+
+[[steps]]
+do = "expect_window"
+label = "Check {app} is minimized"
+window = "exe:{app}"
+state = "minimized"
+timeout = 3

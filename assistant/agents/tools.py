@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
+from .. import host
 from . import pdf, skills as skill_registry, web
 from ..automation import desktop
 from ..automation.office import write_document
@@ -53,11 +54,11 @@ class ToolContext:
     profile: Any = None               # assistant.profile.ProfileService -- for the owner's name
     assistant_name: str = "Nova"      # so an outbound draft can be checked for signing as Nova
     browser: bool = False             # drive the real browser (config [browser] enabled)
-    notifications: Any = None         # assistant.linux.notifications.NotificationWatcher (Linux)
+    notifications: Any = None         # nova_linux.notifications.NotificationWatcher (Linux)
     reports: dict = field(default_factory=dict)  # title -> (saved .md, when): a quick rewrite replaces it
     researcher: Callable[[str], str] | None = None  # assistant.research: the checked research pipeline
     clarify: Any = None               # assistant.clarify.ClarifyService: ask the owner a question
-    terminal: Any = None              # assistant.driver.hand.Terminal: bash, every command checked
+    terminal: Any = None              # host.driver.Terminal: a shell, every command checked
     asked: dict = field(default_factory=dict)   # task id -> questions asked so far (ask_user)
 
 
@@ -242,7 +243,7 @@ def ask_user(ctx: ToolContext, question: str, options: list | None = None, risky
     request got ten questions in three minutes, the last asking for a Notion token to be
     pasted, and then no roadmap at all."""
     from .. import secrets_guard
-    from ..driver.hand import current_task
+    from .current import current_task
 
     if secrets_guard.asks_for_secret(question):
         return ("Not asked: never ask for a key or password in conversation. Tell the owner which .env name "
@@ -265,7 +266,7 @@ def ask_user(ctx: ToolContext, question: str, options: list | None = None, risky
 
 
 def run_command(ctx: ToolContext, command: str) -> str:
-    """One bash command through the terminal driver (assistant/driver): checked first
+    """One command through the terminal driver (host.driver): checked first
     (run, ask the owner by voice, or refuse), then run in this task's own shell."""
     if ctx.terminal is None:
         return "The terminal isn't available here."
@@ -354,13 +355,10 @@ def read_page(ctx: ToolContext, url: str, limit: int = 2500, find: str = "", sta
 
 def system_status(ctx: ToolContext, processes: bool = True) -> str:
     """This laptop's health from the kernel: battery, network, disk, memory, load, and the
-    busiest programs. Read-only, no model, under a second (assistant/linux/system_status.py)."""
-    import sys
-
-    if not sys.platform.startswith("linux"):
-        return "System status is only wired up on Linux."
-    from ..linux import system_status as status
-
+    busiest programs. Read-only, no model, under a second (linux/nova_linux/system_status.py)."""
+    if not host.has("laptop_health"):
+        return f"System status isn't available on {host.NAMES[host.NAME]} yet."
+    status = host.system_status
     found = status.report(include_processes=bool(processes))
     return json.dumps({"summary": status.spoken(found), **found})
 
@@ -382,10 +380,8 @@ def point_at(ctx: ToolContext, what: str) -> str:
     """Ring a control on the real screen, in the window the owner is looking at, without
     pressing it (assistant/pointing.py). For "how do I ...", "where is ...", "show me
     where to click": the person presses it, or says "do it"."""
-    import sys
-
-    if not sys.platform.startswith("linux"):
-        return "Pointing on screen needs GNOME (Linux)."
+    if not host.has("pointing"):
+        return f"Pointing on screen isn't available on {host.NAMES[host.NAME]} yet."
     from .. import pointing
 
     target, found = pointing.find(what or "")
@@ -399,14 +395,10 @@ def point_at(ctx: ToolContext, what: str) -> str:
 
 
 def now_playing(ctx: ToolContext) -> str:
-    """What is playing (Spotify, a Chrome tab...) through MPRIS."""
-    import sys
-
-    if not sys.platform.startswith("linux"):
-        return "Not available on this system."
-    from ..linux import media
-
-    found = media.now_playing()
+    """What is playing (Spotify, a Chrome tab...) from the players themselves."""
+    if not host.has("now_playing"):
+        return f"What's playing can't be read on {host.NAMES[host.NAME]} yet."
+    found = host.media.now_playing()
     if not found:
         return "Nothing is playing."
     return json.dumps(found)
@@ -486,14 +478,11 @@ def browse_open(ctx: ToolContext, url: str, new_tab: bool = False) -> str:
     local = Path(os.path.expanduser(url[len("file://"):] if url.startswith("file://") else url))
     if not url.startswith(("http://", "https://")) and local.is_absolute() and local.exists():
         # "open it in Chrome" about a folder or file: Chrome shows it, the owner's profile.
-        import subprocess
-
         from . import items
-        from ..paths import child_env
 
         try:
-            subprocess.Popen(["google-chrome", "--profile-directory=Default", local.as_uri()], env=child_env(),
-                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+            if not host.apps.open_in_chrome(local.as_uri()):
+                host.apps.launch(str(local))
         except OSError as exc:
             return f"Couldn't start Chrome: {exc}"
         items.note("opened", local, "in Chrome")
@@ -981,14 +970,7 @@ TOOLS: dict[str, tuple[Callable[..., str], dict]] = {
         "list_controls", "List an app window clickable controls with names and AutomationIds.",
         {"window": STRING, "filter": STRING, "limit": {"type": "integer"}}, ["window"])),
     "run_command": (run_command, _schema(
-        "run_command", "Run ONE bash command on this Ubuntu GNOME (Wayland) laptop and get its exit code and "
-        "output: the general hand for anything no other tool covers (system settings, media, files, git, "
-        "services, apps). The shell persists within this task (cd carries over). Each command is checked: "
-        "safe ones run, risky ones ask the owner first, some are refused (no sudo; use `nova linux root`). "
-        "Useful: `nova sysindex find|open \"<name>\"`, `nova ui controls|click`, `nova macro run`, "
-        "`playerctl` (media), `wpctl` (volume), `nmcli` (network), `gsettings`, `xdg-open`, "
-        "`setsid <app> >/dev/null 2>&1 &` (GUI apps), `gio trash` (never rm -rf). Cap output with | head. "
-        "Check the result before saying it worked.", {"command": STRING}, ["command"])),
+        "run_command", host.driver.RUN_COMMAND if host.has("terminal") else "Run one command.", {"command": STRING}, ["command"])),
     "toml_get": (toml_get, _schema(
         "toml_get", "Read one value from a TOML file (config.toml, an automation) by dotted key.",
         {"path": STRING, "key": STRING}, ["path", "key"])),
@@ -1184,7 +1166,7 @@ CORE = {
     "ask_user",
     "web_search", "read_page", "nova_status", "find_items", "open_item",
     "delegate_to_agy", "delegate_to_claude", "read_skill", "list_skills",
-    "run_command",   # the general hand (assistant/driver): whatever no specific tool covers
+    "run_command",   # the general hand (host.driver): whatever no specific tool covers
 }
 # The rest are offered only when the request is about them. Every schema costs tokens on
 # every turn, and the free tier's per-minute budget is small enough that the whole set

@@ -14,16 +14,19 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
+from assistant import host
 from assistant.agent_runner import AgentRunner
 from assistant.agents.base import AgentResult
 from assistant.automation import extension
 from assistant.controller import Controller
 from assistant.events import EventBus
+from assistant import host
 from assistant.ladders import LadderService
 from assistant.planning import Plan
 from test_runner import FakeBackend, _Speaker
 
-LADDERS = Path(__file__).resolve().parent.parent / "ladders.toml"
+ROOT = Path(__file__).resolve().parent.parent
+LADDERS = ROOT / host.NAME / "ladders.toml"
 
 
 def service(path=LADDERS, bus=None):
@@ -97,6 +100,21 @@ class TestLearning(unittest.TestCase):
         self.assertEqual(ladders.kinds_for("zap it"), ["y"])
 
 
+class EachSystemHasItsOwn(unittest.TestCase):
+    OTHERS = {"linux": r"Get-|Start-Process|Stop-Process|explorer\.exe|OneDrive|taskkill",
+              "windows": r"xdg-|gtk-launch|pkill|/usr/|~/DATA|nautilus|2>/dev/null"}
+
+    def test_both_answer_the_same_kinds_of_request(self):
+        one, two = (service(ROOT / name / "ladders.toml").ladders for name in host.NAMES)
+        self.assertEqual(list(one), list(two))
+        for kind in one:
+            self.assertEqual(len(one[kind]["rungs"]), len(two[kind]["rungs"]), kind)
+
+    def test_neither_teaches_the_other_systems_commands(self):
+        for name, foreign in self.OTHERS.items():
+            self.assertNotRegex((ROOT / name / "ladders.toml").read_text(encoding="utf-8"), foreign)
+
+
 class _Recording(FakeBackend):
     prompts: list = []
 
@@ -123,17 +141,17 @@ class TestDispatch(unittest.TestCase):
 
 
 class TestClickFallback(unittest.TestCase):
-    """The rungs after Chrome: an app link through Windows, then UI Automation."""
+    """The rungs after Chrome: an app link through the system, then its accessibility tree."""
 
     def test_an_app_link_opens_in_its_app(self):
-        with mock.patch("os.startfile", create=True) as start:
+        with mock.patch.object(host.apps, "launch") as start:
             result = extension.finish_click({"external": "whatsapp://send?phone=91", "page": "[4] link \"Chat\""},
                                             changes=lambda: {})
         start.assert_called_once_with("whatsapp://send?phone=91")
         self.assertIn("whatsapp app", result["page"])
 
     def test_a_page_cannot_launch_any_handler_it_likes(self):
-        with mock.patch("os.startfile", create=True) as start:
+        with mock.patch.object(host.apps, "launch") as start:
             result = extension.finish_click({"external": "search-ms:query=x", "page": ""}, changes=lambda: {})
         start.assert_not_called()
         self.assertIn("won't hand", result["page"])
@@ -145,7 +163,7 @@ class TestClickFallback(unittest.TestCase):
                 changes=lambda: {"page": "+ [12] dialog \"Open WhatsApp?\"", "full": False})
         click.assert_called_once_with("Vini - WhatsApp", "Send", timeout=3)
         self.assertEqual(result["method"], "uia")
-        self.assertIn("Windows accessibility", result["page"])
+        self.assertIn("accessibility", result["page"])
 
     def test_a_sending_button_is_never_pressed_twice(self):
         with mock.patch("assistant.automation.desktop.click") as click:

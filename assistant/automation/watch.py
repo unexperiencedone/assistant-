@@ -2,10 +2,11 @@
 
 An automation can type a prompt into the Antigravity IDE or the Claude app in a few
 seconds; the work itself takes minutes. Asking every second wastes the machine, asking
-every minute makes you wait, and either way Nova would be guessing. So Windows tells us
-(on Linux: a light AT-SPI poll stands in for WinEvents, and inotify for the folder):
+every minute makes you wait, and either way Nova would be guessing. So the system tells us
+(host.watching: WinEvents and ReadDirectoryChangesW on Windows; a light AT-SPI poll and
+inotify on Linux):
 
-- **WinEvents.** Every app with an accessibility tree (Electron apps included) pushes an
+- **Events.** Every app with an accessibility tree (Electron apps included) pushes an
   event when a control appears, vanishes or is renamed. A hook on the app's process marks
   the job "something changed" and costs nothing in between: the Claude app produced 0
   events idle, ~250 while it answered, then 0 again.
@@ -13,7 +14,7 @@ every minute makes you wait, and either way Nova would be guessing. So Windows t
   has been quiet for a second (or every 10 s through a long burst), not per event.
 - **A slow fallback.** With no events at all, a look at 5 s, then 10, 20, 40, 60: it
   catches a missed event, and it is how a stall is noticed.
-- **The folder.** ReadDirectoryChangesW reports each file the agent touches, so the
+- **The folder.** The system reports each file the agent touches, so the
   report can say what changed.
 
 What counts as working, done, waiting for you, or changes to review is per app -- the
@@ -27,16 +28,16 @@ Nothing here goes through the task runner, so a watched job never blocks a reque
 
 from __future__ import annotations
 
-import ctypes
 import itertools
 import logging
 import re
-import sys
 import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
+
+from .. import host
 
 log = logging.getLogger("nova.watch")
 
@@ -93,120 +94,6 @@ def _first(patterns: list[str], names: list[str]) -> str:
     return next((name for name in names if any(c.search(name) for c in compiled)), "")
 
 
-# -- Windows: events for one process, changes under one folder ------------------------------
-def hook_events(pid: int, on_event: Callable[[], None]) -> Callable[[], None]:
-    """Call `on_event` whenever the process's accessibility tree changes. Returns stop()."""
-    if sys.platform.startswith("linux"):
-        return _poll_events(pid, on_event)
-    import ctypes.wintypes as wt
-
-    user32, kernel32 = ctypes.windll.user32, ctypes.windll.kernel32
-    proc_type = ctypes.WINFUNCTYPE(None, wt.HANDLE, wt.DWORD, wt.HWND, wt.LONG, wt.LONG, wt.DWORD, wt.DWORD)
-    callback = proc_type(lambda *args: on_event())
-    started = threading.Event()
-    holder: dict[str, int] = {}
-
-    def pump() -> None:
-        holder["thread"] = kernel32.GetCurrentThreadId()
-        # EVENT_OBJECT_CREATE .. EVENT_OBJECT_END: create, destroy, show, hide, name change...
-        hook = user32.SetWinEventHook(0x8000, 0x80FF, 0, callback, pid, 0, 0)  # out of context
-        started.set()
-        msg = wt.MSG()
-        while user32.GetMessageW(ctypes.byref(msg), 0, 0, 0) > 0:
-            user32.TranslateMessage(ctypes.byref(msg))
-            user32.DispatchMessageW(ctypes.byref(msg))
-        user32.UnhookWinEvent(hook)
-
-    thread = threading.Thread(target=pump, name=f"winevents-{pid}", daemon=True)
-    thread.start()
-    started.wait(2)
-
-    def stop() -> None:
-        if "thread" in holder:
-            user32.PostThreadMessageW(holder["thread"], 0x0012, 0, 0)  # WM_QUIT
-        _ = callback  # kept alive until the hook is gone
-
-    return stop
-
-
-def _poll_events(pid: int, on_event: Callable[[], None], every: float = 1.5) -> Callable[[], None]:
-    """Linux: AT-SPI's change events need a GLib main loop of their own, and libatspi
-    is not thread-safe, so the "something changed" signal comes from comparing the
-    process's visible control names every `every` seconds instead. That is the event
-    stream's job here; the service still only looks properly once things settle."""
-    from ..linux import a11y
-
-    stopping = threading.Event()
-
-    def signature() -> int:
-        names: list[str] = []
-        for _app, frame in a11y.frames():
-            if a11y.pid_of(frame) != pid:
-                continue
-            names.append(a11y.name(frame))
-            names += [a11y.name(node) for node in a11y.walk(frame, limit=600, showing_only=True)]
-        return hash(tuple(names))
-
-    def loop() -> None:
-        last = signature()
-        while not stopping.wait(every):
-            try:
-                now = signature()
-            except Exception:
-                continue
-            if now != last:
-                last = now
-                on_event()
-
-    threading.Thread(target=loop, name=f"a11y-poll-{pid}", daemon=True).start()
-    return stopping.set
-
-
-def watch_folder(path: str, on_change: Callable[[str], None]) -> Callable[[], None]:
-    """Call `on_change(relative path)` for each file changed under `path`. Returns stop()."""
-    if sys.platform.startswith("linux"):
-        from ..linux.inotify import watch_tree
-
-        return watch_tree(path, on_change, IGNORED_PARTS)
-    import ctypes.wintypes as wt
-
-    kernel32 = ctypes.windll.kernel32
-    kernel32.CreateFileW.restype = wt.HANDLE
-    handle = kernel32.CreateFileW(str(path), 0x0001, 0x7, None, 3, 0x02000000, None)
-    if handle in (None, wt.HANDLE(-1).value):
-        return lambda: None
-    stopping = threading.Event()
-
-    def loop() -> None:
-        buffer = ctypes.create_string_buffer(64 * 1024)
-        returned = wt.DWORD()
-        flags = 0x1 | 0x2 | 0x8 | 0x10   # file name, dir name, size, last write
-        while not stopping.is_set():
-            ok = kernel32.ReadDirectoryChangesW(handle, buffer, len(buffer), True, flags,
-                                                ctypes.byref(returned), None, None)
-            if not ok or stopping.is_set():
-                break
-            offset = 0
-            while returned.value:
-                next_offset, _action, length = (int.from_bytes(buffer.raw[offset + i:offset + i + 4], "little")
-                                                for i in (0, 4, 8))
-                name = buffer.raw[offset + 12:offset + 12 + length].decode("utf-16-le", "replace")
-                if not (set(Path(name).parts) & IGNORED_PARTS):
-                    on_change(name)
-                if not next_offset:
-                    break
-                offset += next_offset
-        kernel32.CloseHandle(handle)
-
-    threading.Thread(target=loop, name="folder-watch", daemon=True).start()
-
-    def stop() -> None:
-        stopping.set()
-        kernel32.CancelIoEx(handle, None)
-
-    return stop
-
-
 # -- the service ------------------------------------------------------------------------------
 class WatchService:
     def __init__(self, say: Callable[[str], None], live: Any = None,
@@ -234,9 +121,9 @@ class WatchService:
         stops = []
         pid = self._pid_of(spec.window)
         if pid:
-            stops.append(hook_events(pid, lambda j=job: self._event(j)))
+            stops.append(host.watching.hook_events(pid, lambda j=job: self._event(j)))
         if spec.folder and Path(spec.folder).is_dir():
-            stops.append(watch_folder(spec.folder, lambda name, j=job: j.changed.add(name)))
+            stops.append(host.watching.watch_folder(spec.folder, lambda name, j=job: j.changed.add(name), IGNORED_PARTS))
         job.stop = lambda: [s() for s in stops]
         with self._lock:
             self.jobs[job.id] = job
@@ -265,12 +152,10 @@ class WatchService:
 
     # -- the loop: cheap ticks, a real look only when it is worth one ---------------------
     def _loop(self) -> None:
-        try:
-            import comtypes
+        with host.screens.probing():
+            self._look_until_done()
 
-            comtypes.CoInitialize()   # UI Automation from this thread
-        except Exception:
-            pass
+    def _look_until_done(self) -> None:
         while self.active():
             now = time.time()
             for job in self.active():
@@ -363,7 +248,7 @@ def _window_names(title: str) -> list[str] | None:
     except Exception:
         return None
     try:
-        return [el.name for el in desktop._snapshot(win) if el.name]
+        return [el.name for el in desktop.snapshot(win) if el.name]
     except Exception:
         return []
 

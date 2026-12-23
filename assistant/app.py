@@ -19,7 +19,6 @@ if __name__ == "__main__" and not __package__:
 
 import os
 import queue
-import subprocess
 import sys
 import threading
 import time
@@ -29,6 +28,7 @@ from typing import Any
 
 from rich.console import Console
 
+from . import host
 from .agent_runner import AgentRunner
 from .agents import AgentRegistry
 from .audio.tts import make_speaker
@@ -198,13 +198,11 @@ class VoiceAssistant:
         # Acting first: the active projects, the daily brief, long-term goals (docs/proactive.md).
         self.proactive = self._proactive(settings, data_path("data")) if settings.proactive.enabled else None
 
-        # Linux: the desktop's notifications, for "what did I miss" (assistant/linux/notifications.py).
+        # The desktop's notifications, for "what did I miss" (host.notifications).
         # Off with the `notifications` permission; AfterThought's excluded apps are never kept.
         self.notifications = None
-        if sys.platform.startswith("linux"):
-            from .linux.notifications import NotificationWatcher
-
-            self.notifications = NotificationWatcher(
+        if host.has("notifications"):
+            self.notifications = host.notifications.NotificationWatcher(
                 data_path("data/notifications.json"),
                 set(getattr(settings.afterthought, "deny_apps", []) or []),
                 list(getattr(settings.afterthought, "deny_titles", []) or []),
@@ -265,10 +263,7 @@ class VoiceAssistant:
         from .automation.extension import BRIDGE
 
         BRIDGE.driver = settings.browser.driver
-        if sys.platform.startswith("linux"):
-            from .linux import apps as linux_apps
-
-            linux_apps.CHROME_PROFILE["name"] = getattr(settings.browser, "chrome_profile", "") or "Default"
+        host.apps.use_chrome_profile(getattr(settings.browser, "chrome_profile", ""))
         BRIDGE.on_call = lambda line, ok: self.bus.log(f"Chrome extension: {line}", "info" if ok else "warn")
 
         # The phone, when it is set up: a client for the Termux bridge over Tailscale.
@@ -311,18 +306,19 @@ class VoiceAssistant:
 
         self.routes = RouteCounter(settings.base_dir / "data" / "routes.json", self.bus)
 
-        # The order to try things in, per kind of request, and what has worked (ladders.toml).
+        # The order to try things in, per kind of request, and what has worked (assistant/ladders.py).
         self.ladders = None
         if settings.ladders.enabled:
             from .ladders import LadderService
-            from .paths import cli_command, main_command
+            from .paths import cli_command, main_command, system_ladders
 
             def from_base(value: str) -> Path:
                 path = Path(os.path.expandvars(value)).expanduser()
                 return path if path.is_absolute() else settings.base_dir / path
 
-            self.ladders = LadderService(from_base(settings.ladders.file), from_base(settings.ladders.memory),
-                                         self.bus, main=main_command(), cli=cli_command())
+            own = from_base(settings.ladders.file)   # an older config.toml names a ladders.toml that is gone
+            self.ladders = LadderService(own if own.is_file() else system_ladders(),
+                                         from_base(settings.ladders.memory), self.bus, main=main_command(), cli=cli_command())
 
         # What every brain spent and what the cheaper routes saved (assistant/usage).
         self.usage = None
@@ -416,7 +412,7 @@ class VoiceAssistant:
         brain = self.registry.backends.get(getattr(research, "brain", "nvidia")) if research else None
         if research is not None and research.enabled and brain is not None and brain.is_available() \
                 and hasattr(brain, "context"):
-            from .driver.hand import current_task
+            from .agents.current import current_task
             from .research import researcher
 
             brain.context.researcher = researcher(
@@ -465,7 +461,7 @@ class VoiceAssistant:
         self.controller.hide_canvas = self.hide_canvas
         self.controller.notifications = self.notifications   # "what did I miss", answered locally
         # The online brains' terminal: its commands show in the live view, and a run that
-        # worked becomes a proposed automation (assistant/driver/promote.py).
+        # worked becomes a proposed automation (host.driver).
         self.controller.terminal = getattr(self, "terminal", None)
         if self.controller.terminal is not None:
             self.controller.terminal.bus = self.bus
@@ -523,12 +519,7 @@ class VoiceAssistant:
             return idle_seconds() < 300
 
         def media_playing() -> bool:
-            import sys
-
-            if not sys.platform.startswith("linux"):
-                return False
-            from .linux import media
-
+            media = host.media
             return any(media.status(p) == "Playing" for p in media.players())
 
         def show() -> None:
@@ -614,14 +605,13 @@ class VoiceAssistant:
                                   else f"{backend.label} hit a problem.")
 
     def _terminal(self, settings):
-        """The online brains' terminal (assistant/driver): one checked bash shell per task."""
+        """The online brains' terminal (host.driver): one checked bash shell per task."""
         conf = getattr(settings, "driver", None)
-        if conf is None or not conf.enabled or not sys.platform.startswith("linux"):
+        if conf is None or not conf.enabled or not host.has("terminal"):
             return None
-        from .driver.hand import Terminal
         from .paths import APP_DIR
 
-        self.terminal = Terminal(Path.home(), write_roots=[Path(os.path.expanduser(p)) for p in conf.write_roots],
+        self.terminal = host.driver.Terminal(Path.home(), write_roots=[Path(os.path.expanduser(p)) for p in conf.write_roots],
                                  log_dir=APP_DIR / "data" / "driver", step_timeout=conf.step_timeout,
                                  output_chars=conf.output_chars, auto=conf.auto)
         return self.terminal
@@ -780,10 +770,8 @@ class VoiceAssistant:
 
         try:
             if self.mode in ("window", "tray", "widgets") and self.server:
-                from .ui.shell import AppShell
-
-                self.shell = AppShell(self, self.server.open_url, start_hidden=self.mode in ("tray", "widgets"),
-                                      widgets=self.mode == "widgets")
+                self.shell = host.window.Shell(self, self.server.open_url, start_hidden=self.mode in ("tray", "widgets"),
+                                               widgets=self.mode == "widgets")
                 self.shell.run()  # blocks on the main thread until quit
                 self._quit.set()
             else:
@@ -1013,9 +1001,8 @@ class VoiceAssistant:
                 facts["today"] = self.today.card()
             except Exception:
                 facts["today"] = ""
-        if sys.platform.startswith("linux"):
-            from .linux import media, system_status
-
+        if host.has("laptop_health"):
+            system_status = host.system_status
             try:
                 report = system_status.report(include_processes=True)
                 busiest = (report.get("busiest") or {}).get("cpu") or []
@@ -1028,7 +1015,7 @@ class VoiceAssistant:
                                    "busy": [b["name"] for b in busiest[:3]]}
             except Exception:
                 pass
-            facts["playing"] = media.now_playing()
+        facts["playing"] = host.media.now_playing()
         if self.notifications is not None:
             rows = self.notifications.recent(240, 6)
             facts["came_in"] = {"count": len(self.notifications.recent(240, 200)),
@@ -1056,7 +1043,7 @@ class VoiceAssistant:
     def _proactive(self, settings, data: Path):
         from .agents import web
         from .afterthought import capture
-        from .driver.loop import ChatBrain
+        from .agents.brain import ChatBrain
         from .paths import APP_DIR
         from .proactive import ProactiveService, notion
 
@@ -1075,8 +1062,7 @@ class VoiceAssistant:
             can_speak=self._free_to_speak, busy=lambda: bool(self.runner.running or not self.inbox.empty()),
             waking=lambda: self.goals.waking() if self.goals else True, present=present,
             agenda=self.schedule.lines if self.schedule else None,
-            open_file=lambda path: subprocess.Popen(["xdg-open", str(path)], stdout=subprocess.DEVNULL,
-                                                    stderr=subprocess.DEVNULL, start_new_session=True),
+            open_file=lambda path: host.apps.launch(str(path)),
             mail_just_read=lambda: bool(self.today) and
             time.time() - float(self.today.state().get("mail_digest_at") or 0) < 2 * 3600)
 

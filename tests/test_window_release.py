@@ -8,7 +8,6 @@ import sys
 import unittest
 from types import SimpleNamespace
 
-from assistant.ui import shell
 from assistant.ui.shell import AppShell
 
 
@@ -39,6 +38,15 @@ class FakeWindow:
         self.loaded.append(("url", url))
 
 
+class Releasing(AppShell):
+    """A system that can end a hidden window's process (Linux), without its GTK."""
+
+    RELEASES_HIDDEN = True
+
+    def _to_front(self, window, title, above=False):
+        pass
+
+
 class FakeLayout:
     def __init__(self):
         self.remembered = {}
@@ -51,12 +59,7 @@ def make_shell(minutes=10.0, linux=True):
     app = SimpleNamespace(settings=SimpleNamespace(
         ui=SimpleNamespace(release_hidden_minutes=minutes), assistant=SimpleNamespace(name="Nova")),
         on_window_shown=lambda: None)
-    original = shell.IS_LINUX
-    shell.IS_LINUX = linux
-    try:
-        ui = AppShell(app, "http://127.0.0.1:8765/?token=x", start_hidden=True, widgets=True)
-    finally:
-        shell.IS_LINUX = original
+    ui = (Releasing if linux else AppShell)(app, "http://127.0.0.1:8765/?token=x", start_hidden=True, widgets=True)
     ui.layout = FakeLayout()
     ui._place = lambda *a, **k: None
     built = []
@@ -80,13 +83,6 @@ class ReleaseHidden(unittest.TestCase):
         ui.window = FakeWindow()
         ui.visible = False
         self.assertEqual(ui.release_hidden(now=1.0), ["canvas"])
-
-    def setUp(self):
-        self.linux = shell.IS_LINUX
-        shell.IS_LINUX = False   # show() raises the window through GNOME on Linux; not here
-
-    def tearDown(self):
-        shell.IS_LINUX = self.linux
 
     def test_off_by_setting_and_off_the_linux_desktop(self):
         self.assertEqual(make_shell(minutes=0).release_seconds, 0)

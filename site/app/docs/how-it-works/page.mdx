@@ -58,7 +58,7 @@ The parts don’t call each other directly. Each one announces what happened on 
 | Job runner | Runs jobs side by side, one lane each | `assistant/agent_runner.py` |
 | Audio | Microphone, speech to text, voice | `assistant/audio/` |
 | Windows | A local web server and a React app | `assistant/ui/`, `canvas/` |
-| Desktop layer | Accessibility, GNOME extension, tray | `assistant/linux/` |
+| Desktop layer | Accessibility, GNOME extension, tray | `linux/nova_linux/` |
 
 Nova is written in Python. Its windows are a React app, served by Nova itself at `127.0.0.1:8765`. That address is only reachable from your own computer, and every request needs a private code made on the first start.
 

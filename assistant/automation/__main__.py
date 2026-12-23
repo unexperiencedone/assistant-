@@ -181,7 +181,7 @@ def web_main(argv: list[str]) -> int:
         return {"text": text} if text else {}
 
     # The CLI is driven by the person or by Claude Code, who ask before risky clicks
-    # themselves (AGENTS.md section 6), so nothing here is guarded.
+    # themselves (section 6 of the system's AGENTS.md), so nothing here is guarded.
     calls = {
         "tabs": lambda: ("tabs", {}),
         "tab": lambda: ("use_tab", {"tab": args.id}),
@@ -250,7 +250,7 @@ def web_main(argv: list[str]) -> int:
 
 def macro_main(argv: list[str]) -> int:
     from ..events import EventBus
-    from .macros import MacroRunner, load_macros
+    from .macros import MacroRunner, load_all
 
     parser = argparse.ArgumentParser(prog="macro")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -263,7 +263,7 @@ def macro_main(argv: list[str]) -> int:
         return doctor_main(argv[1:], automations_dir())
     args = parser.parse_args(argv)
 
-    macros = load_macros(automations_dir())
+    macros = load_all(automations_dir())
     if args.cmd == "list":
         for m in macros:
             print(f"{m.name}\t{'; '.join(m.phrases)}\t{m.path.name}")

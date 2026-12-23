@@ -4,7 +4,7 @@ Called by the overlay hotkey *before* Nova's own window takes focus, so it descr
 the app the owner was in, not Nova:
 
     app / title         the foreground window (awareness.collector's own lookup)
-    selection           the selected text, through UI Automation's TextPattern
+    selection           the selected text, through the accessibility tree
     rects               where that selection is on screen, for the ink lock brackets
     focus_rect          the focused control's box, when nothing is selected
     excerpt             visible text around the focus (AfterThought's reader), bounded
@@ -14,47 +14,31 @@ Privacy is AfterThought's: a denied app or title (password managers, banking, pr
 windows, WhatsApp, Instagram) yields the app name and nothing read from it, and every
 piece of text kept goes through the same secret stripping.
 
-Windows: UI Automation and user32. Linux: AT-SPI plus Nova's GNOME Shell extension
-(assistant/linux/screens.py). Every probe is bounded and wrapped: a slow or hostile app costs at most a
-second and never the overlay.
+The probes are the system's (host.screens). Every one is bounded and wrapped: a slow or
+hostile app costs at most a second and never the overlay.
 """
 
 from __future__ import annotations
 
-import ctypes
-import sys
 import threading
 import time
-from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
-IS_WINDOWS = sys.platform == "win32"
+from . import host
+
 SELECTION_LIMIT = 4000
 EXCERPT_LIMIT = 2500
-_UIA_TEXT_PATTERN = 10014
 
 
 def _bounded(fn, timeout: float = 1.2) -> Any:
-    """Run a UI Automation probe on its own COM thread, giving up after `timeout`."""
+    """Run a probe of another app on its own thread, giving up after `timeout`."""
     result: dict[str, Any] = {}
 
     def probe() -> None:
-        if not IS_WINDOWS:
-            try:
-                result["value"] = fn()
-            except Exception:
-                result["value"] = None
-            return
         try:
-            import comtypes
-
-            comtypes.CoInitialize()
-            try:
-                with physical_pixels():   # selection rectangles in the same pixels as the monitor
-                    result["value"] = fn()
-            finally:
-                comtypes.CoUninitialize()
+            with host.screens.probing(), physical_pixels():   # selection boxes in the monitor's pixels
+                result["value"] = fn()
         except Exception:
             result["value"] = None
 
@@ -64,121 +48,17 @@ def _bounded(fn, timeout: float = 1.2) -> Any:
     return result.get("value")
 
 
-def _rects_from(array: Any) -> list[list[int]]:
-    """UIA bounding rectangles come as a flat [left, top, width, height, ...] array."""
-    values = list(array or [])
-    out = []
-    for i in range(0, len(values) - 3, 4):
-        left, top, width, height = (int(v) for v in values[i:i + 4])
-        if width > 0 and height > 0:
-            out.append([left, top, width, height])
-    return out[:40]
+def physical_pixels():
+    """Measure and place in the same pixels as the monitor rectangle, on this thread."""
+    return host.screens.physical_pixels()
 
 
 def _selection() -> dict[str, Any] | None:
-    if not IS_WINDOWS:
-        from .linux.screens import selection
-
-        return selection(SELECTION_LIMIT)
-    import comtypes.client  # noqa: F401  (loads the generated UIA module)
-    from pywinauto.uia_defines import IUIA
-
-    uia = IUIA()
-    element = uia.iuia.GetFocusedElement()
-    if element is None:
-        return None
-    found: dict[str, Any] = {}
-    try:
-        box = element.CurrentBoundingRectangle
-        found["focus_rect"] = [box.left, box.top, box.right - box.left, box.bottom - box.top]
-    except Exception:
-        pass
-    walker = uia.iuia.ControlViewWalker
-    for _ in range(6):  # the focused control, then up to the document that holds it
-        if element is None:
-            break
-        try:
-            pattern = element.GetCurrentPattern(_UIA_TEXT_PATTERN)
-            if pattern:
-                text_pattern = pattern.QueryInterface(uia.UIA_dll.IUIAutomationTextPattern)
-                ranges = text_pattern.GetSelection()
-                texts, rects = [], []
-                for i in range(ranges.Length if ranges else 0):
-                    text_range = ranges.GetElement(i)
-                    texts.append(text_range.GetText(SELECTION_LIMIT))
-                    rects += _rects_from(text_range.GetBoundingRectangles())
-                text = "\n".join(t for t in texts if t)
-                if text.strip():
-                    found.update(selection=text[:SELECTION_LIMIT], rects=rects)
-                    return found
-        except Exception:
-            pass
-        try:
-            element = walker.GetParentElement(element)
-        except Exception:
-            break
-    return found or None
+    return host.screens.selection(SELECTION_LIMIT)
 
 
-if IS_WINDOWS:
-    _user32 = ctypes.WinDLL("user32", use_last_error=True)
-    _user32.SetThreadDpiAwarenessContext.argtypes = [ctypes.c_void_p]
-    _user32.SetThreadDpiAwarenessContext.restype = ctypes.c_void_p
-    _PER_MONITOR_V2 = ctypes.c_void_p(-4)
-
-    @contextmanager
-    def physical_pixels():
-        """Measure and place in real pixels on this thread.
-
-        Nova's window process is only system-DPI aware, so a 100% monitor next to the
-        200% laptop is reported at twice its size and position ([5760, 0, 3840, 2160]
-        for a 1920x1080 at x=2880). The screen grab and UI Automation use real pixels,
-        so the grab of that rectangle was pure black."""
-        old = _user32.SetThreadDpiAwarenessContext(_PER_MONITOR_V2)
-        try:
-            yield
-        finally:
-            if old:
-                _user32.SetThreadDpiAwarenessContext(old)
-
-    from ctypes import wintypes
-
-    class _MonitorInfo(ctypes.Structure):
-        _fields_ = [("cbSize", wintypes.DWORD), ("rcMonitor", wintypes.RECT),
-                    ("rcWork", wintypes.RECT), ("dwFlags", wintypes.DWORD)]
-
-    def _foreground_rects() -> tuple[list[int] | None, list[int] | None]:
-        hwnd = _user32.GetForegroundWindow()
-        if not hwnd:
-            return None, None
-        rect = wintypes.RECT()
-        window = None
-        if _user32.GetWindowRect(hwnd, ctypes.byref(rect)):
-            window = [rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top]
-        monitor = _user32.MonitorFromWindow(hwnd, 2)  # MONITOR_DEFAULTTONEAREST
-        info = _MonitorInfo()
-        info.cbSize = ctypes.sizeof(_MonitorInfo)
-        screen = None
-        if monitor and _user32.GetMonitorInfoW(monitor, ctypes.byref(info)):
-            r = info.rcMonitor
-            screen = [r.left, r.top, r.right - r.left, r.bottom - r.top]
-        return window, screen
-elif sys.platform.startswith("linux"):
-    @contextmanager
-    def physical_pixels():   # GNOME speaks logical pixels everywhere: nothing to switch
-        yield
-
-    def _foreground_rects() -> tuple[list[int] | None, list[int] | None]:
-        from .linux.screens import foreground_rects
-
-        return foreground_rects()
-else:  # pragma: no cover
-    @contextmanager
-    def physical_pixels():
-        yield
-
-    def _foreground_rects() -> tuple[list[int] | None, list[int] | None]:
-        return None, None
+def _foreground_rects() -> tuple[list[int] | None, list[int] | None]:
+    return host.screens.foreground_rects()
 
 
 def _grab(frame_path: Path, monitor: list[int], out: dict[str, str]) -> None:
@@ -186,25 +66,7 @@ def _grab(frame_path: Path, monitor: list[int], out: dict[str, str]) -> None:
     the JPEG takes about fifty milliseconds and looks the same under the overlay's dim."""
     try:
         with physical_pixels():
-            _grab_into(frame_path, monitor, out)
-    except Exception:
-        pass
-
-
-def _grab_into(frame_path: Path, monitor: list[int], out: dict[str, str]) -> None:
-    if not IS_WINDOWS:
-        from .linux.screens import grab
-
-        grab(frame_path, monitor, out)   # Wayland: only the compositor may read the screen
-        return
-    try:
-        from PIL import ImageGrab
-
-        frame_path.parent.mkdir(parents=True, exist_ok=True)
-        left, top, width, height = monitor
-        image = ImageGrab.grab(bbox=(left, top, left + width, top + height), all_screens=True)
-        image.convert("RGB").save(frame_path, "JPEG", quality=85)
-        out["path"] = str(frame_path)
+            host.screens.grab(frame_path, monitor, out)
     except Exception:
         pass
 
@@ -214,15 +76,9 @@ def capture(frame_path: Path | None = None, deny_apps: set[str] | None = None,
     """Everything the overlay and the agent need about the screen, right now."""
     from .afterthought import privacy
     from .afterthought.capture import window_text
-    from .awareness.collector import foreground
 
     started = time.monotonic()
-    if sys.platform.startswith("linux"):
-        from .linux.screens import front_app   # skips Nova's own windows (the orb)
-
-        front = front_app() or ("", "")
-    else:
-        front = foreground() or ("", "")
+    front = host.screens.front_app() or ("", "")   # never Nova itself, where that can be told
     process, title = front
     with physical_pixels():
         window, monitor = _foreground_rects()

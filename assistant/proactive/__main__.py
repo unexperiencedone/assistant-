@@ -9,7 +9,7 @@ import time
 def build(settings=None):
     from ..agents import web
     from ..config import load_settings
-    from ..driver.loop import ChatBrain
+    from ..agents.brain import ChatBrain
     from ..events import EventBus
     from ..paths import APP_DIR
     from ..today import ical, sources as today_sources
@@ -56,13 +56,13 @@ def connect_notion() -> int:
     import shutil
     import subprocess
 
-    from ..linux import shell
+    from .. import host
     from ..paths import APP_DIR
     from ..secrets_guard import find, save_to_env
     from . import notion
 
     try:
-        copied = find(shell.clipboard() or "")
+        copied = find(host.clipboard.read() or "")
     except Exception:
         copied = None
     from_clipboard = copied is not None and copied.env_name == "NOTION_TOKEN"
@@ -85,7 +85,7 @@ def connect_notion() -> int:
         return 1
     save_to_env(APP_DIR / ".env", "NOTION_TOKEN", token)
     if from_clipboard:
-        shell.set_clipboard("")      # a key shouldn't wait there for the next paste
+        host.clipboard.write("")      # a key shouldn't wait there for the next paste
     print(f"Connected to Notion as \"{name}\".")
     return notion_pages()
 

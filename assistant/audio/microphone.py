@@ -32,6 +32,7 @@ from typing import Any, Callable
 
 import speech_recognition as sr
 
+from .. import host
 from ..config import SpeechSettings
 from ..events import EventBus
 from .gate import Transcript, rejection
@@ -77,23 +78,6 @@ def looks_unfinished(text: str) -> bool:
         return True
     words = re.findall(r"[a-zA-Z']+", text.lower())
     return bool(words) and words[-1] in _DANGLING
-
-
-def open_microphone(wanted: str = "", note=None) -> sr.AudioSource:
-    """16 kHz mono from the default microphone. Linux reads it from PipeWire directly
-    (assistant/linux/audio.py), because sr.Microphone needs PyAudio and PortAudio, and
-    skips a default input that hears nothing (an empty headphone jack)."""
-    import sys
-
-    if sys.platform.startswith("linux"):
-        from ..linux.audio import PipeWireMicrophone, available, pick_source
-
-        if available():
-            target, why = pick_source(wanted)
-            if why and note:
-                note(why)
-            return PipeWireMicrophone(sample_rate=16000, target=target)
-    return sr.Microphone(sample_rate=16000)
 
 
 def join_audio(pieces: list[sr.AudioData]) -> sr.AudioData:
@@ -161,8 +145,8 @@ class MicrophoneListener:
         delay = 1.0
         while not self._stop.is_set():
             try:
-                source = open_microphone(getattr(self.settings, "microphone", ""),
-                                         lambda why: self.bus.log(f"Microphone: {why}."))
+                source = host.audio.open_microphone(getattr(self.settings, "microphone", ""),
+                                                    lambda why: self.bus.log(f"Microphone: {why}."))
             except Exception as exc:
                 self.bus.log(f"No microphone available: {exc}. Type commands instead.", "error")
                 return
@@ -185,15 +169,16 @@ class MicrophoneListener:
         """Open the echo-cancelled stream beside the microphone. Any failure leaves Nova
         exactly as it was before barge-in existed: deaf while it talks, fine otherwise."""
         self._close_monitor()
-        if not getattr(self.settings, "barge_in", True) or not hasattr(source, "target"):
-            return                      # switched off, or not the PipeWire microphone
+        if not getattr(self.settings, "barge_in", True):
+            return
         try:
-            from ..linux.audio import EchoCancelledMicrophone
             from .vad import StreamVad
 
-            monitor = EchoCancelledMicrophone(target=getattr(source, "target", ""))
+            monitor = host.audio.open_monitor(source)
+            if monitor is None:
+                return                  # no echo-cancelled stream on this system
             if not monitor.start():
-                self.bus.log("Barge-in is off: PipeWire's echo canceller didn't start, so Nova "
+                self.bus.log("Barge-in is off: the echo canceller didn't start, so Nova "
                              "can't hear you while it talks.", "warn")
                 return
             self._vad = StreamVad()

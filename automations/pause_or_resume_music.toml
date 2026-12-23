@@ -1,0 +1,13 @@
+# Kept by the owner on 2026-12-03, from a proposal. A copy of media_keys.toml with one change: the player gets 6 s instead of the
+# default 3 s to report that its state changed, after "stop song" failed that check.
+# Not verified live. A slow player is a guess at the cause, not a confirmed one.
+# No Space fallback: steps can't run only on failure, so it would run every time.
+name = "Pause or resume music"
+description = "Presses the play/pause media key, which controls Spotify or whatever is playing."
+phrases = ["pause music", "resume music", "pause the music", "play music", "play the music", "stop music", "stop the music", "stop the song", "stop song", "play pause", "use it to play the music", "pause spotify", "resume spotify", "spotify pause", "pause the song", "resume the song", "resume the music", "start the music", "start music", "start the song", "play some music", "play a song", "play something"]
+
+[[steps]]
+do = "media"
+key = "play_pause"
+expect = "toggled"
+timeout = 6

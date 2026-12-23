@@ -22,7 +22,8 @@ which route actually worked, so the next attempt starts there.
 
 Code: `extension/background.js` (`click`) handles rungs 1–2, and `finish_click` in `assistant/automation/extension.py` handles rungs 3–4.
 
-**2. In the prompt: a few dozen tokens.** `ladders.toml` lists, for each kind of request,
+**2. In the prompt: a few dozen tokens.** `linux/ladders.toml` and
+`windows/ladders.toml` list, for each kind of request,
 the order to try things in. Nova adds the matching ladder to a request, at most two, and a second only
 when two or more of its words match. Claude Code and Antigravity get the command forms; the free chat models get their tool
 names.
@@ -30,7 +31,7 @@ names.
 | Kind | Starts with | Then |
 |---|---|---|
 | click | `web click` (escalates by itself) | another element → keyboard → accessibility by name |
-| open | `sysindex open` | website → Start menu → path |
+| open | `sysindex open` | website → the app grid or Start menu → path |
 | close | the app's own close (Alt+F4, Ctrl+W) | close button → stop the process (ask first) |
 | find_file | `sysindex find` | the named folder → widen one level → ask after two misses |
 | fill_form | `web form` (whole form in one call) | one field → accessibility typing → submit only after a yes |
@@ -57,7 +58,7 @@ evidence, nothing is said, because a confident wrong hint costs more than no hin
 
 ## Editing
 
-`ladders.toml` is re-read when it changes. Add a kind with its `when` words, its `rungs`
+Each system's `ladders.toml` is re-read when it changes. A kind belongs in both files; the tests compare them. Add one with its `when` words, its `rungs`
 (name, `cli`, `tool`, `signs`), a `done` check and a `stop` line. Keep each rung to one line:
 everything in the file is sent to a model whenever it matches.
 

@@ -8,6 +8,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 from assistant import commands
+from assistant.automation.macros import load_all
 from assistant.commands.catalogue import CatalogueError, parse_catalogue
 from assistant.commands.migrate import merge
 from assistant.commands.model import validate
@@ -32,7 +33,7 @@ class TheCatalogue(unittest.TestCase):
         from assistant.commands.run import FrameRunner, VOICE_LOCALS
         from assistant.controller import Controller
 
-        stems = {p.stem for p in Path("automations").glob("*.toml")}
+        stems = {m.path.stem for m in load_all(Path("automations"))}
         for action in CAT.actions.values():
             for target in [action.run, *(t for table in action.run_by.values() for t in table.values())]:
                 kind, _, name = target.partition(":")

@@ -21,7 +21,7 @@ SIZES = {"orb": (60, 60), "panel": (300, 420), "monitor": (300, 156)}
 MINIMUM = {"orb": (60, 60), "panel": (260, 240), "monitor": (240, 48)}
 COLLAPSED_HEIGHT = 48    # the monitor folded to its header strip
 MARGIN = 16              # from the screen edge
-TOP_BAR = 36             # GNOME's top bar
+TOP_BAR = 36             # kept clear at the top, where a desktop's bar may be
 GAP = 8                  # between the orb and the panel it opens
 
 

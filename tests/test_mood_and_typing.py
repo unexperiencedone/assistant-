@@ -97,55 +97,6 @@ class ControllerMood(unittest.TestCase):
         self.assertFalse(c._rejects_last_automation("play something else", "t"))
 
 
-@unittest.skipUnless(__import__("sys").platform.startswith("linux"), "the Linux desktop layer")
-class TypingIntoAField(unittest.TestCase):
-    def run_focus(self, focus_after_grab: bool, focus_after_press: bool, focusable: bool = True):
-        from assistant.linux import desktop
-
-        state = {"focused": False, "pressed": False}
-        typed = []
-
-        class Component:
-            def grab_focus(self):
-                state["focused"] = focus_after_grab
-                return True
-
-        raw = SimpleNamespace(get_component_iface=lambda: Component())
-
-        def has_state(_raw, name):
-            return state["focused"] if name == "FOCUSED" else focusable
-
-        def press(_control):
-            state["pressed"] = True
-            state["focused"] = focus_after_press
-            return True
-
-        control = SimpleNamespace(raw=raw, name="What do you want to play?")
-        with mock.patch.object(desktop, "find_control", return_value=control), \
-             mock.patch.object(desktop, "_set_text", return_value=False), \
-             mock.patch.object(desktop, "focus"), mock.patch.object(desktop, "_press", press), \
-             mock.patch.object(desktop.a11y, "has_state", has_state), \
-             mock.patch.object(desktop, "_permit"), mock.patch.object(desktop.time, "sleep"), \
-             mock.patch.object(desktop.shell, "keys", lambda events: typed.append(events) or True):
-            desktop.type_text("exe:spotify", "ilahi", into="What do you want to play?")
-        return state, typed
-
-    def test_activate_puts_the_cursor_in_when_grab_focus_lies(self):
-        state, typed = self.run_focus(False, True)
-        self.assertTrue(state["pressed"])
-        self.assertEqual(len(typed), 2)          # select-all, then the text
-
-    def test_no_focus_types_nothing(self):
-        from assistant.linux import desktop
-
-        with self.assertRaises(desktop.AutomationError):
-            self.run_focus(False, False)
-
-    def test_an_app_that_reports_no_focus_is_typed_into_as_before_without_select_all(self):
-        _state, typed = self.run_focus(False, False, focusable=False)
-        self.assertEqual(len(typed), 1)
-
-
 class RecentPlays(unittest.TestCase):
     def test_names_only_newest_first(self):
         from assistant.history.store import HistoryStore

@@ -285,13 +285,13 @@ class TheSources(Base):
         self.assertNotIn("/blocks/My Passwords/children", calls)
 
     def test_the_copied_key_is_checked_saved_cleared_and_never_printed(self):
-        from assistant.linux import shell
+        from assistant import host
         from assistant.proactive import __main__ as cli
 
         key, env = "ntn_" + "a1" * 20, self.tmp / ".env"
         out = io.StringIO()
-        with mock.patch.object(shell, "clipboard", return_value=f" {key}\n"), \
-                mock.patch.object(shell, "set_clipboard") as wrote, mock.patch("assistant.paths.APP_DIR", self.tmp), \
+        with mock.patch.object(host.clipboard, "read", return_value=f" {key}\n"), \
+                mock.patch.object(host.clipboard, "write") as wrote, mock.patch("assistant.paths.APP_DIR", self.tmp), \
                 mock.patch.object(notion, "whoami", return_value="Nova"), mock.patch.object(notion, "pages", return_value=([], 0)), \
                 mock.patch.dict(os.environ), contextlib.redirect_stdout(out):
             self.assertEqual(cli.connect_notion(), 0)

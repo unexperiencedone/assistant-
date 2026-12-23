@@ -15,8 +15,8 @@ import argparse
 import json
 import os
 import sys
-from pathlib import Path
 
+from .. import host
 from ..config import load_settings
 from .duplicates import format_groups, human_size, parse_size
 from .service import LocalSystem
@@ -81,8 +81,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("stats", help="index size and freshness")
 
     args = parser.parse_args(argv)
-    if sys.platform == "win32":
-        sys.stdout.reconfigure(encoding="utf-8")
+    host.about.fix_console()
     system = _system(args.cmd)
 
     if args.cmd == "find":

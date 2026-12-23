@@ -20,6 +20,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable
 
+from .. import host
 from ..secrets_guard import scrub
 from . import post
 from .platforms import BY_ID, PLATFORMS, Platform, find, signed_in
@@ -229,10 +230,8 @@ class SocialService:
             return False, f"Posting to {p.name} is switched off."
         if p.how == "api":
             return post.by_api(p, draft["text"], extra)
-        from ..linux import shell
-
         with self._reading:                      # not while a reading tab is open
-            return post.in_chrome(self.browser(), p, draft["text"], extra, copy=shell.set_clipboard)
+            return post.in_chrome(self.browser(), p, draft["text"], extra, copy=host.clipboard.write)
 
     # -- the Connections screen --------------------------------------------------------------
     def rows(self) -> list[dict[str, Any]]:

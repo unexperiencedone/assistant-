@@ -14,12 +14,11 @@ through the same intent handlers that ask first, and the agent path is unchanged
 from __future__ import annotations
 
 import inspect
-import re
-import sys
 import threading
 import urllib.parse
 from typing import TYPE_CHECKING, Any
 
+from .. import host
 from .catalogue import Action, Catalogue
 from .parse import Frame
 from ..understanding import wants_more
@@ -34,10 +33,6 @@ VOICE_LOCALS = {"open_item", "find_item", "find_duplicates", "reveal_result"}
 # Shortcuts that only find something. Asked for a reason ("...so that I can finish it in 10
 # days"), the finding is an agent's first step, not the answer (understanding.wants_more).
 LOOKUPS = {"web.search", "files.find", "web.read_page"}
-SETTINGS_PAGES = {"wifi": "wifi", "network": "network", "bluetooth": "bluetooth", "display": "display",
-                  "sound": "sound", "power": "power", "apps": "applications", "keyboard": "keyboard",
-                  "mouse": "mouse", "printers": "printers", "privacy": "privacy", "users": "system",
-                  "background": "background", "notifications": "notifications"}
 
 
 def _accepts(handler: Any, slots: dict[str, str]) -> dict[str, str]:
@@ -205,24 +200,17 @@ class FrameRunner:
         return self._media("pause", "Paused.")
 
     def _media(self, action: str, said: str) -> bool:
-        if sys.platform.startswith("linux"):
-            from ..linux import media
-
-            if media.send(action):
-                self.c.say(said)
-                return True
-            self.c.say("Nothing is playing that I can control.")
-            return True
-        return self._automation("media_keys", None, Frame("media." + action), "")   # Windows: the media key
+        if not host.has("now_playing"):      # only a key to press: the automation says it couldn't check
+            return self._automation("media_keys", None, Frame("media." + action), "")
+        self.c.say(said if host.media.send(action) else "Nothing is playing that I can control.")
+        return True
 
     def _local_volume(self, slots: dict[str, str], text: str) -> bool:
         direction = slots.get("direction", "")
-        if not sys.platform.startswith("linux"):
+        if not host.has("volume"):
             return False
-        from ..linux import media
-
         key = {"up": "volume_up", "down": "volume_down", "mute": "mute_on", "unmute": "unmute"}.get(direction)
-        if key and media.volume(key):
+        if key and host.media.volume(key):
             self.c.say({"up": "Louder.", "down": "Quieter.", "mute": "Muted.", "unmute": "Sound's back on."}[direction])
             return True
         self.c.say("I couldn't change the volume.")
@@ -264,12 +252,9 @@ class FrameRunner:
         return True
 
     def _open_url(self, url: str) -> bool:
-        if sys.platform.startswith("linux"):
-            from ..linux.apps import open_in_chrome
-
-            if open_in_chrome(url):
-                return True
         try:
+            if host.apps.open_in_chrome(url):
+                return True
             from ..system.service import launch
 
             launch(url)
@@ -278,40 +263,18 @@ class FrameRunner:
             return False
 
     def _local_settings(self, slots: dict[str, str], text: str) -> bool:
-        page = SETTINGS_PAGES.get(slots.get("page", ""))
-        if not page or not sys.platform.startswith("linux"):
+        if not host.apps.settings(slots.get("page", "")):
             return False
-        from ..system.service import launch
-
-        launch(f"settings:{page}")
         self.c.say(f"Opening {slots['page']} settings.")
         return True
 
-    # -- windows, through Nova's GNOME Shell extension (linux/shell.py) --------------------
-    def _window_for(self, app: str) -> dict | None:
-        if not sys.platform.startswith("linux"):
-            return None
-        from ..linux import shell
-
-        name = " ".join(app.lower().split())
-        name = re.sub(r"^(?:the|my)\s+", "", name)
-        if not name:
-            return None
-        found = [w for w in shell.windows()
-                 if name in f"{w.get('title', '')} {w.get('wm_class', '')} {w.get('app_id', '')}".lower()
-                 and "nova" not in str(w.get("wm_class", "")).lower()]
-        # The one in front first, then the one shown, then any.
-        found.sort(key=lambda w: (not w.get("focused"), bool(w.get("minimized"))))
-        return found[0] if found else None
-
+    # -- windows (host.desktop) ---------------------------------------------------------------
     def _local_close_window(self, slots: dict[str, str], text: str) -> bool:
         app = slots.get("app", "")
-        window = self._window_for(app)
+        window = host.desktop.open_window(app)
         if window is None:
             return False          # nothing open by that name: an agent can look further
-        from ..linux import shell
-
-        if shell.close(int(window["id"])):
+        if host.desktop.close_window(window):
             self.c.say(f"Closed {app}.")
         else:
             self.c.say(f"I couldn't close {app}.")
@@ -319,11 +282,9 @@ class FrameRunner:
 
     def _local_focus_window(self, slots: dict[str, str], text: str) -> bool:
         app = slots.get("app", "")
-        window = self._window_for(app)
+        window = host.desktop.open_window(app)
         if window is None:
             return False
-        from ..linux import shell
-
-        if not shell.activate(int(window["id"])):
+        if not host.desktop.activate_window(window):
             self.c.say(f"I couldn't bring up {app}.")
         return True

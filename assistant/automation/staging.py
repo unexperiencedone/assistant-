@@ -24,6 +24,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
+from ..paths import system_automations
 from . import review
 
 FOLDER = "pending"
@@ -41,7 +42,7 @@ class Proposal:
 
     @property
     def replaces(self) -> bool:
-        return (self.path.parent.parent / f"{self.name}.toml").exists()
+        return _live(self.path.parent.parent, self.name).exists()
 
     @property
     def clean(self) -> bool:
@@ -51,6 +52,13 @@ class Proposal:
         if self.clean:
             return f"{self.name}, which looks fine"
         return f"{self.name}, which has a problem: {self.problems[0]}"
+
+
+def _live(automations: Path, name: str) -> Path:
+    """The file a proposal of this name would take over from: the owner's, else this system's."""
+    own = Path(automations) / f"{name}.toml"
+    systems = system_automations() / f"{name}.toml"
+    return systems if systems.exists() and not own.exists() else own
 
 
 def pending_dir(automations: Path) -> Path:
@@ -74,7 +82,7 @@ def waiting(automations: Path, matches_intent: Callable[[str], Any] | None = Non
         # A fix to a live automation is judged on what it changes. Its phrases are the
         # ones already in service; refusing "minimize {app}" in a proposal that only adds a
         # check made every fix to an old file impossible to keep (owner, 2026-11-14).
-        live = Path(automations) / f"{path.stem}.toml"
+        live = _live(automations, path.stem)
         inherited: list[str] = []
         if live.exists():
             try:
@@ -112,7 +120,7 @@ def approve(automations: Path, name: str = "",
         return False, (f"I'd rather not put {chosen.name} in as it is: "
                        f"{chosen.problems[0]} Say drop it, or fix it yourself first.")
     target = Path(automations) / f"{chosen.name}.toml"
-    replaced = target.exists()
+    replaced = chosen.replaces
     # Once kept it is live: the header must stop saying it isn't.
     import time
 

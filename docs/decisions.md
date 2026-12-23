@@ -1662,3 +1662,70 @@ automation").
 `assistant/ui/canvas_dist/`. That was wrong: the README promises a fresh clone needs no
 Node, and `packaging/nova.spec` bundles the folder. The cost is one noisy commit per
 rebuild, which is cheaper than a clone that cannot start.
+
+## 2026-12-21 — A downloaded Windows copy clears its own download mark
+
+**Status:** written; not yet run on Windows.
+
+**Was it broken?** Yes, badly. `Nova.exe` from the 0.1.1 zip stopped at start with "Failed
+to resolve Python.Runtime.Loader.Initialize". Explorer copies the zip's "from the internet"
+mark (Zone.Identifier) onto every file it extracts, and .NET Framework refuses to load a
+marked DLL. The release check missed it twice over: it started Nova with `--text`, which
+opens no window, and its copy was never downloaded, so nothing was marked.
+
+**Decision.** Before pywebview loads, the packaged Windows build removes the mark from the
+DLLs in its own `pythonnet`, `clr_loader` and `webview` folders (`windows/nova_windows/unblock.py`).
+The release workflow now marks the DLLs itself, opens the window, and fails if WebView2
+never starts.
+
+**Not chosen:** telling people to press Unblock before extracting (nobody reads that until
+it has failed), or an installer (worth having with code signing, too much for this fix).
+
+## 2026-12-23 — Windows and Linux each have their own folder
+
+**Status:** written, and checked on Linux; not yet run on Windows.
+
+**Was it broken?** In places, and nobody could say where. Platform checks were spread
+through some forty shared files, so each fix for one system could miss the other. On Linux,
+stopping a project's preview server called Windows' `taskkill`, and an app link from a web
+page called `os.startfile`; both fail there. On Windows, opening a finished report, opening
+a file from the canvas, resuming a coding session and showing a local file in Chrome ran
+Linux commands.
+
+**Decision.** Each system has its own folder at the top of the repository, `windows/` and
+`linux/`: its Python (`nova_windows`, `nova_linux`, with the same module and function names),
+automations, requirements, packaging and tests. The shared program stays in `assistant/`,
+and `assistant/host.py` is the only file that asks which system this is. Each download holds
+the shared program and one of the two folders; both build scripts stop if they find the other. Each side lists what it does in `features.py`; the shared code asks
+that list before using a feature, and `nova features` and docs/platforms.md print it.
+
+**Second pass, the same day** (owner: "nothing should be shared except for core"). These had
+stayed in the shared part though only one system could use them: the bash terminal and its
+command rules (now `linux/nova_linux/driver/`, reached as `host.driver`), the fallback
+ladders (`<system>/ladders.toml`), sections 1 to 9 of AGENTS.md (`<system>/AGENTS.md`), and
+the wording of a few tool descriptions and messages. The Windows ladders and notes are the
+last ones used there, from git. What the terminal had that isn't about bash stayed shared:
+`agents/brain.py`, `agents/current.py`, `tomledit.py` and `secrets_guard.mentions_secret`.
+
+**Not chosen:** two folders inside `assistant/` (the first version, the same day): tidy code,
+but both systems still shipped in both downloads (owner). Two repositories or two branches:
+every shared fix would have to be made twice.
+
+**Automations:** Spotify, Calculator, the Claude app and Antigravity differ per system, so
+they moved to `<system>/automations/`; the Windows ones are the last versions that ran there,
+from git. Nova loads its system's folder as well as `automations/`, where a file of the same
+name wins, so a fix the owner keeps still replaces the original.
+
+**Behaviour that changed:** the calls above now use the system's own. Every agent session now
+gets its own system's quick reference, also inside this repository, where AGENTS.md no longer
+holds it. On Linux "show it in the folder" says Files, not File Explorer, and brainstorm
+recaps go to the Documents folder the system names. `[ladders] file` is empty by default; an
+old value that names the moved file still works. The Windows build now ships `commands.toml`,
+which it had been missing. macOS, which had a few leftover
+branches and never a working version, now stops at start and says so.
+
+**Evidence:** `tests/test_platforms.py` (no platform check outside `host.py`, neither side
+imports the other, both offer what the shared code calls, the page matches the list). Every
+Windows module is loaded on Linux by the tests; what it does there is unverified.
+
+**Open:** a run on Windows, by the release workflow or by hand.

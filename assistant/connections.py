@@ -23,7 +23,6 @@ import json
 import os
 import shutil
 import subprocess
-import sys
 import threading
 import time
 import urllib.error
@@ -32,10 +31,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from . import host
+
 CHECK_TIMEOUT = 30.0           # a CLI that hasn't answered by then is reported as unknown
 FRESH_SECONDS = 120.0          # a sign-in check younger than this is reused
-_CREATE_NEW_CONSOLE = 0x00000010
-_NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
 
 
 @dataclass(frozen=True)
@@ -170,7 +169,7 @@ def try_key(url: str, key: str, timeout: float = 10.0) -> tuple[bool | None, str
 def _run(args: list[str], timeout: float) -> tuple[int, str]:
     try:
         done = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                              timeout=timeout, creationflags=_NO_WINDOW, stdin=subprocess.DEVNULL)
+                              timeout=timeout, stdin=subprocess.DEVNULL, **host.process.QUIET)
         return done.returncode, done.stdout + done.stderr
     except subprocess.TimeoutExpired:
         return -1, "timed out"
@@ -356,7 +355,7 @@ class ConnectionsService:
             return False, f"{p.name} isn't installed yet: install it from {p.link}, then sign in here."
         args = [path, "auth", "login"] if pid == "claude" else [path]
         try:
-            subprocess.Popen(args, creationflags=_CREATE_NEW_CONSOLE if sys.platform == "win32" else 0)
+            subprocess.Popen(args, **host.process.CONSOLE)
         except OSError as error:
             return False, f"Couldn't start {p.name}'s sign-in: {error}"
         with self._lock:

@@ -17,9 +17,10 @@ from __future__ import annotations
 
 import html
 import re
-import subprocess
 import time
 from pathlib import Path
+
+from .. import host
 
 # Pinned: an unpinned CDN script changes under the page without anyone deciding it should.
 MERMAID = "https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js"
@@ -217,10 +218,7 @@ def write_report(markdown: str, title: str, open_it: bool = True, folder: Path |
     html_path.write_text(to_html(markdown, title), encoding="utf-8")
     if open_it and not replace:
         try:
-            from ..paths import child_env
-
-            subprocess.Popen(["xdg-open", str(html_path)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=child_env(),
-                             start_new_session=True)
+            host.apps.launch(str(html_path))
         except OSError:
             pass        # saved is what matters; the path goes back to the user either way
     return md_path, html_path, check(markdown)

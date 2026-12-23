@@ -1,4 +1,4 @@
-"""Fallback ladders: the order to try things in, per kind of request (ladders.toml).
+"""Fallback ladders: the order to try things in, per kind of request (linux/ladders.toml, windows/ladders.toml).
 
 Two halves:
 

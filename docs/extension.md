@@ -95,7 +95,7 @@ python main.py web click 7 --trusted # real mouse input, for sites that ignore s
 - When a **model** asks to click something that looks like paying, sending, submitting,
   deleting or posting, the click is refused until the model calls again with `confirmed=true`.
   The tool description says to do that only after the user has agreed. Automations and the CLI are not gated,
-  because the user asked for them directly or Claude Code already asks first (AGENTS.md section 6).
+  because the user asked for them directly or Claude Code already asks first (linux/AGENTS.md section 6).
 - `--trusted` uses `chrome.debugger` for one gesture. Chrome shows its "started debugging" bar
   for that moment.
 

@@ -3,14 +3,13 @@
 from __future__ import annotations
 
 import json
-import os
-import signal
 import subprocess
-import sys
 import threading
 from collections import deque
 from pathlib import Path
 from typing import Any, Iterator
+
+from .. import host
 
 
 class NdjsonProcess:
@@ -24,7 +23,6 @@ class NdjsonProcess:
 
     def lines(self, cancel: threading.Event) -> Iterator[dict[str, Any]]:
         """Yield each JSON object the process prints; non-JSON lines become {"raw": line}."""
-        creationflags = subprocess.CREATE_NEW_PROCESS_GROUP if sys.platform == "win32" else 0
         self.proc = subprocess.Popen(
             self.cmd,
             cwd=self.cwd,
@@ -36,8 +34,7 @@ class NdjsonProcess:
             encoding="utf-8",
             errors="replace",
             bufsize=1,
-            creationflags=creationflags,
-            start_new_session=sys.platform != "win32",
+            **host.process.GROUP,
         )
         threading.Thread(target=self._drain_stderr, daemon=True).start()
         watcher = threading.Thread(target=self._watch_cancel, args=(cancel,), daemon=True)
@@ -69,11 +66,4 @@ class NdjsonProcess:
     def kill(self) -> None:
         if not self.proc or self.proc.poll() is not None:
             return
-        if sys.platform == "win32":
-            # Kill the whole tree: agent CLIs spawn shells and language servers.
-            subprocess.run(
-                ["taskkill", "/T", "/F", "/PID", str(self.proc.pid)],
-                capture_output=True,
-            )
-        else:
-            os.killpg(self.proc.pid, signal.SIGTERM)
+        host.process.end_tree(self.proc)

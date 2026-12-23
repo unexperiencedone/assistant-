@@ -10,11 +10,11 @@ import unittest
 from pathlib import Path
 
 from assistant import commands
-from assistant.automation.macros import load_macros
+from assistant.automation.macros import load_all
 from assistant.commands.evaluate import load_lines, matches, offline, score
 
 CAT = commands.load()
-MACROS = load_macros(Path("automations"))
+MACROS = load_all(Path("automations"))
 SITES = {"news": "https://www.bbc.com/news", "finance": "https://www.google.com/finance",
          "google finance": "https://www.google.com/finance", "gmail": "https://mail.google.com",
          "github": "https://github.com", "youtube": "https://www.youtube.com"}

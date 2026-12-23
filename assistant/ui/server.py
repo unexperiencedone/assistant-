@@ -52,7 +52,6 @@ import hashlib
 import json
 import re
 import socket
-import sys
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -64,6 +63,7 @@ from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
+from .. import host
 from ..automation.extension import BRIDGE as EXTENSION
 from ..paths import resource_path
 from ..state import LIST_LIMITS, AppState
@@ -136,7 +136,7 @@ class DashboardServer:
         self.on_text = on_text
         self.on_show = on_show
         # Filled in by the native shell: what a global shortcut does. On Linux the shortcuts
-        # are GNOME's own (assistant/linux/hotkeys.py) and arrive here as POSTs.
+        # are GNOME's own (linux/nova_linux/hotkeys.py) and arrive here as POSTs.
         self.hotkeys: dict[str, Callable[[], None]] = {}
         # Widgets mode: the facts the panel shows, and what the orb and monitor ask the shell.
         self.widgets: Callable[[], dict] | None = None
@@ -771,9 +771,9 @@ def _build_id(dist: Path) -> str:
     return hashlib.sha1(repr(files).encode()).hexdigest()[:12]
 
 
-def port_free(port: int, host: str = "127.0.0.1") -> bool:
+def port_free(port: int, address: str = "127.0.0.1") -> bool:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
-        if sys.platform != "win32":
+        if host.process.REUSE_ADDRESS:
             # Linux keeps a just-closed connection's port in TIME_WAIT for a minute, and a
             # bare bind() fails on it: Nova restarted within a minute of the last one (its
             # widgets' sockets just closed) came up with no canvas and no widgets. uvicorn
@@ -781,7 +781,7 @@ def port_free(port: int, host: str = "127.0.0.1") -> bool:
             # listener still makes this False. (On Windows the flag means "share the port".)
             sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         try:
-            sock.bind((host, port))
+            sock.bind((address, port))
             return True
         except OSError:
             return False

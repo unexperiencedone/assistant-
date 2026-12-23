@@ -2,7 +2,9 @@
 
 Each `.toml` file here is a scripted action Nova runs when you say one of its phrases. Automations run instantly, use no model, and light up step by step on the canvas; if a step fails, its box turns red and says why. Nova picks up new or edited files without restarting.
 
-This machine is Ubuntu (GNOME on Wayland) since 2026-11-05. Desktop apps are driven through the accessibility tree (AT-SPI) and Nova's GNOME Shell extension; web pages through the Nova extension in your own Chrome. The Windows notes this file used to carry are gone; `docs/linux.md` records the move.
+This folder holds the automations both systems share, and every one you keep yourself. Those that only make sense on one system are in `linux/automations/` and `windows/automations/`; Nova loads its own system's as well, and a file here with the same name wins.
+
+This machine is Ubuntu (GNOME on Wayland) since 2026-11-05. Desktop apps are driven through the accessibility tree (AT-SPI) and Nova's GNOME Shell extension; web pages through the Nova extension in your own Chrome. The Windows notes this file used to carry are gone; `linux/NOTES.md` records the move.
 
 Try one from a terminal:
 
@@ -49,7 +51,7 @@ When several automations match a sentence, the one whose phrase says most of it 
 | `click` | `window`, `name` or `auto_id`, optional `control_type`, `index`, `exact` | `exact = true` stops "Play" matching "Play Album - Ed Sheeran" |
 | `click_best` | `window`, `query`, optional `prefix`, `control_type`, `exclude` (regex), `fallback_first` | The first control whose name contains a word of `query` (close spellings count). `fallback_first` takes the first result when none matches: fine for song titles, a guess for moods |
 | `type` | `window`, `text`, optional `into` (field name) | Typing into another app on Wayland goes through Nova's GNOME Shell extension |
-| `keys` | `window` (optional), `keys` | `^` Ctrl, `%` Alt, `+` Shift, `{ENTER}`, `{TAB}`, `{ESC}`; parsed by `assistant/linux/keys.py` |
+| `keys` | `window` (optional), `keys` | `^` Ctrl, `%` Alt, `+` Shift, `{ENTER}`, `{TAB}`, `{ESC}`; parsed by `linux/nova_linux/keys.py` |
 | `read` | `window`, `name` or `auto_id`, `save_as`, optional `contains` | A row with no text of its own reads its child labels (GNOME Calculator's history entry reads "5+3 = 8") |
 | `wait_value` | `window`, `name`, `contains`, optional `reopen` | Waits until a control (a search box) shows `contains`. A check |
 | `title` | `window`, `save_as` | Saves the title so a later `wait_title` can tell it changed |
@@ -94,9 +96,9 @@ The pages open in your Chrome profile with your logins (`[browser] chrome_profil
 
 | `do` | Fields | Notes |
 |---|---|---|
-| `command` | `command`, optional `cwd`, `save_as`, `contains`, `timeout` (30 s) | One bash command, checked by the driver's policy (`assistant/driver/policy.py`) with the values filled in. Anything it would ask about or refuse stops the step. Exit status other than 0 fails the step |
+| `command` | `command`, optional `cwd`, `save_as`, `contains`, `timeout` (30 s) | One bash command, checked by the driver's policy (`linux/nova_linux/driver/policy.py`) with the values filled in. Anything it would ask about or refuse stops the step. Exit status other than 0 fails the step |
 
-Written by Nova from a run that worked (`assistant/driver/promote.py`, docs/driver.md).
+Written by Nova from a run that worked (`linux/nova_linux/driver/promote.py`, docs/driver.md).
 A slot's value is passed as an environment variable, never pasted into the command, so
 keep slots inside double quotes: `mkdir -p ~/Desktop/"{what}"`. A command that only
 reads (`wpctl get-volume`, `nmcli … show`, `ls`) with `save_as` is a check; one that

@@ -30,6 +30,8 @@ import threading
 import time
 from typing import Any, Callable
 
+from .. import host
+
 log = logging.getLogger("nova.extension")
 
 
@@ -381,7 +383,7 @@ class ExtensionBrowser:
         return self._call("use_tab", tab=int(tab)).get("page", "")
 
 
-# App links a page may hand to Windows. Anything else (search-ms:, ms-settings:, file:...)
+# App links a page may hand to the system. Anything else (search-ms:, ms-settings:, file:...)
 # is refused: a web page should not be able to launch arbitrary handlers on this PC.
 APP_SCHEMES = {"whatsapp", "mailto", "tel", "sms", "spotify", "zoommtg", "zoomus", "msteams", "slack",
                "tg", "skype", "discord", "facetime", "callto"}
@@ -391,10 +393,8 @@ NO_CHANGE = "No visible change."
 def open_app_link(url: str) -> str:
     scheme = url.split(":", 1)[0].lower()
     if scheme not in APP_SCHEMES:
-        raise ExtensionError(f"I won't hand a {scheme}: link from a web page to Windows.")
-    import os
-
-    os.startfile(url)  # Windows' own handler: the WhatsApp app, the mail app, ...
+        raise ExtensionError(f"I won't hand a {scheme}: link from a web page to this computer.")
+    host.apps.launch(url)  # the system's own handler: the WhatsApp app, the mail app, ...
     return f"Opened it in the {scheme} app."
 
 
@@ -445,18 +445,11 @@ def _start_owner_chrome(wait: float = 15.0) -> bool:
     Only in the process that serves the extension (on_call is set there by app.py): a
     `nova macro run` shell has no WebSocket for it to reach.
     """
-    import sys
-
-    if not sys.platform.startswith("linux") or BRIDGE.driver == "playwright" or BRIDGE.on_call is None:
+    if BRIDGE.driver == "playwright" or BRIDGE.on_call is None:
         return False
     if not BRIDGE.connected:
-        from ..linux.apps import CHROME_PROFILE, _detached
-        import shutil
-
-        chrome = shutil.which("google-chrome") or shutil.which("google-chrome-stable")
-        if not chrome:
+        if not host.apps.start_chrome():
             return False
-        _detached([chrome, f"--profile-directory={CHROME_PROFILE['name']}"])
         deadline = time.monotonic() + wait
         while not BRIDGE.connected and time.monotonic() < deadline:
             time.sleep(0.25)

@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
+from .. import host
 from ..events import EventBus
 from .duplicates import human_size
 from .search import Hit
@@ -140,10 +141,10 @@ class LocalVoiceCommands:
 
     def _reveal_result(self) -> bool:
         if not self.last_hit or self.last_hit.kind == "app":
-            self.say("There's nothing to show in Explorer yet.")
+            self.say(f"There's nothing to show in {host.apps.FILE_MANAGER} yet.")
             return True
         self.system.reveal(self.last_hit.path)
-        self.say("Showing it in File Explorer.")
+        self.say(f"Showing it in {host.apps.FILE_MANAGER}.")
         return True
 
     def _most_used(self, kind: str) -> bool:

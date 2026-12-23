@@ -13,12 +13,12 @@ from __future__ import annotations
 import os
 import random
 import re
-import sys
 import threading
 import time
 import zlib
 from typing import TYPE_CHECKING, Any, Callable
 
+from . import host
 from .agent_runner import AgentRunner
 from .agents import AgentRegistry
 from .agents.base import AgentBackend, AgentResult, short  # noqa: F401  (AgentResult used in type hints)
@@ -201,13 +201,13 @@ class Controller(CaptureCommands, PointingCommands):
         # queued for a background turn once its fallback succeeds, and what the last
         # successful agent request was (for "remember that").
         self._pending_promotion: tuple[str, str, str] | None = None   # (task type, request, task id)
-        # The online brains' terminal (assistant/driver/hand.py), set by the app: a run
+        # The online brains' terminal (host.driver.Terminal), set by the app: a run
         # that worked there is proposed as an automation straight from its commands.
         self.terminal = None
         # A phone action waiting on a yes: (action, args, how to describe it).
         self._pending_phone: tuple[str, dict, str] | None = None
         # An administrator task an agent asked for ([[SYSTEM: ...]]), waiting on your yes
-        # (assistant/linux/root.py). GNOME then asks for the password as well.
+        # (linux/nova_linux/root.py). GNOME then asks for the password as well.
         self._pending_system: tuple[str, list[str]] | None = None
         # Widgets mode: the shell's show/hide for the orb, panel and monitor (ui/shell.py).
         self.windows = None
@@ -831,10 +831,8 @@ class Controller(CaptureCommands, PointingCommands):
         task_type, result.summary = promotion.extract_task(result.summary)
         if not task_type and result.ok and self.terminal is not None and task_id:
             # The free brains seldom tag their work; what they ran through the terminal
-            # names the kind of request instead (driver/promote.py), so repeats still count.
-            from .driver.promote import task_shape
-
-            task_type = task_shape(self.terminal.steps_for(task_id))
+            # names the kind of request instead (host.driver), so repeats still count.
+            task_type = host.driver.task_shape(self.terminal.steps_for(task_id))
         # Numbered next actions for the overlay ([[CHOICES: a | b | c]]): shown as
         # buttons, never read aloud.
         choices = CHOICES.search(result.summary or "")
@@ -871,11 +869,11 @@ class Controller(CaptureCommands, PointingCommands):
         asked_for = phone_bridge.parse_markers(result.summary)
         if asked_for:
             result.summary = phone_bridge.strip_markers(result.summary)
-        from .linux import root as system_root
-
-        system_asks = system_root.parse_markers(result.summary)
-        if system_asks:
-            result.summary = system_root.strip_markers(result.summary)
+        system_asks = []
+        if host.has("system_admin"):
+            system_asks = host.root.parse_markers(result.summary)
+            if system_asks:
+                result.summary = host.root.strip_markers(result.summary)
         if result.ok and command:
             self._remember_command(command)  # only requests that worked teach the quick actions
             self._last_command, self._last_task_type, self._last_task_id = command, task_type, task_id
@@ -1087,7 +1085,7 @@ class Controller(CaptureCommands, PointingCommands):
     def _propose_from_terminal(self, task_type: str, command: str, task_id: str) -> bool:
         """A request the online brain did through the terminal (roadmap J3): its commands
         are on record, so the proposal is written from them, with no model turn and nothing
-        recalled from memory (driver/promote.py). False when there is no such run, or it
+        recalled from memory (host.driver). False when there is no such run, or it
         can't be one (it needed a yes, never checked its result, or fails review); the
         request then takes the usual way, a turn asked to write it."""
         if self.terminal is None or not task_id:
@@ -1096,10 +1094,9 @@ class Controller(CaptureCommands, PointingCommands):
         if not any(getattr(s, "tool", "") == "run" for s in steps):
             return False
         from .automation import review, staging
-        from .driver import promote
 
         notes = self.terminal.notes.get(task_id, {})
-        proposal, why = promote.propose(task_type, command, steps, answer=notes.get("answer", ""),
+        proposal, why = host.driver.propose(task_type, command, steps, answer=notes.get("answer", ""),
                                         brain=notes.get("brain", ""))
         folder = self._staging_folder()
         if proposal is not None and folder is not None:
@@ -1259,7 +1256,7 @@ class Controller(CaptureCommands, PointingCommands):
                 prompt = f"{hint}\n\n{prompt}"
                 self.bus.log("recipe: reusing what worked on a request like this")
         # The order to try things in for this kind of request, so a failed approach leads
-        # to the next one instead of a retry of the same command (ladders.toml).
+        # to the next one instead of a retry of the same command (assistant/ladders.py).
         ladder_kinds: list[str] = []
         if self.ladders:
             ladder, ladder_kinds = self.ladders.hint(text, backend.name)
@@ -1675,11 +1672,10 @@ class Controller(CaptureCommands, PointingCommands):
 
     def _intent_laptop_health(self, _text: str) -> None:
         """Battery, load, memory and what's busy, from the kernel. No model, under a second."""
-        if not sys.platform.startswith("linux"):
+        if not host.has("laptop_health"):
             self.dispatch(_text)
             return
-        from .linux import system_status
-
+        system_status = host.system_status
         self.say(system_status.spoken(system_status.report()))
 
     def _intent_what_did_i_miss(self, _text: str) -> None:
@@ -1690,12 +1686,10 @@ class Controller(CaptureCommands, PointingCommands):
         self.say(watcher.spoken())
 
     def _intent_now_playing(self, _text: str) -> None:
-        if not sys.platform.startswith("linux"):
+        if not host.has("now_playing"):
             self.dispatch(_text)
             return
-        from .linux import media
-
-        found = media.now_playing()
+        found = host.media.now_playing()
         if not found:
             self.say("Nothing's playing right now.")
             return
@@ -2007,7 +2001,8 @@ class Controller(CaptureCommands, PointingCommands):
     def _ask_system(self, action: str, args: list[str]) -> None:
         """An agent wants something done as root. Say exactly what, and wait for a yes."""
         from . import permissions
-        from .linux import root as system_root
+
+        system_root = host.root
 
         if permissions.state("system_admin") == "off":
             self.say("That needs administrator rights, and system admin is switched off in my permissions.")
@@ -2020,7 +2015,7 @@ class Controller(CaptureCommands, PointingCommands):
                  spoken="May I " + re.sub(r"\s*\([^)]*\)", "", what) + "?")
 
     def _run_system(self, action: str, args: list[str]) -> None:
-        from .linux import root as system_root
+        system_root = host.root
 
         def work() -> None:
             ok, message = system_root.run(action, args)

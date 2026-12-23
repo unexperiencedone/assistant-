@@ -11,7 +11,7 @@ from pathlib import Path
 from unittest import mock
 
 from assistant.automation import review
-from assistant.automation.macros import Macro, MacroRunner, load_macros
+from assistant.automation.macros import Macro, MacroRunner, load_all
 from assistant.events import EventBus
 from assistant.intents import match_intent
 
@@ -20,12 +20,13 @@ AUTOMATIONS = Path(__file__).resolve().parent.parent / "automations"
 
 class TheSavedAutomations(unittest.TestCase):
     def test_both_pass_their_own_review(self):
-        for name in ("antigravity_prompt.toml", "prompt_claude_app.toml"):
-            text = (AUTOMATIONS / name).read_text(encoding="utf-8")
-            self.assertEqual(review.problems(text, match_intent), [], name)
+        for system in ("linux", "windows"):
+            for name in ("antigravity_prompt.toml", "prompt_claude_app.toml"):
+                text = (AUTOMATIONS.parent / system / "automations" / name).read_text(encoding="utf-8")
+                self.assertEqual(review.problems(text, match_intent), [], f"{system}/{name}")
 
     def test_the_phrases_pull_out_folder_and_prompt(self):
-        macros = {m.path.name: m for m in load_macros(AUTOMATIONS)}
+        macros = {m.path.name: m for m in load_all(AUTOMATIONS)}
         agy = macros["antigravity_prompt.toml"].match("open school sample in antigravity and prompt it to add a footer")
         self.assertEqual(agy, {"folder": "school sample", "query": "add a footer"})
         claude = macros["prompt_claude_app.toml"].match("prompt claude to write a haiku")

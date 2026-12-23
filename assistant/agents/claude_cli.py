@@ -14,12 +14,12 @@ from __future__ import annotations
 import json
 import queue
 import subprocess
-import sys
 import threading
 import time
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
+from .. import host
 from ..config import ClaudeAgentSettings
 from .base import AgentBackend, AgentEvent, AgentResult, short
 
@@ -105,7 +105,7 @@ class ClaudeCliAgent(AgentBackend):
             encoding="utf-8",
             errors="replace",
             bufsize=1,
-            creationflags=subprocess.CREATE_NEW_PROCESS_GROUP if sys.platform == "win32" else 0,
+            **host.process.SESSION,
         )
         threading.Thread(target=self._read, args=(self._proc, self._events), daemon=True).start()
         return self._proc
@@ -124,10 +124,7 @@ class ClaudeCliAgent(AgentBackend):
     def close(self) -> None:
         proc, self._proc = self._proc, None
         if proc and proc.poll() is None:
-            if sys.platform == "win32":
-                subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True)
-            else:
-                proc.kill()
+            host.process.end_tree(proc)
 
     def reset_session(self) -> None:
         self.close()

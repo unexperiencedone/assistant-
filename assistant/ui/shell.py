@@ -1,57 +1,37 @@
-"""Native app shell: the canvas in a native window (WebView2 on Windows, WebKitGTK on
-Linux) plus a tray icon.
+"""The app window: the canvas in a native window, the small widget windows, the overlay,
+the reader and the tray icon.
 
 - Closing the window hides it; Nova keeps running in the tray.
 - Tray menu: Show canvas, Mute microphone, Cancel task, Quit.
 - Global hotkey (default Ctrl+Alt+N) shows or hides the window.
 - The tray icon's ring color follows Nova's status (listening, thinking, working...).
 
-pywebview must own the main thread on Windows, so `run()` blocks there; the
-tray icon and hotkey run on their own threads.
+pywebview must own the main thread, so `run()` blocks there; the tray icon and hotkey run
+on their own threads.
 
-Linux (GNOME, Wayland) differs in three places, each for the same reason: a Wayland app
-may not place, raise or keep its own window on top, nor grab a key system-wide.
-- The tray is assistant/linux/tray.py (StatusNotifierItem), not pystray.
-- The hotkeys are GNOME custom shortcuts that POST to /api/toggle and /api/summon.
-- Nova's GNOME Shell extension places the overlay over a monitor and raises windows.
+AppShell is what both systems share. Placing, raising and dragging a window, the tray and
+the hotkeys belong to the system: host.window.Shell (windows/nova_windows/window.py on WebView2,
+linux/nova_linux/window.py on WebKitGTK) fills in the methods under "what the system does".
 """
 
 from __future__ import annotations
 
-import ctypes
 import logging
-import sys
 import threading
 import time
-from ctypes import wintypes
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
+from .. import host
 from ..events import Event
 from ..paths import resource_path
 from .icon import make_image
-from .win32 import GlobalHotkey, system_prefers_dark
 
 log = logging.getLogger("nova.shell")
-IS_LINUX = sys.platform.startswith("linux")
 
 PREWARM_SECONDS = 8.0   # after startup, build the overlay hidden so the hotkey only shows it
 RELEASE_CHECK_SECONDS = 30.0
 BLANK = "<!doctype html><html><body style='background:#f5f5f2'></body></html>"   # the canvas, unloaded
-_SWP_NOACTIVATE = 0x0010
-_HWND_TOPMOST = wintypes.HWND(-1)   # pointer-sized: a plain -1 goes as 32 bits and SetWindowPos refuses it
 
-
-def _user32():
-    """user32 with the signatures declared, on its own handle so other modules' ctypes
-    use is untouched."""
-    user32 = ctypes.WinDLL("user32", use_last_error=True)
-    user32.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int,
-                                    ctypes.c_int, ctypes.c_int, wintypes.UINT]
-    user32.SetWindowPos.restype = wintypes.BOOL
-    user32.FindWindowW.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR]
-    user32.FindWindowW.restype = wintypes.HWND
-    user32.SetForegroundWindow.argtypes = [wintypes.HWND]
-    return user32
 
 if TYPE_CHECKING:
     from ..app import VoiceAssistant
@@ -71,70 +51,13 @@ def _reveal(window) -> None:
     window.show()
 
 
-def _end_web_process(window) -> None:
-    """End the WebKit process behind a window: the ~200 MB it holds.
-
-    pywebview's destroy() closes the GTK window but leaves its WebKitWebProcess running
-    (measured: still there after destroy), so closing alone frees nothing. A view whose
-    process was ended starts a fresh one on its next load_url / load_html."""
-    if not IS_LINUX:
-        return
-    from gi.repository import GLib, Gtk
-
-    done = threading.Event()
-
-    def run() -> bool:
-        try:
-            todo = [window.native]
-            while todo:
-                widget = todo.pop()
-                if type(widget).__name__ == "WebView":
-                    widget.terminate_web_process()
-                elif isinstance(widget, Gtk.Container):
-                    todo.extend(widget.get_children())
-        except Exception as exc:
-            log.warning("couldn't end a window's web process: %s", exc)
-        finally:
-            done.set()
-        return False
-
-    GLib.idle_add(run)
-    done.wait(3)
-
-
-def _close(window) -> None:
-    _end_web_process(window)
-    try:
-        window.destroy()
-    except Exception as exc:
-        log.warning("couldn't close a hidden window: %s", exc)
-
-
-def _release_into_page(native, stamp: int) -> None:
-    """GNOME keeps the mouse button's release while it moves or resizes the window, so
-    WebKit still thinks the button is down afterwards and swallows the next press (the
-    corner grip ignored the first try after every drag). Tell it the button went up."""
-    from gi.repository import Gdk, Gtk
-
-    view, todo = None, [native]
-    while todo and view is None:
-        widget = todo.pop()
-        if type(widget).__name__ == "WebView":
-            view = widget
-        elif isinstance(widget, Gtk.Container):
-            todo.extend(widget.get_children())
-    if view is None or view.get_window() is None:
-        return
-    event = Gdk.Event.new(Gdk.EventType.BUTTON_RELEASE)
-    event.button.button = 1
-    event.button.window = view.get_window()
-    event.button.send_event = 1
-    event.button.time = stamp
-    event.set_device(Gdk.Display.get_default().get_default_seat().get_pointer())
-    view.event(event)
-
-
 class AppShell:
+    GUI = ""                 # pywebview's backend
+    ICON = "nova-app.png"
+    NATIVE_DRAG = False      # the window manager drags the widgets, rather than pywebview
+    # A hidden window holds a whole copy of the canvas; can this system end its process?
+    RELEASES_HIDDEN = False
+
     def __init__(self, app: "VoiceAssistant", url: str, start_hidden: bool, widgets: bool = False) -> None:
         self.app = app
         # Widgets mode: no dashboard at start. A floating orb, the small panel it opens,
@@ -149,19 +72,19 @@ class AppShell:
         self.window = None
         self.reader = None   # the always-on-top reader, created on demand
         self.overlay = None  # Nova over another app, created on first summon
-        self.overlay_hotkey: GlobalHotkey | None = None
+        self.overlay_hotkey: Any = None
         self.tray = None
-        self.hotkey: GlobalHotkey | None = None
+        self.hotkey: Any = None
         self.visible = not start_hidden
         self._quitting = False
         self._icon_state = ""
         self._lock = threading.Lock()
         self._summoning = threading.Lock()   # one summon at a time: a held key repeats
-        self._overlay_shown = False          # Linux: no window handle to ask, so remember
+        self._overlay_shown = False          # what we last asked for
         self._overlay_full = False
         # Hidden windows give their memory back after a while (release_hidden below).
         minutes = float(getattr(app.settings.ui, "release_hidden_minutes", 0) or 0)
-        self.release_seconds = minutes * 60 if IS_LINUX else 0.0
+        self.release_seconds = minutes * 60 if self.RELEASES_HIDDEN else 0.0
         self._hidden_since: dict[str, float] = {}   # window name -> when it was hidden
         self._canvas_loaded = True   # the canvas page is in the main window
         self._canvas_live = True     # the main window has a web process at all
@@ -169,6 +92,7 @@ class AppShell:
 
     # -- lifecycle ------------------------------------------------------------------
     def run(self) -> None:
+        self._before_webview()
         import webview
 
         # Started hidden (tray, widgets): an empty page until it is first shown, instead of
@@ -185,7 +109,7 @@ class AppShell:
             height=880,
             min_size=(760, 520),
             hidden=self.start_hidden,
-            background_color="#131312" if system_prefers_dark() else "#f5f4f0",
+            background_color="#131312" if host.session.prefers_dark() else "#f5f4f0",
         )
         self.window.events.closing += self._on_closing
         if self.widgets:
@@ -195,12 +119,8 @@ class AppShell:
         self._start_hotkey()
         if self.release_seconds:
             threading.Thread(target=self._release_loop, name="windows-release", daemon=True).start()
-        if IS_LINUX:
-            icon = resource_path("assistant", "ui", "nova-app.png")
-            webview.start(gui="gtk", icon=str(icon) if icon.exists() else None)
-        else:
-            icon = resource_path("assistant", "ui", "nova.ico")
-            webview.start(gui="edgechromium", icon=str(icon) if icon.exists() else None)
+        icon = resource_path("assistant", "ui", self.ICON)
+        webview.start(gui=self.GUI, icon=str(icon) if icon.exists() else None)
         # webview.start returns once the window is destroyed.
         if self.tray:
             self.tray.stop()
@@ -208,6 +128,56 @@ class AppShell:
             self.hotkey.stop()
         if self.overlay_hotkey:
             self.overlay_hotkey.stop()
+
+    # -- what the system does (host.window) -------------------------------------------------
+    def _before_webview(self) -> None:
+        """Anything needed before pywebview loads its backend."""
+
+    def _end_web_process(self, window) -> None:
+        """Give back the memory of a window's page, where the system lets us."""
+
+    def _move(self, name: str, rect: list[int], focus: bool = False, settle: bool = False) -> None:
+        """Put a widget there, above everything. `settle`: it may still be opening."""
+        raise NotImplementedError
+
+    def _current(self, name: str) -> list[int] | None:
+        """Where a widget is right now, or None when nobody can say."""
+        return None
+
+    def _grab(self, name: str, edge: str | None) -> bool:
+        """The mouse went down on a widget: drag it (or resize it by `edge`) from here."""
+        return False
+
+    def _overlay_visible(self) -> bool:
+        raise NotImplementedError
+
+    def _overlay_ready(self) -> bool:
+        """The overlay's window exists and can be placed."""
+        return True
+
+    def _cover(self, monitor: list[int]) -> None:
+        """Show the overlay over exactly that monitor, focused."""
+        raise NotImplementedError
+
+    def _uncover(self) -> None:
+        """Before the overlay hides."""
+
+    def _to_front(self, window, title: str, above: bool = False) -> None:
+        """Bring a window forward (and keep it there, with `above`)."""
+        raise NotImplementedError
+
+    def _start_tray(self) -> None:
+        raise NotImplementedError
+
+    def _start_hotkey(self) -> None:
+        raise NotImplementedError
+
+    def _close(self, window) -> None:
+        self._end_web_process(window)
+        try:
+            window.destroy()
+        except Exception as exc:
+            log.warning("couldn't close a hidden window: %s", exc)
 
     # -- widgets: the orb, the panel it opens, the mini monitor ---------------------------
     # (title, view). Sizes and places come from widget_layout: small by default, and
@@ -217,8 +187,7 @@ class AppShell:
         "panel": ("Nova - panel", "panel"),
         "monitor": ("Nova - monitor", "monitor"),
     }
-    # Gdk.WindowEdge, by the names the page uses for its resize handles.
-    EDGES = {"nw": 0, "n": 1, "ne": 2, "w": 3, "e": 4, "sw": 5, "s": 6, "se": 7}
+    EDGES = ("nw", "n", "ne", "w", "e", "sw", "s", "se")   # the page's resize handles
 
     def _start_widgets(self) -> None:
         """Create the three small windows. All frameless, transparent and above other
@@ -286,19 +255,19 @@ class AppShell:
                 if window is not None and not self.mini_shown.get(name) and self._hidden_too_long(name, now):
                     self.mini.pop(name, None)
                     self._hidden_since.pop(name, None)
-                    _close(window)
+                    self._close(window)
                     released.append(name)
             overlay = self.overlay
             if overlay is not None and not self._overlay_shown and self._hidden_too_long("overlay", now):
                 self.overlay, self._overlay_full = None, False
                 self._hidden_since.pop("overlay", None)
-                _close(overlay)
+                self._close(overlay)
                 released.append("overlay")
             # The canvas window is what keeps webview.start running: its web process is
             # ended, the window stays. show() loads the canvas into it again.
             if (self.window is not None and not self.visible and self._canvas_live
                     and self._hidden_too_long("canvas", now)):
-                _end_web_process(self.window)
+                self._end_web_process(self.window)
                 self._canvas_loaded = self._canvas_live = False
                 self._hidden_since.pop("canvas", None)
                 released.append("canvas")
@@ -315,12 +284,7 @@ class AppShell:
                 log.warning("couldn't release hidden windows: %s", exc)
 
     def _screen(self) -> tuple[int, int, int, int]:
-        if IS_LINUX:
-            from ..linux.screens import monitors
-
-            found = monitors()
-            if found:
-                return found[0]
+        """The main screen, in the pixels widgets are placed in."""
         try:
             import webview
 
@@ -329,44 +293,13 @@ class AppShell:
         except Exception:
             return 0, 0, 1440, 900
 
-    def _current(self, name: str) -> list[int] | None:
-        """Where GNOME has the window right now (only the compositor knows, on Wayland)."""
-        if not IS_LINUX:
-            return None
-        from ..linux import shell as gnome
-
-        title = self.MINI[name][0]
-        for win in gnome.windows():
-            if win.get("title") == title:
-                return [int(win["x"]), int(win["y"]), int(win["width"]), int(win["height"])]
-        return None
-
     def _rect(self, name: str) -> list[int]:
         orb = self._current("orb") if name == "panel" and self.mini_shown.get("orb") else None
         return self.layout.rect(name, self._screen(), orb=orb)
 
-    def _place(self, name: str, focus: bool = False, rect: list[int] | None = None) -> None:
-        """Where it belongs, above everything. Wayland: only the compositor may do this, so
-        the shell extension does; elsewhere pywebview moves it."""
-        title = self.MINI[name][0]
-        rect = rect or self._rect(name)
-        if IS_LINUX:
-            from ..linux import shell as gnome
-
-            for _ in range(20):   # a window maps a moment after show()
-                if gnome.place(title, rect, above=True, focus=focus):
-                    # GTK finishes mapping it a moment later and may re-centre it then
-                    # (the panel opened in the middle of the screen): place it once more.
-                    time.sleep(0.35)
-                    gnome.place(title, rect, above=True, focus=focus)
-                    return
-                time.sleep(0.1)
-            return
-        window = self.mini.get(name)
-        try:
-            window.move(rect[0], rect[1])
-        except Exception:
-            pass
+    def _place(self, name: str, focus: bool = False) -> None:
+        """Where it belongs, above everything."""
+        self._move(name, self._rect(name), focus=focus, settle=True)
 
     def _place_widgets(self) -> None:
         time.sleep(1.5)
@@ -412,66 +345,12 @@ class AppShell:
 
     # -- called from the widget pages (window.pywebview.api.*) ---------------------------
     def widget_drag(self, name: str) -> bool:
-        """Mouse-down on a widget's handle: GNOME moves the window from here."""
+        """Mouse-down on a widget's handle."""
         return self._grab(name, None)
 
     def widget_resize(self, name: str, edge: str) -> bool:
         """Mouse-down on a resize edge or the corner grip."""
         return self._grab(name, edge) if edge in self.EDGES and name != "orb" else False
-
-    def _grab(self, name: str, edge: str | None) -> bool:
-        window = self.mini.get(name)
-        if window is None or not IS_LINUX:
-            return False
-        from gi.repository import Gdk, GLib, Gtk
-
-        def begin() -> bool:
-            native = window.native
-            stamp = Gtk.get_current_event_time()
-            try:
-                if edge is None:
-                    native.begin_move_drag(1, 0, 0, stamp)
-                else:
-                    native.begin_resize_drag(Gdk.WindowEdge(self.EDGES[edge]), 1, 0, 0, stamp)
-                _release_into_page(native, stamp)
-            except Exception as exc:
-                log.warning("couldn't start dragging the %s: %s", name, exc)
-            return False
-
-        GLib.idle_add(begin)
-        self._settle(name)
-        return True
-
-    def _settle(self, name: str) -> None:
-        """Remember where a drag or resize ends. GNOME holds the mouse during it (the page
-        never sees the button go up), so watch the window until it stops changing."""
-        busy = getattr(self, "_settling", set())
-        self._settling = busy
-        if name in busy:
-            return
-        busy.add(name)
-
-        def watch() -> None:
-            try:
-                time.sleep(0.4)
-                last, still, deadline = None, 0, time.time() + 60
-                while time.time() < deadline:
-                    rect = self._current(name)
-                    if rect is None:
-                        return
-                    still = still + 1 if rect == last else 0
-                    last = rect
-                    if still >= 3:
-                        break
-                    time.sleep(0.25)
-                if last is not None:
-                    self.layout.moved(name, last)
-                    if name == "orb" and self.mini_shown.get("panel"):
-                        self._place("panel")    # the panel follows the orb
-            finally:
-                busy.discard(name)
-
-        threading.Thread(target=watch, name=f"settle-{name}", daemon=True).start()
 
     def widget_nudge(self, name: str, dx: int, dy: int) -> bool:
         """Arrow keys on a widget's handle: move it without the mouse."""
@@ -479,10 +358,7 @@ class AppShell:
 
         rect = self._current(name) or self._rect(name)
         moved = clamp([rect[0] + int(dx), rect[1] + int(dy), rect[2], rect[3]], self._screen())
-        if IS_LINUX:
-            from ..linux import shell as gnome
-
-            gnome.place(self.MINI[name][0], moved, above=True, focus=False)
+        self._move(name, moved)
         self.layout.moved(name, moved)
         if name == "orb" and self.mini_shown.get("panel"):
             threading.Thread(target=self._place, args=("panel",), daemon=True).start()
@@ -502,20 +378,12 @@ class AppShell:
         height = COLLAPSED_HEIGHT if folded else height
         rect = rect or self._rect(name)
         target = [rect[0], rect[1], width, height]
-        if IS_LINUX:
-            from ..linux import shell as gnome
-
-            gnome.place(self.MINI[name][0], target, above=True, focus=False)
-        else:
-            try:
-                self.mini[name].resize(width, height)
-            except Exception:
-                pass
+        self._move(name, target)
         return bool(folded)
 
     def widget_state(self) -> dict:
         return {"monitor": bool(self.mini_shown.get("monitor")), "panel": bool(self.mini_shown.get("panel")),
-                "folded": self.layout.collapsed("monitor"), "native_drag": IS_LINUX}
+                "folded": self.layout.collapsed("monitor"), "native_drag": self.NATIVE_DRAG}
 
     # -- Nova over another app ------------------------------------------------------------
     def summon(self) -> None:
@@ -546,20 +414,12 @@ class AppShell:
         already left its cookie."""
         return f"{self.url.split('#')[0]}#{view}"
 
-    def _overlay_visible(self) -> bool:
-        if self.overlay is None:
-            return False
-        if IS_LINUX:
-            return self._overlay_shown
-        hwnd = _user32().FindWindowW(None, self._overlay_title)
-        return bool(hwnd and ctypes.windll.user32.IsWindowVisible(hwnd))
-
     @property
     def _overlay_title(self) -> str:
         return f"{self.name} - here"
 
-    def _ensure_overlay(self) -> int:
-        """The overlay's window handle, building the window hidden if it isn't there.
+    def _ensure_overlay(self) -> bool:
+        """Is the overlay there to show? Builds its window, hidden, if it isn't.
 
         Built once and then only shown and hidden: a WebView2 window plus the canvas
         take a few seconds to start, which is the hang the hotkey used to cause."""
@@ -572,15 +432,7 @@ class AppShell:
                     self._overlay_title, self._page("overlay"), width=640, height=400,
                     frameless=True, easy_drag=False, on_top=True, hidden=True, background_color="#c5ccc4")
                 self.overlay.events.closed += self._on_overlay_closed
-        if IS_LINUX:
-            return 1   # no handle on Wayland: the shell extension finds it by title
-        deadline = time.monotonic() + 5.0
-        while time.monotonic() < deadline:
-            hwnd = _user32().FindWindowW(None, self._overlay_title)
-            if hwnd:
-                return hwnd
-            time.sleep(0.05)
-        return 0
+        return self._overlay_ready()
 
     def _prewarm_overlay(self) -> None:
         time.sleep(PREWARM_SECONDS)
@@ -594,63 +446,14 @@ class AppShell:
             log.warning("couldn't prepare the overlay: %s", exc)
 
     def _show_overlay(self, monitor: list[int]) -> None:
-        """Cover exactly that monitor, in physical pixels.
-
-        pywebview's x/y/width/height are logical pixels it multiplies by the display
-        scale, so the monitor rectangle (physical, from GetMonitorInfo) came out twice
-        the size on a 200% laptop screen: a 5760x3600 WebView. SetWindowPos takes the
-        rectangle as it is. It goes twice because crossing to a monitor with another
-        DPI makes WinForms rescale the window once it lands there."""
-        hwnd = self._ensure_overlay()
-        if not hwnd:
+        if not self._ensure_overlay():
             raise RuntimeError("the overlay window didn't come up")
-        if IS_LINUX:
-            self._show_overlay_linux(monitor)
-            return
-        from ..screen_context import physical_pixels
-
-        x, y, width, height = (int(v) for v in monitor)
-        user32 = _user32()
-        with physical_pixels():   # the rectangle is in real pixels (screen_context.capture)
-            for _ in range(2):
-                user32.SetWindowPos(hwnd, _HWND_TOPMOST, x, y, width, height, _SWP_NOACTIVATE)
-        self.overlay.show()
-        with physical_pixels():
-            if not user32.SetWindowPos(hwnd, _HWND_TOPMOST, x, y, width, height, 0):
-                log.warning("couldn't place the overlay: error %s", ctypes.get_last_error())
-        user32.SetForegroundWindow(hwnd)
-
-    def _show_overlay_linux(self, monitor: list[int]) -> None:
-        """Cover that monitor and stay above everything. A Wayland window cannot place
-        itself, so the shell extension does it, once the window is mapped. Without the
-        extension it goes fullscreen, which GNOME puts on the monitor it opened on."""
-        from ..linux import shell as gnome
-
-        _reveal(self.overlay)
-        self._overlay_shown = True
-        # Onto the right monitor first, then fullscreen there: a normal window is kept below
-        # GNOME's top bar, which shifted the still it draws by the bar's height.
-        for _ in range(20):   # the window maps a moment after show()
-            if gnome.place(self._overlay_title, monitor, above=True, focus=True):
-                break
-            time.sleep(0.05)
-        try:
-            if not self._overlay_full:
-                self.overlay.toggle_fullscreen()
-                self._overlay_full = True
-        except Exception as exc:
-            log.warning("couldn't make the overlay fullscreen: %s", exc)
-        # GTK's own raise is refused on Wayland (GNOME then shows "Nova - here is ready");
-        # activating it once more after it settles takes focus, which also withdraws that notice.
-        time.sleep(0.4)
-        gnome.place(self._overlay_title, None, above=True, focus=True)
+        self._cover(monitor)
 
     def hide_overlay(self) -> None:
         if self.overlay is not None:
             try:
-                if IS_LINUX and self._overlay_full:
-                    self.overlay.toggle_fullscreen()
-                    self._overlay_full = False
+                self._uncover()
                 self.overlay.hide()
                 self._hidden_since["overlay"] = time.monotonic()
             except Exception:
@@ -712,11 +515,10 @@ class AppShell:
                 min_size=(360, 320),
                 on_top=True,
                 resizable=True,
-                background_color="#131312" if system_prefers_dark() else "#f5f4f0",
+                background_color="#131312" if host.session.prefers_dark() else "#f5f4f0",
             )
             self.reader.events.closed += self._on_reader_closed
-            if IS_LINUX:   # on_top is ignored on Wayland; GNOME keeps it above instead
-                threading.Thread(target=self._raise, args=(f"{self.name} - reader", True), daemon=True).start()
+            self._to_front(self.reader, f"{self.name} - reader", above=True)
         except Exception as exc:
             log.warning("couldn't open the reader window: %s", exc)
             self.reader = None
@@ -771,23 +573,8 @@ class AppShell:
             self._hidden_since.pop("canvas", None)
         _reveal(self.window)
         self.window.restore()
-        if IS_LINUX:
-            # GNOME doesn't let an app raise itself either (it shows "Nova is ready"
-            # instead); the shell extension activates it.
-            threading.Thread(target=self._raise, args=(self.name, False), daemon=True).start()
-        else:
-            # Nudge it to the foreground: Windows won't let background apps steal focus otherwise.
-            self.window.on_top = True
-            self.window.on_top = False
+        self._to_front(self.window, self.name)
         self.visible = True
-
-    def _raise(self, title: str, above: bool) -> None:
-        from ..linux import shell as gnome
-
-        for _ in range(20):
-            if gnome.place(title, None, above=above, focus=True):
-                return
-            time.sleep(0.1)
 
     def hide(self) -> None:
         if self.window:
@@ -811,60 +598,6 @@ class AppShell:
         return False  # cancel the close: keep running in the tray
 
     # -- tray ----------------------------------------------------------------------------
-    def _start_tray(self) -> None:
-        if IS_LINUX:
-            self._start_linux_tray()
-            return
-        try:
-            import pystray
-        except (ImportError, ValueError):   # ValueError: pystray found no usable backend
-            self.app.bus.log("pystray not installed: no tray icon.", "warn")
-            return
-
-        app = self.app
-        menu = pystray.Menu(
-            pystray.MenuItem("Show canvas", lambda: self.show(), default=True),
-            pystray.MenuItem("Mute microphone", lambda: self._toggle_mute(),
-                             checked=lambda item: bool(app.mic and app.mic.muted.is_set()),
-                             enabled=lambda item: app.mic is not None),
-            pystray.MenuItem(lambda item: f"Cancel {len(app.runner.active)} tasks" if len(app.runner.active) > 1
-                             else "Cancel task",
-                             lambda: app.cancel_task(), enabled=lambda item: app.runner.running),
-            pystray.Menu.SEPARATOR,
-            pystray.MenuItem(f"Quit {self.name}", lambda: app.quit()),
-        )
-        self.tray = pystray.Icon("nova", make_image("idle"), f"{self.name}: starting", menu)
-        self.tray.run_detached()
-        for topic in ("status", "agent"):
-            app.bus.subscribe(topic, self._on_bus_event)
-
-    def _start_linux_tray(self) -> None:
-        from ..linux.tray import SEPARATOR, MenuItem, Tray
-
-        app = self.app
-        widgets = [
-            MenuItem("Open the task panel", lambda: self.window_action("panel", "show")),
-            MenuItem(lambda item: "Hide the monitor" if self.mini_shown.get("monitor") else "Show the monitor",
-                     lambda: self.window_action("monitor")),
-        ] if self.mini else []
-        items = [
-            MenuItem("Show canvas", lambda: self.show(), default=True),
-            *widgets,
-            MenuItem("Mute microphone", lambda: self._toggle_mute(),
-                     checked=lambda item: bool(app.mic and app.mic.muted.is_set()),
-                     enabled=lambda item: app.mic is not None),
-            MenuItem(lambda item: f"Cancel {len(app.runner.active)} tasks" if len(app.runner.active) > 1
-                     else "Cancel task", lambda: app.cancel_task(), enabled=lambda item: app.runner.running),
-            SEPARATOR,
-            MenuItem(f"Quit {self.name}", lambda: app.quit()),
-        ]
-        self.tray = Tray("nova", make_image("idle"), f"{self.name}: starting", items)
-        self.tray.run_detached()
-        if not self.tray.visible:
-            app.bus.log("No tray area to show Nova's icon in (GNOME's AppIndicator extension is off).", "warn")
-        for topic in ("status", "agent"):
-            app.bus.subscribe(topic, self._on_bus_event)
-
     def _toggle_mute(self) -> None:
         self.app.toggle_mute()
         self._refresh_icon()
@@ -886,46 +619,3 @@ class AppShell:
         label = "muted" if muted else ("working on a task" if app.runner.running else state)
         self.tray.icon = make_image(state, muted=muted)
         self.tray.title = f"{self.name}: {label}"
-
-    # -- hotkey ---------------------------------------------------------------------------
-    def _start_hotkey(self) -> None:
-        if IS_LINUX:
-            self._start_linux_hotkeys()
-            return
-        combo = self.app.settings.ui.hotkey
-        if not combo:
-            return
-        self.hotkey = GlobalHotkey(combo, self.toggle)
-        if self.hotkey.start():
-            self.app.bus.log(f"Press {combo} to show or hide the canvas.")
-        else:
-            self.app.bus.log(f"Couldn't register hotkey {combo} (in use or invalid).", "warn")
-        summon = getattr(self.app.settings.ui, "overlay_hotkey", "")
-        if summon:
-            self.overlay_hotkey = GlobalHotkey(summon, lambda: threading.Thread(target=self.summon, daemon=True).start())
-            if self.overlay_hotkey.start():
-                threading.Thread(target=self._prewarm_overlay, name="overlay-prewarm", daemon=True).start()
-                self.app.bus.log(f"Press {summon} to ask Nova about whatever is on your screen.")
-            else:
-                self.app.bus.log(f"Couldn't register hotkey {summon} (in use or invalid).", "warn")
-
-    def _start_linux_hotkeys(self) -> None:
-        """GNOME custom shortcuts that POST to this server (assistant/linux/hotkeys.py)."""
-        from ..linux import hotkeys
-        from ..paths import APP_DIR
-
-        server = getattr(self.app, "server", None)
-        if server is None:
-            return
-        server.hotkeys["toggle"] = self.toggle
-        server.hotkeys["summon"] = lambda: threading.Thread(target=self.summon, daemon=True).start()
-        ui = self.app.settings.ui
-        token_file = APP_DIR / getattr(ui, "token_file", "data/nova_token")
-        try:
-            for note in hotkeys.install(self.app.settings, int(ui.web_port), token_file):
-                self.app.bus.log(f"Shortcut {note}.")
-        except Exception as exc:
-            self.app.bus.log(f"Couldn't set Nova's GNOME shortcuts: {exc}", "warn")
-            return
-        if getattr(ui, "overlay_hotkey", ""):
-            threading.Thread(target=self._prewarm_overlay, name="overlay-prewarm", daemon=True).start()

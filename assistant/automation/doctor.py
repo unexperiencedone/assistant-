@@ -21,20 +21,19 @@ from __future__ import annotations
 import os
 import re
 import shutil
-import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from .macros import STEP_LABELS, Macro, MacroRunner, load_macros
+from .. import host
+from .macros import STEP_LABELS, Macro, MacroRunner, load_all, load_macros
 from .outcome import proves_itself
 
-WINDOWS_ONLY = re.compile(r"^(?:shell:|ms-settings:|ms-|%\w+%)|\\\\|\.exe\b|\.cmd\b", re.I)
 SPOTIFY_SEARCH = re.compile(r"^spotify:search:", re.I)
 CONTROL_STEPS = {"click", "read", "wait_value", "type"}
 # What the live run must never do on its own.
 NEVER_LIVE = {"phone"}
-EXAMPLES = {"query": "lofi beats", "song": "lofi beats", "topic": "technology", "app": "gnome-calculator",
+EXAMPLES = {"query": "lofi beats", "song": "lofi beats", "topic": "technology", "app": host.apps.EXAMPLE_APP,
             "folder": "Assistant", "site": "wikipedia.org"}
 
 
@@ -71,22 +70,20 @@ def static(macro: Macro) -> list[str]:
         if kind not in STEP_LABELS:
             found.append(f"step {index}: '{kind}' is not a step the runner knows")
         for value in _targets(step):
-            if WINDOWS_ONLY.search(value):
-                found.append(f"step {index}: {value!r} is a Windows path or link")
-            if SPOTIFY_SEARCH.search(value) and sys.platform.startswith("linux"):
-                found.append(f"step {index}: Spotify's Linux client ignores {value.split('{')[0]}... links")
+            foreign = host.apps.foreign_target(value)
+            if foreign:
+                found.append(f"step {index}: {value!r} {foreign}")
+            if SPOTIFY_SEARCH.search(value) and not host.apps.SPOTIFY_SEARCH_LINKS:
+                found.append(f"step {index}: Spotify ignores {value.split('{')[0]}... links here")
         if kind == "open" and step.get("program"):
             program = os.path.expandvars(str(step["program"]))
             if not (shutil.which(program) or Path(program).exists()):
                 found.append(f"step {index}: the program {program!r} is not installed here")
-        if kind == "keys" and sys.platform.startswith("linux"):
-            from ..linux import keys
-
+        if kind == "keys":
             spec = re.sub(r"\{(\w+)\}", lambda m: m.group(0) if m.group(1).isupper() else "x", str(step.get("keys", "")))
-            try:
-                keys.parse(spec)
-            except Exception as exc:
-                found.append(f"step {index}: the keys {step.get('keys')!r} don't parse on Linux ({exc})")
+            wrong = host.desktop.keys_problem(spec)
+            if wrong:
+                found.append(f"step {index}: the keys {step.get('keys')!r} don't parse here ({wrong})")
     homes = [macro.path.parent, macro.path.parent.parent] if macro.path.parent.name == "pending" else [macro.path.parent]
     if macro.fallback and not any((home / f"{macro.fallback}.toml").exists() for home in homes):
         found.append(f"its fallback {macro.fallback}.toml doesn't exist")
@@ -188,7 +185,7 @@ def main(argv: list[str], folder: Path) -> int:
             extension.BRIDGE = extension.RemoteBridge()
         runner = MacroRunner(EventBus(), open_app=lambda n: local.open(n, kind="app").ok,
                              say=lambda text: print(f"    says: {text}"))
-    reports = examine(load_macros(folder), args.name, args.live, runner)
+    reports = examine(load_macros(folder) if args.pending else load_all(folder), args.name, args.live, runner)
     for report in reports:
         mark = "ok " if report.clean else "!! "
         print(f"{mark}{report.stem}  ({report.name})")

@@ -146,7 +146,7 @@ def score(lines: list[dict[str, Any]], catalogue: Catalogue, macros: list, sites
 # -- `nova commands eval`: the model lines, against the live free model -----------------------
 def main(argv: list[str]) -> int:
     from ..agents import keypool
-    from ..automation.macros import load_macros
+    from ..automation.macros import load_all
     from ..config import load_settings
     from . import load
     from .model import parse_by_model
@@ -185,7 +185,7 @@ def main(argv: list[str]) -> int:
     if misses:
         print("misses:")
         print("\n".join(misses))
-    offline_hits, offline_total, _ = score(load_lines(), catalogue, load_macros(settings.base_dir / "automations"),
+    offline_hits, offline_total, _ = score(load_lines(), catalogue, load_all(settings.base_dir / "automations"),
                                            settings.commands.sites, ("strict", "rules"))
     print(f"strict and rules lines, offline: {offline_hits}/{offline_total}")
     return 0 if hits / max(1, len(lines)) >= 0.9 else 1

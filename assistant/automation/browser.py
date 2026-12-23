@@ -2,7 +2,7 @@
 
 Chrome is preferred because it is the browser you actually use; Edge is the fallback
 when Chrome isn't installed. Either is started once with a DevTools port and a
-dedicated Nova profile (%LOCALAPPDATA%\\Nova\\browser-profile), Playwright attaches
+dedicated Nova profile (host.apps.BROWSER_PROFILE), Playwright attaches
 over CDP, acts, and detaches: the window stays open afterwards like a normal browser.
 
 **Why a separate profile rather than your own.** Modern Chrome refuses to enable the
@@ -23,13 +23,13 @@ Browser from one thread (the automation runner does).
 from __future__ import annotations
 
 import logging
-import os
 import re
 import subprocess
 import threading
 import time
 import urllib.request
-from pathlib import Path
+
+from .. import host
 
 log = logging.getLogger("nova.browser")
 
@@ -37,21 +37,6 @@ log = logging.getLogger("nova.browser")
 # and automations can act on any page it can reach. Not for multi-user or remote use.
 
 CDP_PORT = 9333
-# Chrome first: it is the browser actually in use here. Edge is the fallback, since it
-# is on every Windows machine and speaks the same DevTools protocol.
-BROWSER_CANDIDATES = [
-    Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Google/Chrome/Application/chrome.exe",
-    Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")) / "Google/Chrome/Application/chrome.exe",
-    Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "Google/Chrome/Application/chrome.exe",
-    Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")) / "Microsoft/Edge/Application/msedge.exe",
-    Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Microsoft/Edge/Application/msedge.exe",
-    # Linux. A separate profile (below), so it never fights the owner's running Chrome.
-    Path("/usr/bin/google-chrome"), Path("/usr/bin/google-chrome-stable"),
-    Path("/usr/bin/chromium"), Path("/snap/bin/chromium"),
-]
-PROFILE_DIR = (Path(os.environ.get("LOCALAPPDATA", Path.home())) / "Nova" / "browser-profile" if os.name == "nt"
-               else Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share")) / "nova" / "browser-profile")
-
 
 class BrowserError(RuntimeError):
     pass
@@ -66,16 +51,16 @@ def _cdp_ready() -> bool:
 
 
 def _launch_browser() -> None:
-    exe = next((p for p in BROWSER_CANDIDATES if p.exists()), None)
+    exe = next((p for p in host.apps.BROWSERS if p.exists()), None)
     if not exe:
         raise BrowserError("Neither Chrome nor Edge could be found.")
-    PROFILE_DIR.mkdir(parents=True, exist_ok=True)
-    flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0
+    profile = host.apps.BROWSER_PROFILE
+    profile.mkdir(parents=True, exist_ok=True)
     subprocess.Popen(
-        [str(exe), f"--remote-debugging-port={CDP_PORT}", f"--user-data-dir={PROFILE_DIR}",
+        [str(exe), f"--remote-debugging-port={CDP_PORT}", f"--user-data-dir={profile}",
          "--no-first-run", "--no-default-browser-check", "about:blank"],
-        creationflags=flags, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-        start_new_session=os.name != "nt",   # outlives a `nova macro run` shell
+        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        **host.process.DETACHED,   # outlives a `nova macro run` shell
     )
     deadline = time.time() + 20
     while not _cdp_ready():

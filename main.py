@@ -16,7 +16,7 @@
     python main.py delivery [days]       # are delivery tags used and performed? (persona/tagcheck.py)
     python main.py voice-check          # is this still the same Nova? (assistant/persona/drift.py)
     python main.py autostart install|remove|status
-    python main.py linux setup|status|install-root|root <action>   # GNOME wiring (docs/linux.md)
+    python main.py linux setup|status|install-root|root <action>   # GNOME wiring (linux/NOTES.md)
     python main.py permissions [list] | on|ask|off <name>          # what Nova may do here
 
 Works from any folder, from `python -m assistant`, and as the packaged Nova.exe / nova-cli.exe.
@@ -31,27 +31,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # importable from any working directory
 
-if sys.platform.startswith("linux"):
-    # Nova reads other apps' accessibility trees (assistant/linux/a11y.py) from worker
-    # threads. GTK's own bridge, loaded for Nova's window, would use the same libatspi
-    # connection from the main thread, and libatspi is not thread-safe: the overlay's first
-    # probe aborted the process ("dbind-ERROR: Couldn't connect to accessibility bus").
-    # Nothing needs to read Nova's own windows that way, so GTK's bridge stays out.
-    # Only for Nova itself: every app Nova starts must get these back off, or it starts
-    # with accessibility switched off and Nova cannot click inside it (assistant/paths.py
-    # child_env; GNOME Calculator opened by an automation had no tree, 2026-11-14).
-    _hidden = [name for name, value in (("NO_AT_BRIDGE", "1"), ("GTK_A11Y", "none")) if name not in os.environ]
-    for _name, _value in (("NO_AT_BRIDGE", "1"), ("GTK_A11Y", "none")):
-        os.environ.setdefault(_name, _value)
-    os.environ["NOVA_SELF_ONLY_ENV"] = ",".join(_hidden)
-    # Started at login by systemd, or from the app grid, Nova gets the session's PATH,
-    # which lacks ~/.local/bin until a login shell adds it: `claude` lives there, so every
-    # Claude turn failed with "I can't find the Claude Code command 'claude'".
-    _path = os.environ.get("PATH", "").split(os.pathsep)
-    for _extra in (Path.home() / ".local" / "bin", Path.home() / "bin"):
-        if _extra.is_dir() and str(_extra) not in _path:
-            _path.insert(0, str(_extra))
-    os.environ["PATH"] = os.pathsep.join(p for p in _path if p)
+from assistant import host  # noqa: E402  (what this system needs, before any other import)
+
+host.about.prepare()
 
 # Numpy's OpenBLAS starts one thread per core (20 here) on its first matrix product and
 # keeps them spinning between calls. The voiceprint's filterbank does one per piece of
@@ -70,13 +52,9 @@ if _mine:
 def _ensure_output_streams() -> Path | None:
     """A windowed .exe (or pythonw) has no console: send output to a log file instead."""
     if sys.stdout is not None and sys.stderr is not None:
-        if sys.platform == "win32":
-            sys.stdout.reconfigure(encoding="utf-8")  # rich symbols on older consoles
+        host.about.fix_console()
         return None
-    if sys.platform.startswith("linux"):   # the XDG state dir: ~/.local/state/nova/nova.log
-        log_dir = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state") / "nova"
-    else:
-        log_dir = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "Nova"
+    log_dir = host.about.log_dir()
     log_dir.mkdir(parents=True, exist_ok=True)
     log_path = log_dir / "nova.log"
     stream = open(log_path, "a", encoding="utf-8", buffering=1)
@@ -169,17 +147,24 @@ def main(argv: list[str] | None = None) -> int:
 
         return memory_main(argv[1:])
     if argv and argv[0] == "driver":
-        from assistant.driver.__main__ import main as driver_main
-
-        return driver_main(argv[1:])
+        if not host.has("terminal"):
+            print(f"The terminal driver isn't built for {host.NAMES[host.NAME]} yet.")
+            return 2
+        return host.module("driver.__main__").main(argv[1:])
     if argv and argv[0] == "schedule":
         from assistant.schedule.__main__ import main as schedule_main
 
         return schedule_main(argv[1:])
-    if argv and argv[0] == "linux":
-        from assistant.linux.setup import main as linux_main
+    if argv and argv[0] == "features":
+        from assistant import platforms
 
-        return linux_main(argv[1:])
+        print(platforms.markdown() if "--markdown" in argv else platforms.table())
+        return 0
+    if argv and argv[0] == "linux":
+        if host.NAME != "linux":
+            print("`linux` sets up GNOME; there is nothing to set up on this system.")
+            return 2
+        return host.module("setup").main(argv[1:])
     if argv and argv[0] == "permissions":
         from assistant.permissions import main as permissions_main
 
@@ -252,7 +237,6 @@ def main(argv: list[str] | None = None) -> int:
 
     args = parse_args(argv)
     from assistant.config import load_settings
-    from assistant.ui.win32 import acquire_single_instance
 
     settings = load_settings(args.config)
     if args.mode:
@@ -268,27 +252,19 @@ def main(argv: list[str] | None = None) -> int:
     if args.no_dashboard or log_path:
         settings.ui.terminal_dashboard = False
 
-    if not args.text and not acquire_single_instance():
+    if not args.text and not host.session.acquire_single_instance():
         # Nova is already running (e.g. started at logon): show it instead of starting a second copy.
         _bring_existing_instance_forward(settings.ui.web_port)
         print("Nova is already running; brought its window forward.")
         return 0
 
-    if sys.platform.startswith("linux"):
-        # Connect to the accessibility bus here, on the main thread, before any worker thread
-        # or GTK starts. The activity collector's first probe from its own thread, racing
-        # GTK's start-up on the main thread, aborted the whole process (a libatspi g_error
-        # can't be caught) a few seconds after the window opened.
-        from assistant.linux import a11y
-
-        a11y.atspi()
+    host.about.before_threads()
 
     from assistant.app import VoiceAssistant
-    from assistant.ui import identity
 
     # Before any window: the taskbar and notifications say Nova, not Python 3.11.
-    identity.set_app_id()
-    identity.ensure_shortcut()
+    host.identity.set_app_id()
+    host.identity.ensure_entry()
 
     assistant = VoiceAssistant(settings, text_mode=args.text)
     assistant.run()

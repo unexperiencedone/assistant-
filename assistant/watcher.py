@@ -148,7 +148,7 @@ class Watcher:
         self._announce()
 
     def _on_terminal(self, event: Event) -> None:
-        """A command the online brain ran through the terminal (assistant/driver/hand.py)
+        """A command the online brain ran through the terminal (host.driver.Terminal)
         has ended: mark the job's command with how, while it is still on screen."""
         data = event.data
         decision, code = str(data.get("decision") or ""), data.get("exit_code")

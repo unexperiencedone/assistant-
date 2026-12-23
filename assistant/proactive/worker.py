@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from ..agents.stall import StallWatch
-from ..driver.policy import mentions_secret
+from ..secrets_guard import mentions_secret
 from ..publish.projects import SECRETISH, SKIP_DIRS
 from ..secrets_guard import scrub
 

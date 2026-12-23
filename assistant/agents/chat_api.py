@@ -36,6 +36,7 @@ from typing import Any, Callable, Iterable
 from ..research import reply_of
 from ..understanding import GOAL_NOTE
 from ..config import ChatAgentSettings
+from .. import host
 from . import keypool
 from . import tools as tool_registry
 from .garble import garbled
@@ -109,31 +110,9 @@ RESEARCH_RULE = (
     "\n- If a tool fails in a way that leaves you unable to finish at all, hand the whole request to "
     "delegate_to_claude rather than reporting a dead end.")
 
-# With a terminal (assistant/driver), work on the machine is the brain's own job; Claude is
-# kept for code and for what the terminal could not finish (roadmap J3).
-TERMINAL_RULE = (
-    "\n- A tool that does the job comes before run_command: open_item opens any app, file or folder (by name "
-    "or full path; never xdg-open), find_items finds files and folders, browse_open opens a web page or a "
-    "local file in Chrome. One answer from a tool is the answer; don't redo it with a command."
-    "\n- A detail with an obvious default is not a question: \"open the news\" opens the owner's usual news "
-    "site or a Google News search for the topic, \"in the browser\" means Chrome. Do it and say which you "
-    "used; ask only when no choice is sensible."
-    "\n- Looking for something of the owner's: find_items first, then at most two bounded `find` commands "
-    "(a named folder, -maxdepth 3). Not found: say so and ask where it is, never sweep the whole disk. Never run "
-    "the same command again with only a number or path changed; write one command that covers them all."
-    "\n- Anything on this machine that no specific tool covers (media, volume, settings, network, apps, "
-    "windows, files, services, a config value, git status): do it yourself with run_command, one command "
-    "at a time, reading each result, and check that it worked before you say so. It is fast and free. "
-    "If the owner says no to a command, don't retry it; say what you didn't do."
-    "\n- When run_command finished a general, repeatable kind of request (not a one-off, not small talk), end "
-    "your reply with a hidden tag on its own line: [[TASK: task_type]], a short snake_case name for the kind "
-    "of request (\"set_volume\", \"wifi_status\"), not its details. It is stripped before anything is said; "
-    "once a kind repeats, the commands that worked become an instant automation.")
-
-
 def with_terminal(rule: str) -> str:
     """The delegate rule for a brain that has run_command: commands are no longer Claude's."""
-    return TERMINAL_RULE + rule.replace("Coding, editing or creating files, running commands, git, or a job "
+    return host.driver.TERMINAL_RULE + rule.replace("Coding, editing or creating files, running commands, git, or a job "
                                         "that needs several careful steps", "Writing or changing code, or a "
                                         "job run_command could not finish").replace(
         "Coding, editing or creating files, running commands, git, or a job that needs several careful "

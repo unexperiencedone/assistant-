@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from .automation.macros import load_all
 from .paths import APP_DIR
 
 SKIP = {"node_modules", ".git", ".venv", "__pycache__", "canvas_dist", "dist", "build"}
@@ -46,7 +47,7 @@ def collect(root: Path | None = None) -> dict[str, int]:
         "frontend_files": len(frontend),
         "frontend_lines": _lines(frontend),
         "test_files": len([p for p in tests if p.name.startswith("test_")]),
-        "automations": len(list((root / "automations").glob("*.toml"))),
+        "automations": len(load_all(root / "automations")),
         "docs": len(list((root / "docs").glob("*.md"))),
     }
 

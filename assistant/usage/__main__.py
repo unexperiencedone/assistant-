@@ -18,7 +18,7 @@ from pathlib import Path
 
 
 def main(argv: list[str]) -> int:
-    from ..automation.macros import load_macros
+    from ..automation.macros import load_all
     from ..config import load_settings
     from . import backfill, report
     from .ledger import UsageLedger
@@ -38,7 +38,7 @@ def main(argv: list[str]) -> int:
     ledger = UsageLedger(under_base(settings.usage.db_path))
     backfill.run(ledger, under_base(settings.sessions.folder), settings.base_dir / "data" / "routes.json")
     folder = under_base(settings.automations.folder)
-    macros = load_macros(folder) if folder.is_dir() else []
+    macros = load_all(folder) if folder.is_dir() else []
     aliases = {m.name: m.path.stem for m in macros}
     summary = report.summary(ledger, None if args.all else args.days, aliases, set(aliases.values()))
     print(json.dumps(summary, indent=1, default=str) if args.json else report.text(summary))

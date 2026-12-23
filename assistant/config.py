@@ -88,7 +88,7 @@ class VoiceSettings:
     rate: int = 0
     volume: int = 100
     voice_contains: str = ""
-    # Linux's local voice (assistant/linux/voices.py): a Piper model name, downloaded once
+    # Linux's local voice (linux/nova_linux/voices.py): a Piper model name, downloaded once
     # into data/models/piper, or "spd" for speech-dispatcher. SAPI plays this part on Windows.
     local_voice: str = "en_US-lessac-medium"
     # Fish Audio S2.1 (assistant/audio/fish.py). The key lives in .env, never here.
@@ -243,7 +243,7 @@ class UISettings:
     # browser: canvas in your browser | window: native app window | tray: start hidden in the tray
     # widgets: no dashboard at start -- a floating Nova button, a small panel it opens with
     #          your requests and the facts that go with them, and a mini monitor of what Nova
-    #          is doing; the full canvas stays one shortcut away (ui/shell.py, docs/linux.md)
+    #          is doing; the full canvas stays one shortcut away (ui/shell.py, linux/NOTES.md)
     mode: str = "browser"
     orb: bool = True        # widgets mode: the floating Nova button
     monitor: bool = True    # widgets mode: the mini monitor, shown at start (hide it any time)
@@ -302,10 +302,10 @@ class VoiceIdSettings:
 
 @dataclass
 class LadderSettings:
-    """Fallback ladders (ladders.toml): the order to try things in, per kind of request,
+    """Fallback ladders (linux/ladders.toml or windows/ladders.toml): the order to try things in, per kind of request,
     added to a matching request with what has worked before (data/ladders.json)."""
     enabled: bool = True
-    file: str = "ladders.toml"
+    file: str = ""               # empty: this system's own
     memory: str = "data/ladders.json"
 
 
@@ -665,11 +665,11 @@ class OrchestrateSettings:
 
 @dataclass
 class DriverSettings:
-    """The terminal driver (assistant/driver/, roadmap J1): an online brain running bash
-    commands, each one checked by driver/policy.py first."""
+    """The terminal driver (host.driver, roadmap J1): an online brain running shell
+    commands, each one checked by its policy first."""
     enabled: bool = True         # the online brains get run_command / toml_get / toml_set inside Nova
     write_roots: list[str] = field(default_factory=list)  # folders Nova's brains may write without asking (/tmp always)
-    auto: bool = True            # inside Nova: run everything except deletes and code writes (driver/policy.py)
+    auto: bool = True            # inside Nova: run everything except deletes and code writes (its policy)
     brain: str = "nvidia"        # `nova driver`'s brain; Groq's server rejects some of gpt-oss's tool calls
     max_steps: int = 25          # brain calls per task
     step_timeout: float = 60.0   # seconds one command may run; past it the shell is restarted

@@ -20,12 +20,12 @@ list, which is saved to Documents\\Nova Brainstorms and put on screen.
 
 from __future__ import annotations
 
-import os
 import re
 import time
 from dataclasses import dataclass
 from pathlib import Path
 
+from . import host
 from .persona import delivery
 
 IDLE_MINUTES = 15        # a mode nobody has spoken in for this long ends quietly
@@ -123,10 +123,7 @@ def opening(mode: TalkMode) -> str:
 
 def recap_folder() -> Path:
     """Documents\\Nova Brainstorms, next to the Word documents Nova writes."""
-    docs = Path(os.path.expandvars(r"%USERPROFILE%\OneDrive\Documents"))
-    if not docs.is_dir():
-        docs = Path.home() / "Documents"
-    return docs / "Nova Brainstorms"
+    return host.session.folder("DOCUMENTS") / "Nova Brainstorms"
 
 
 def save_recap(markdown: str, topic: str, folder: Path | None = None) -> Path:

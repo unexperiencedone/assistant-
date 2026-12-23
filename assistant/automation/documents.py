@@ -1,7 +1,7 @@
 """Local documents as text: PDF (pdftotext), Word (.docx), or plain text.
 
 One reader with one guard, shared by the read_file tool and the research pipeline:
-inside the home folder only, never a secret file (AGENTS.md section 9), never a binary
+inside the home folder only, never a secret file (section 9 of the system's AGENTS.md), never a binary
 dumped as text. `text_of` raises DocumentError with a sentence a model can act on.
 """
 

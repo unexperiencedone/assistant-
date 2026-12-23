@@ -1,7 +1,7 @@
 """The probe: which window is in front, and whether you are still here.
 
-Windows hands both of these over for free (on Linux, GNOME does: see below) — the foreground window's title and owning
-process, and how long since the last keyboard or mouse input. That is the whole of
+The system hands both of these over (assistant/host.py: screens, session): the title and
+program of the window in front, and how long since the last keyboard or mouse input. That is the whole of
 what is collected: no contents, no keystrokes, no pixels. A screenshot only ever
 happens when you ask for one, somewhere else entirely.
 
@@ -11,86 +11,22 @@ nothing at all while the assistant is not watching.
 
 from __future__ import annotations
 
-import ctypes
-import sys
 import threading
 import time
 from typing import Any, Callable
 
+from .. import host
 from .collapse import app_name, classify, context_of
 
-IS_WINDOWS = sys.platform == "win32"
-PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+
+def idle_seconds() -> float:
+    """Seconds since the last keyboard or mouse input, system-wide."""
+    return host.session.idle_seconds()
 
 
-if IS_WINDOWS:
-    from ctypes import wintypes
-
-    _user32 = ctypes.windll.user32
-    _kernel32 = ctypes.windll.kernel32
-
-    class _LASTINPUTINFO(ctypes.Structure):
-        _fields_ = [("cbSize", wintypes.UINT), ("dwTime", wintypes.DWORD)]
-
-    def idle_seconds() -> float:
-        """Seconds since the last keyboard or mouse input, system-wide."""
-        info = _LASTINPUTINFO()
-        info.cbSize = ctypes.sizeof(info)
-        if not _user32.GetLastInputInfo(ctypes.byref(info)):
-            return 0.0
-        return max(0.0, (_kernel32.GetTickCount() - info.dwTime) / 1000.0)
-
-    def _process_name(pid: int) -> str:
-        handle = _kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
-        if not handle:
-            return ""
-        try:
-            size = wintypes.DWORD(260)
-            buffer = ctypes.create_unicode_buffer(size.value)
-            if not _kernel32.QueryFullProcessImageNameW(handle, 0, buffer, ctypes.byref(size)):
-                return ""
-            return buffer.value.rsplit("\\", 1)[-1]
-        finally:
-            _kernel32.CloseHandle(handle)
-
-    def foreground() -> tuple[str, str] | None:
-        """(process name, window title) for the window in front, or None."""
-        hwnd = _user32.GetForegroundWindow()
-        if not hwnd:
-            return None
-        length = _user32.GetWindowTextLengthW(hwnd)
-        buffer = ctypes.create_unicode_buffer(length + 1)
-        _user32.GetWindowTextW(hwnd, buffer, length + 1)
-        pid = wintypes.DWORD()
-        _user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
-        return _process_name(pid.value), buffer.value
-
-elif sys.platform.startswith("linux"):
-    # Wayland tells an ordinary app neither of these. Idle time comes from Mutter's own
-    # IdleMonitor; the window in front from Nova's GNOME Shell extension, or from AT-SPI's
-    # "active" window when the extension isn't enabled (assistant/linux/).
-    from ..linux.session import idle_seconds  # noqa: F401  (re-exported)
-
-    def foreground() -> tuple[str, str] | None:
-        """(program name, window title) for the window in front, or None."""
-        from ..linux import a11y, shell
-
-        front = shell.focused()
-        if front:
-            process = a11y.process_name(int(front.get("pid") or 0)) or str(front.get("wm_class", "")).lower()
-            return process, str(front.get("title", ""))
-        found = a11y.active_frame()
-        if not found:
-            return None
-        app, frame = found
-        return a11y.process_name(a11y.pid_of(app)) or a11y.name(app).lower(), a11y.name(frame)
-
-else:  # the collector simply never sees anything to record elsewhere
-    def idle_seconds() -> float:
-        return 0.0
-
-    def foreground() -> tuple[str, str] | None:
-        return None
+def foreground() -> tuple[str, str] | None:
+    """(program name, window title) for the window in front, or None."""
+    return host.screens.foreground()
 
 
 def sample(idle_after: float, spot: Callable[[str, str, str], str] | None = None) -> dict[str, Any]:
@@ -151,14 +87,9 @@ class Collector:
         if self.running:
             return
         self._stop.clear()
-        self._pushed = None
-        if sys.platform.startswith("linux"):
-            # Nova's shell extension says the instant focus moves; the poll below then only
-            # has to notice idleness and keep the open stretch's end current.
-            from ..linux import shell
-
-            if shell.available():
-                self._pushed = shell.subscribe_focus(lambda _window: self._observe_soon())
+        # Where the system says the instant focus moves, the poll below only has to notice
+        # idleness and keep the open stretch's end current.
+        self._pushed = host.screens.on_focus_change(self._observe_soon)
         self._thread = threading.Thread(target=self._run, name="awareness", daemon=True)
         self._thread.start()
 

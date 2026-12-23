@@ -259,9 +259,10 @@ creator_threshold = 0.5
 # Fallback ladders: for each kind of request (click, open, find a file, fill a form,
 # mail, research, plan, write...), the order to try things in. The matching one goes in
 # front of the request, with what has worked on that site or app before, so a model
-# moves to the next approach instead of retrying a wrong one. Edit ladders.toml freely.
+# moves to the next approach instead of retrying a wrong one. Each system has its
+# own file, linux/ladders.toml and windows/ladders.toml: edit it freely.
 enabled = true
-file = "ladders.toml"
+file = ""             # empty: this system's own file; or a path to yours
 memory = "data/ladders.json"
 
 [usage]
@@ -296,7 +297,7 @@ ask_min_seconds = 123   # ...or simply take this long (2 min 3 s). Quicker than 
 
 [ui]
 # browser: live canvas in your browser | window: native app window | tray: start hidden in the tray
-mode = "widgets"               # Linux: floating Nova button + task panel + mini monitor (docs/linux.md)
+mode = "widgets"               # Linux: floating Nova button + task panel + mini monitor (linux/NOTES.md)
 hotkey = "ctrl+alt+n"          # shows/hides the canvas window (window and tray modes)
 overlay_hotkey = "ctrl+alt+h"   # "help me here": Nova over any app, reads your selection, answers in place (ctrl+alt+space is taken here)
 monitor_hotkey = "ctrl+alt+m"  # widgets mode: show or hide the mini monitor
@@ -589,7 +590,7 @@ sim_slot = 0
 
 [driver]
 # The terminal driver: `nova driver "<task>"` hands a task to an online brain that works
-# through bash, one checked command at a time (assistant/driver/, docs/driver.md).
+# through bash, one checked command at a time (linux/nova_linux/driver/, docs/driver.md; Linux only for now).
 enabled = true       # Nova's online brains get a terminal (run_command); every command checked, risky ones asked by voice
 write_roots = []     # folders they may write in without asking (/tmp always); everything else is asked
 auto = true          # true: only deleting, writing code, sending, logging out and scripts are asked; false: anything unknown is asked

@@ -14,7 +14,6 @@ from assistant import intents, understanding
 from assistant.agents import items, tools
 from assistant.ambient.news import _topic_pattern
 from assistant.controller import Controller
-from assistant.driver.policy import Policy, reads_only, split_outside_quotes
 
 
 class MadeAndOpened(unittest.TestCase):
@@ -27,14 +26,6 @@ class MadeAndOpened(unittest.TestCase):
         patcher = mock.patch.object(Path, "home", return_value=self.home)
         patcher.start()
         self.addCleanup(patcher.stop)
-
-    def test_a_clone_names_its_folder(self):
-        found = items.from_command("cd ~/Downloads && git clone https://github.com/x/STRIVER-DSA-NOTES.git", "/h")
-        self.assertEqual(found, [("made", str(Path("~/Downloads/STRIVER-DSA-NOTES").expanduser()))])
-
-    def test_redirects_mkdir_and_open(self):
-        found = items.from_command("mkdir out && echo hi > out/a.txt 2>/dev/null; xdg-open out", "/w")
-        self.assertEqual(found, [("made", "/w/out"), ("made", "/w/out/a.txt"), ("opened", "/w/out")])
 
     def test_on_disk_finds_an_unindexed_folder_by_loose_name(self):
         self.assertEqual(items.on_disk("striver dsa notes", "folder"), self.home / "Downloads" / "STRIVER-DSA-NOTES")
@@ -98,17 +89,6 @@ class NewsTopics(unittest.TestCase):
         self.assertTrue(ai.search("new ai model ships"))
         self.assertTrue(ai.search("openai and anthropic"))
         self.assertTrue(_topic_pattern("india").search("india wins the series"))
-
-
-class QuotedPipes(unittest.TestCase):
-    def test_a_pipe_inside_quotes_is_not_a_pipeline(self):
-        command = r'find ~/DATA -name "*.md" | xargs grep -l -i "dsa\|data structures" 2>/dev/null | head -20'
-        self.assertEqual(len(split_outside_quotes(command)), 3)
-        self.assertEqual(Policy([], auto=True).check(command, "/home").kind, "run")
-        self.assertTrue(reads_only(command))
-
-    def test_a_real_separator_still_splits(self):
-        self.assertEqual(split_outside_quotes("grep -E 'a|b' x; rm y"), ["grep -E 'a|b' x", "rm y"])
 
 
 class ShowIsNotPress(unittest.TestCase):

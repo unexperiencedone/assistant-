@@ -9,14 +9,13 @@ Resolution order for "open X" (fastest first):
 from __future__ import annotations
 
 import os
-import subprocess
-import sys
 import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
+from .. import host
 from ..config import LocalSettings
 from .db import Database
 from .duplicates import DuplicateFinder, DuplicateGroup
@@ -67,23 +66,21 @@ class LocalSystem:
         threading.Thread(target=self._index_loop, name="indexer", daemon=True).start()
         self.start_live_watch()
 
-    # -- live: new files are findable the moment they land (Linux, inotify) -----------------
+    # -- live: new files are findable the moment they land -----------------
     _PARTIAL = (".crdownload", ".part", ".tmp", ".download", ".partial", "~")
 
     def start_live_watch(self) -> None:
         """Downloads, Desktop and Documents, watched by the kernel. Without it a file you
         just downloaded is invisible to "open the invoice" until the next 30-minute pass."""
-        if not sys.platform.startswith("linux") or getattr(self, "_live", None):
+        if not host.has("instant_index") or getattr(self, "_live", None):
             return
-        from ..linux.inotify import watch_tree
-        from ..linux.session import folder
         from .indexer import DEFAULT_EXCLUDES
 
         self._live = []
         for kind in ("DOWNLOAD", "DESKTOP", "DOCUMENTS"):
-            root = folder(kind)
+            root = host.session.folder(kind)
             if root.is_dir() and root != Path.home():
-                self._live.append(watch_tree(str(root), lambda rel, r=root: self._on_new(r / rel), DEFAULT_EXCLUDES))
+                self._live.append(host.watching.watch_folder(str(root), lambda rel, r=root: self._on_new(r / rel), DEFAULT_EXCLUDES))
 
     def _on_new(self, path: Path) -> None:
         if path.name.startswith(".") or path.name.lower().endswith(self._PARTIAL):
@@ -173,14 +170,7 @@ class LocalSystem:
         self.record_use(hit, query, kind)
 
     def reveal(self, path: str) -> None:
-        if sys.platform == "win32":
-            subprocess.Popen(f'explorer.exe /select,"{path}"')
-        elif sys.platform.startswith("linux"):
-            from ..linux.apps import reveal
-
-            reveal(path)
-        else:
-            launch(str(Path(path).parent))
+        host.apps.reveal(path)
 
     # -- usage tracking ----------------------------------------------------------------
     def record_use(self, hit: Hit, query: str | None = None, kind: str | None = None) -> None:
@@ -352,15 +342,5 @@ class LocalSystem:
 
 
 def launch(target: str) -> None:
-    if sys.platform == "win32":
-        os.startfile(target)  # ShellExecute: apps, shell: URIs, ms-settings:, files, folders
-    elif sys.platform == "darwin":
-        subprocess.Popen(["open", target])
-    elif sys.platform.startswith("linux"):
-        from ..linux.apps import launch as linux_launch
-
-        linux_launch(target)   # app:<id>, settings:<panel>, files, folders, URLs, app links
-    else:
-        from ..paths import child_env
-
-        subprocess.Popen(["xdg-open", target], env=child_env())
+    """Open an app, a file, a folder, a link or a settings page, with the system's own handler."""
+    host.apps.launch(target)

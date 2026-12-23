@@ -2,7 +2,7 @@ import unittest
 
 from assistant import pointing
 from assistant.intents import match_intent
-from assistant.pointing import Scene, Target, app_geometry, choose, drawable, rank, wanted
+from assistant.pointing import Scene, Target, choose, drawable, rank, wanted
 
 MEET = ["Turn off microphone (ctrl + d)", "Turn off camera (ctrl + e)", "Share screen", "Send a reaction",
         "Turn on captions (c)", "Raise hand (ctrl + alt + h)", "More options", "Leave call", "Chat with everyone",
@@ -63,16 +63,6 @@ class PointingWordsTests(unittest.TestCase):
 
 
 class PointingGeometryTests(unittest.TestCase):
-    def test_gtk4_boxes_are_relative_to_the_window(self) -> None:
-        window = {"x": 540, "y": 158, "width": 360, "height": 616}
-        self.assertEqual(app_geometry(window, [0, 0, 360, 616], [0, 0, 360, 616], None), (540, 158, 1.0))
-
-    def test_xwayland_apps_know_where_they_are_and_may_use_device_pixels(self) -> None:
-        window = {"x": 435, "y": 135, "width": 876, "height": 695}
-        ox, oy, scale = app_geometry(window, [0, 0, 876, 659], [435, 171, 876, 659], [0, 0, 1752, 1318])
-        self.assertEqual((ox, oy), (435, 171))
-        self.assertAlmostEqual(scale, 0.5)
-
     def test_only_draw_inside_the_window(self) -> None:
         window = {"x": 100, "y": 100, "width": 400, "height": 300}
         self.assertTrue(drawable(Target("Ok", "button", [150, 150, 40, 20], "app"), window))

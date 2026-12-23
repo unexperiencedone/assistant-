@@ -35,14 +35,14 @@ import json
 import os
 import re
 import struct
-import sys
 import time
 import urllib.request
 from pathlib import Path
 
+from .. import host
 from ..config import VoiceSettings
 from ..events import EventBus
-from .tts import SapiSpeaker, Speaker
+from .tts import Speaker
 
 API_URL = "https://api.fish.audio/v1/tts"
 # What the API sends for format="pcm": signed 16-bit, one channel, 44.1 kHz. Confirmed
@@ -81,7 +81,7 @@ def wav_header(data_bytes: int) -> bytes:
 
 
 class FishSpeaker(Speaker):
-    """Streams Fish Audio to the sound card; falls back to SAPI the moment it cannot."""
+    """Streams Fish Audio to the sound card; falls back to the local voice the moment it cannot."""
 
     def __init__(self, settings: VoiceSettings, bus: EventBus) -> None:
         self._cache_dir: Path | None = None
@@ -91,39 +91,15 @@ class FishSpeaker(Speaker):
 
     # -- setup -------------------------------------------------------------------------
     def _open(self) -> None:
-        self._local = None
-        if sys.platform != "win32":
-            # Linux: Piper (or speech-dispatcher) finishes what Fish drops, as SAPI does on Windows.
-            from ..linux.voices import make_local_voice
-            from ..paths import APP_DIR
+        # Opened on this same thread, because it is the one that has to finish a reply Fish
+        # drops halfway through (and SAPI lives on the thread that made it).
+        from ..paths import APP_DIR
 
-            self._local = make_local_voice(self.settings, APP_DIR / "data")
-            self._open_rest()
-            return
-        import comtypes
-        import comtypes.client
-
-        comtypes.CoInitialize()
-        self._pump = comtypes.client.PumpEvents
-        # The local voice is opened on this same thread, because it is the one that has
-        # to finish a reply Fish drops halfway through.
-        self._voice = comtypes.client.CreateObject("SAPI.SpVoice")
-        wanted = (self.settings.voice_contains or "").lower()
-        if wanted:
-            tokens = self._voice.GetVoices()
-            for i in range(tokens.Count):
-                if wanted in tokens.Item(i).GetDescription().lower():
-                    self._voice.Voice = tokens.Item(i)
-                    break
-        self._voice.Rate = max(-10, min(10, self.settings.rate))
-        self._voice.Volume = max(0, min(100, self.settings.volume))
-        self._open_rest()
-
-    def _open_rest(self) -> None:
+        self._local = host.voices.make_local_voice(self.settings, APP_DIR / "data")
         # Opened here, on the worker thread, so the first spoken line does not pay the
         # second and a half that opening a stream costs.
         if self.api_key:
-            self._out = _open_output()
+            self._out = host.audio.open_output(RATE, CHANNELS)
 
         folder = getattr(self.settings, "fish_cache", "") or ""
         if folder:
@@ -234,13 +210,13 @@ class FishSpeaker(Speaker):
         the process, the way any audio application holds one.
         """
         if self._out is None:
-            self._out = _open_output()
+            self._out = host.audio.open_output(RATE, CHANNELS)
         return self._out
 
     def _drop_output(self) -> None:
         """Let go of the device so the next line opens a fresh one."""
         if self._out is not None:
-            _close_output(self._out[0], self._out[2])
+            host.audio.close_output(self._out[0], self._out[2])
             self._out = None
 
     def _play(self, blocks) -> bool:
@@ -280,19 +256,11 @@ class FishSpeaker(Speaker):
         return heard
 
     def _say_locally(self, text: str) -> None:
-        """SAPI, with the tags removed so they are not read out as words."""
+        """The local voice, with the tags removed so they are not read out as words."""
         spoken = strip_tags(text)
         if not spoken:
             return
-        if self._local is not None:
-            self._local.speak(spoken, self._interrupt)
-            return
-        self._voice.Speak(spoken, SapiSpeaker.ASYNC | SapiSpeaker.NOT_XML)
-        while not self._voice.WaitUntilDone(0):
-            if self._interrupt.is_set():
-                self._voice.Speak("", SapiSpeaker.ASYNC | SapiSpeaker.PURGE)
-                return
-            self._pump(0.05)
+        self._local.speak(spoken, self._interrupt)
 
     # -- the cache ---------------------------------------------------------------------
     def _cache_path(self, text: str) -> Path | None:
@@ -354,52 +322,6 @@ class FishSpeaker(Speaker):
             return
         self._warned = True
         self.bus.log(f"Fish Audio unavailable, using the local voice: {reason}", "warn")
-
-
-def _open_output():
-    """A sound card to write PCM into: (stream, write, owner). write is None if none."""
-    if sys.platform.startswith("linux"):
-        from ..linux.audio import PcmPlayer, available
-
-        if available():
-            player = PcmPlayer(RATE, CHANNELS)
-            return player, player.write, player
-    try:
-        import sounddevice
-
-        stream = sounddevice.RawOutputStream(samplerate=RATE, channels=CHANNELS, dtype="int16")
-        stream.start()
-        return stream, stream.write, stream
-    except Exception:
-        pass
-    try:
-        import pyaudio
-
-        audio = pyaudio.PyAudio()
-        stream = audio.open(format=pyaudio.paInt16, channels=CHANNELS, rate=RATE, output=True)
-        return stream, stream.write, audio
-    except Exception:
-        return None, None, None
-
-
-def _close_output(stream, owner) -> None:
-    if stream is None:
-        return
-    if hasattr(stream, "wait_played"):   # Linux PcmPlayer
-        stream.stop()
-        return
-    try:
-        stream.stop()
-        stream.close()
-        return
-    except Exception:
-        pass
-    try:
-        stream.stop_stream()
-        stream.close()
-        owner.terminate()
-    except Exception:
-        pass
 
 
 def warm_cache(settings: VoiceSettings, lines: list[str]) -> int:

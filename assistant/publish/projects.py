@@ -34,6 +34,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
+from .. import host
 from ..afterthought.privacy import redact
 
 MARKERS = ("README.md", "readme.md", "README.MD", "README", "README.txt", "package.json",
@@ -160,7 +161,7 @@ def _git(folder: Path, *args: str) -> str:
     try:
         out = subprocess.run(["git", "-C", str(folder), *args], capture_output=True, text=True,
                              encoding="utf-8", errors="replace", timeout=20,
-                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                             **host.process.QUIET)
     except (OSError, subprocess.SubprocessError):
         return ""
     return out.stdout.strip() if out.returncode == 0 else ""
@@ -443,7 +444,7 @@ def owner_emails() -> set[str]:
     """Who you are in git: the global user.email, which is what your own commits carry."""
     try:
         out = subprocess.run(["git", "config", "--global", "user.email"], capture_output=True, text=True,
-                             timeout=10, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                             timeout=10, **host.process.QUIET)
         email = out.stdout.strip()
     except (OSError, subprocess.SubprocessError):
         email = ""
@@ -493,7 +494,7 @@ def _github_token() -> str:
         return token
     try:
         out = subprocess.run(["gh", "auth", "token"], capture_output=True, text=True, timeout=10,
-                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                             **host.process.QUIET)
         return out.stdout.strip() if out.returncode == 0 else ""
     except (OSError, subprocess.SubprocessError):
         return ""

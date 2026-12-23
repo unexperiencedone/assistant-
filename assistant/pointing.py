@@ -26,26 +26,21 @@ import json
 import logging
 import os
 import re
-import sys
-import threading
 import time
 import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
+from . import host
+
 log = logging.getLogger("nova.pointing")
 
-IS_LINUX = sys.platform.startswith("linux")
 CONFIDENT = 0.74          # act (or point) on our own judgement at or above this
 FAST_CLICK = 0.86         # a bare imperative ("present my screen") presses only above this
 POINT_SECONDS = 9
 BROWSERS = ("google-chrome", "chrome", "chromium", "chromium-browser", "brave-browser", "microsoft-edge")
-INTERACTIVE_ROLES = {
-    "push button", "toggle button", "button", "menu item", "check menu item", "radio menu item",
-    "link", "check box", "radio button", "page tab", "combo box", "list item", "tree item",
-    "entry", "text", "password text", "spin button", "slider", "switch", "toggle", "menu",
-}
+
 
 # -- words ---------------------------------------------------------------------------------
 _LEADS = re.compile(
@@ -284,29 +279,14 @@ class Scene:
     why: str = ""                   # when there's nothing to point at, the reason
 
 
-_RISKY = re.compile(r"\b(pay|buy|purchase|place (your )?order|checkout|check out|send|submit|delete|remove|"
+RISKY = re.compile(r"\b(pay|buy|purchase|place (your )?order|checkout|check out|send|submit|delete|remove|"
                     r"transfer|confirm|book now|subscribe|post|publish|reply all|unsubscribe|sign out|log ?out|"
                     r"deactivate|cancel (my )?(order|subscription|account)|format|erase|uninstall)\b", re.I)
 
 
-def front_window() -> dict[str, Any] | None:
-    """The app the owner is looking at: the focused window, or, when that's Nova itself
-    (a typed question), the topmost window that isn't Nova's."""
-    from .linux import shell
-
-    me = os.getpid()
-    focused = shell.focused()
-    if focused and focused.get("pid") != me:
-        return focused
-    rows = [r for r in shell.windows() if r.get("pid") != me and not r.get("minimized")]
-    return rows[-1] if rows else None   # stacking order, bottom to top
-
-
 def _is_browser(window: dict[str, Any]) -> bool:
-    from .linux.a11y import process_name
-
     names = {str(window.get("wm_class", "")).lower(), str(window.get("app_id", "")).lower().removesuffix(".desktop"),
-             process_name(int(window.get("pid") or 0))}
+             host.pointer.program(window)}
     return any(n in BROWSERS or n.startswith("google-chrome") for n in names if n)
 
 
@@ -370,107 +350,18 @@ def _web_scene(window: dict[str, Any]) -> Scene | None:
     return Scene(window, targets, "web")
 
 
-def app_geometry(window: dict[str, Any], frame_window: list[int] | None, frame_screen: list[int] | None,
-                 largest: list[int] | None) -> tuple[float, float, float]:
-    """(origin x, origin y, scale) that turn an app's window-relative control boxes into
-    screen pixels. Measured on GNOME 50, Wayland:
-
-    - GTK 4 / libadwaita apps report every box relative to their own window and nothing on
-      screen (SCREEN boxes are all at 0,0): origin = where the shell says the window is.
-    - X11 apps under XWayland (Spotify, Electron without Wayland) know where they are:
-      the frame's SCREEN box is the client area. Some report their controls in device
-      pixels (twice the logical size at 200%), visible as a control box wider than the
-      window: the scale brings them back.
-    """
-    wx, wy = float(window.get("x", 0)), float(window.get("y", 0))
-    ww = float(window.get("width", 0) or 0)
-    origin_x, origin_y = wx, wy
-    if frame_screen and (frame_screen[0] or frame_screen[1]):
-        origin_x, origin_y = float(frame_screen[0]), float(frame_screen[1])
-    elif frame_window and frame_window[2] and ww and frame_window[2] > ww + 1:
-        # A client-side-decorated surface larger than its frame: the shadow is the margin.
-        origin_x -= (frame_window[2] - ww) / 2
-        origin_y -= (frame_window[2] - ww) / 2
-    scale = 1.0
-    frame_w = float((frame_window or [0, 0, ww])[2] or ww)
-    if largest and frame_w and largest[2] > frame_w * 1.3:
-        scale = frame_w / float(largest[2])
-    return origin_x, origin_y, scale
-
-
-def _app_scene(window: dict[str, Any], limit: int = 2500) -> Scene:
-    from . import permissions
-    from .linux import a11y
-    from .linux.desktop import Window
-
-    if not permissions.allowed("app_control"):
-        return Scene(window, why="reading other apps' controls is switched off (nova permissions)")
-    Atspi = a11y.atspi()
-    if Atspi is None:
-        return Scene(window, why="the accessibility service isn't available")
-    win = Window(window.get("title", ""), int(window.get("pid") or 0), wm_class=window.get("wm_class", ""),
-                 app_id=window.get("app_id", ""), shell_id=window.get("id"))
-    frame = win.accessible
-    if frame is None:
-        return Scene(window, why=f"{window.get('title') or 'that app'} doesn't publish its controls; "
-                                 "if it's a Chromium or Electron app, restart it once")
-
-    def box(node: Any, kind: Any) -> list[int] | None:
-        with a11y.LOCK:
-            try:
-                comp = node.get_component_iface()
-                if comp is None:
-                    return None
-                b = comp.get_extents(kind)
-                return [b.x, b.y, b.width, b.height] if b.width > 0 and b.height > 0 else None
-            except Exception:
-                return None
-
-    rows: list[tuple[Any, str, str, list[int]]] = []
-    largest: list[int] | None = None
-    for node in a11y.walk(frame, limit=limit, showing_only=True):
-        role = a11y.role(node)
-        if role in ("document web", "document frame", "panel", "filler", "scroll pane") and largest is None:
-            largest = box(node, Atspi.CoordType.WINDOW)
-        if role not in INTERACTIVE_ROLES:
-            continue
-        name = a11y.name(node)
-        if not name:
-            with a11y.LOCK:
-                try:
-                    name = (node.get_description() or "").strip()
-                except Exception:
-                    name = ""
-        if not name:
-            continue
-        rect = box(node, Atspi.CoordType.WINDOW)
-        if rect:
-            rows.append((node, name, role, rect))
-    ox, oy, scale = app_geometry(window, box(frame, Atspi.CoordType.WINDOW), box(frame, Atspi.CoordType.SCREEN),
-                                 largest)
-    right, bottom = window.get("x", 0) + window.get("width", 0), window.get("y", 0) + window.get("height", 0)
-    targets = []
-    for node, name, role, (x, y, w, h) in rows:
-        rect = [round(ox + x * scale), round(oy + y * scale), max(1, round(w * scale)), max(1, round(h * scale))]
-        if rect[0] >= right or rect[1] >= bottom or rect[0] + rect[2] <= window.get("x", 0) \
-                or rect[1] + rect[3] <= window.get("y", 0):
-            continue   # scrolled out of the window
-        targets.append(Target(name, role, rect, "app", raw=node, risky=bool(_RISKY.search(name))))
-    return Scene(window, targets, "app")
-
-
 def scene() -> Scene:
     """Everything on screen Nova could point at, in the window the owner is looking at."""
-    if not IS_LINUX:
-        return Scene({}, why="pointing on screen needs GNOME (Linux)")
-    window = front_window()
+    if not host.has("pointing"):
+        return Scene({}, why="I can't point at things on this system yet")
+    window = host.pointer.front_window()
     if not window:
         return Scene({}, why="I can't tell which window you're looking at")
     if _is_browser(window):
         web = _web_scene(window)
         if web is not None:
             return web
-    return _app_scene(window)
+    return host.pointer.app_scene(window)
 
 
 # -- choosing --------------------------------------------------------------------------------
@@ -583,8 +474,6 @@ def drawable(target: Target, window: dict[str, Any]) -> bool:
 def show(targets: list[Target], label: str = "", seconds: float = POINT_SECONDS,
          window: dict[str, Any] | None = None) -> bool:
     """Ring the targets on the real screen. False if nothing could honestly be drawn."""
-    from .linux import shell
-
     marks = []
     for i, t in enumerate(targets):
         if window is not None and not drawable(t, window):
@@ -592,13 +481,11 @@ def show(targets: list[Target], label: str = "", seconds: float = POINT_SECONDS,
         slack = APP_SLACK if t.source == "app" else 0
         marks.append({"x": t.rect[0] - slack, "y": t.rect[1] - slack, "width": t.rect[2] + 2 * slack,
                       "height": t.rect[3] + 2 * slack, "label": label if i == 0 else ""})
-    return bool(marks) and shell.point(marks, seconds)
+    return bool(marks) and host.pointer.ring(marks, seconds)
 
 
 def hide() -> bool:
-    from .linux import shell
-
-    return shell.unpoint()
+    return host.has("pointing") and host.pointer.unring()
 
 
 class PressError(RuntimeError):
@@ -619,26 +506,7 @@ def press(target: Target) -> str:
         if result is None:
             raise PressError("the Nova extension didn't answer")
         return str(result.get("page") or f"Pressed {target.name}")
-    from .linux import a11y, keys, shell
-    from .linux.desktop import _press
-
-    class _Control:
-        def __init__(self, raw: Any, name: str) -> None:
-            self.raw, self.name = raw, name
-
-    tries = [target, *target.twins]
-    for one in tries:
-        if _press(_Control(one.raw, one.name)):
-            return f"Pressed {target.name}"
-    for one in tries:   # a keyboard user's way: focus it, press Enter
-        with a11y.LOCK:
-            try:
-                component = one.raw.get_component_iface()
-                if component is not None and component.grab_focus() and shell.keys(keys.tap(keys.NAMED["ENTER"])):
-                    return f"Pressed {target.name}"
-            except Exception:
-                pass
-    raise PressError(f"“{target.name}” offers no way to press it")
+    return host.pointer.press(target)
 
 
 @dataclass

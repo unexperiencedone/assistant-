@@ -21,7 +21,6 @@ earlier `save_as` results, and `{name_url}` (URL-encoded) variants.
 from __future__ import annotations
 
 import re
-import sys
 import threading
 import time
 import tomllib
@@ -32,6 +31,8 @@ from pathlib import Path
 from typing import Any
 from typing import Any, Callable
 
+from .. import host
+from ..paths import APP_DIR, system_automations
 from ..events import EventBus
 
 import logging
@@ -156,58 +157,7 @@ def _only_filler(value: str) -> bool:
     return bool(value) and all(word.lower() in _FILLER_VALUES for word in value.split())
 
 
-def _front_window() -> dict | None:
-    """The window in front now (Linux, GNOME Shell), to put back when a background run ends."""
-    if not sys.platform.startswith("linux"):
-        return None
-    try:
-        from ..linux import shell
 
-        return shell.focused()
-    except Exception:
-        return None
-
-
-def _restore_front(front: dict) -> None:
-    try:
-        from ..linux import shell
-
-        now = shell.focused() or {}
-        if front.get("id") and now.get("id") != front.get("id"):
-            shell.activate(int(front["id"]))
-    except Exception:
-        pass
-
-
-def _minimized(win: Any) -> bool:
-    if getattr(win, "shell_id", None):
-        from ..linux import shell
-
-        return any(int(w.get("id") or 0) == int(win.shell_id) and w.get("minimized") for w in shell.windows())
-    value = getattr(win, "is_minimized", None)
-    try:
-        return bool(value()) if callable(value) else bool(value)
-    except Exception:
-        return False
-
-
-def _focused(win: Any) -> bool:
-    if getattr(win, "shell_id", None):
-        # Linux: GNOME Shell knows which window is in front (linux/shell.py).
-        from ..linux import shell
-
-        front = shell.focused() or {}
-        return int(front.get("id") or 0) == int(win.shell_id)
-    for attr in ("has_focus", "is_active", "focused"):
-        value = getattr(win, attr, None)
-        if callable(value):
-            try:
-                return bool(value())
-            except Exception:
-                return False
-        if value is not None:
-            return bool(value)
-    return False
 
 
 def _normalize(text: str) -> str:
@@ -236,6 +186,14 @@ def load_macros(folder: Path) -> list[Macro]:
         except (OSError, tomllib.TOMLDecodeError, MacroError) as exc:
             print(f"[automations] skipping {path.name}: {exc}")
     return macros
+
+
+def load_all(folder: Path) -> list[Macro]:
+    """The automations in `folder` and this system's own. A file in `folder` stands in for
+    the system's one of the same name, so a fix the owner kept wins."""
+    macros = load_macros(folder)
+    names = {m.path.name for m in macros}
+    return macros + [m for m in load_macros(system_automations()) if m.path.name not in names]
 
 
 class MacroRunner:
@@ -278,13 +236,8 @@ class MacroRunner:
     def _thread_main(self, macro: Macro, params: dict[str, str], utterance: str) -> None:
         self._worker_ident = threading.get_ident()
         try:
-            import comtypes
-
-            comtypes.CoInitialize()
-        except Exception:
-            pass
-        try:
-            self._run(macro, params, utterance)
+            with host.screens.probing():
+                self._run(macro, params, utterance)
         finally:
             self._busy.release()
 
@@ -306,7 +259,7 @@ class MacroRunner:
         self._media_before = media_state() if any(s.get("do") == "expect_media" for s in macro.steps) else {}
         self._one_player(macro)
         self._background = macro.background
-        front = _front_window() if macro.background else None
+        front = host.desktop.in_front() if macro.background else None
         browser = None  # chosen at the first browser step, then kept for the whole run
         said = ""
         completed: list[str] = []
@@ -373,7 +326,7 @@ class MacroRunner:
             return True, summary
         finally:
             if front is not None:
-                _restore_front(front)
+                host.desktop.bring_back(front)
             self._background = False
             if self._browser is not None:
                 self._browser.release()  # keep the connection for the next automation
@@ -384,12 +337,10 @@ class MacroRunner:
         other that is playing is paused (owner, 2026-11-14). Works for the live files
         that predate the `player` key through PLAYERS."""
         player = macro.player or PLAYERS.get(macro.path.stem, "")
-        if not player or not sys.platform.startswith("linux"):
+        if not player:
             return
         try:
-            from ..linux import media
-
-            media.pause_others(player)
+            host.media.pause_others(player)
         except Exception as exc:     # never stop a song for this
             log.debug("couldn't pause the other players: %s", exc)
 
@@ -397,10 +348,12 @@ class MacroRunner:
     def _fallback(macro: Macro) -> Macro | None:
         if not macro.fallback:
             return None
-        path = macro.path.parent / f"{macro.fallback}.toml"
-        found = [m for m in load_macros(macro.path.parent) if m.path == path] if path.exists() else []
+        beside = load_macros(macro.path.parent)     # an automation of this system may name a shared one
+        if macro.path.parent == system_automations():
+            beside = load_all(APP_DIR / "automations")
+        found = [m for m in beside if m.path.stem == macro.fallback]
         if not found:
-            print(f"[automations] {macro.name} names a fallback {path.name} that doesn't load")
+            print(f"[automations] {macro.name} names a fallback {macro.fallback} that doesn't load")
         return found[0] if found else None
 
     def _find(self, query: str, kind: str = "folder") -> str | None:
@@ -480,10 +433,9 @@ class MacroRunner:
 
             program = os.path.expandvars(s["program"])
             args = [_render(str(a), values) for a in s.get("args", [])]
-            flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
             from ..paths import child_env
 
-            subprocess.Popen([program, *args], creationflags=flags, stdin=subprocess.DEVNULL, env=child_env(),
+            subprocess.Popen([program, *args], stdin=subprocess.DEVNULL, env=child_env(), **host.process.QUIET,
                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             return f"started {Path(program).stem} {' '.join(args)}"
         if kind == "open":
@@ -513,12 +465,13 @@ class MacroRunner:
                 raise MacroError(str(exc)) from exc
             return " ".join(str(result.get("output", "")).split())[:200]
         if kind == "command":
-            # A terminal command from a promoted driver run (driver/promote.py): checked by
+            # A terminal command from a promoted driver run (host.driver): checked by
             # the driver's policy again, slots passed as environment variables, never asked
             # about -- a command that needs a yes cannot run unattended.
-            from ..driver.promote import run_step, spoken
-
-            output = run_step(step["command"], values, s.get("cwd"), float(s.get("timeout", 30)))
+            if not host.has("terminal"):
+                raise MacroError(f"Nova has no terminal on {host.NAMES[host.NAME]} yet, so it can't run a command step")
+            spoken = host.driver.spoken
+            output = host.driver.run_step(step["command"], values, s.get("cwd"), float(s.get("timeout", 30)))
             if s.get("contains") and str(s["contains"]).lower() not in output.lower():
                 raise MacroError(f"`{s['command'][:60]}` printed '{spoken(output, 60)}', not '{s['contains']}'")
             return self._save(s, values, spoken(output))
@@ -577,11 +530,10 @@ class MacroRunner:
             if s["key"] not in MEDIA_KEYS:
                 raise MacroError(f"unknown media key {s['key']}; use {', '.join(MEDIA_KEYS)}")
             before = media_state() if s.get("expect") else {}
-            if s.get("player") and sys.platform.startswith("linux"):
+            if s.get("player") and host.has("now_playing"):
                 # One named player (chromium, spotify), not whichever MPRIS ranks first: a
                 # song loaded in a background tab is started this way without taking focus.
-                from ..linux import media as mpris
-
+                mpris = host.media
                 name = next((n for n in mpris.players() if str(s["player"]).lower() in n.lower()), "")
                 if not name or not mpris.send(s["key"], player=name):
                     raise MacroError(f"no {s['player']} player answered")
@@ -648,9 +600,9 @@ class MacroRunner:
                 return f"{window} is closed"
             if state == "open" and win is not None:
                 return f"{window} is open"
-            if state == "focused" and win is not None and _focused(win):
+            if state == "focused" and win is not None and host.desktop.is_focused(win):
                 return f"{window} is in front"
-            if state == "minimized" and win is not None and _minimized(win):
+            if state == "minimized" and win is not None and host.desktop.is_minimized(win):
                 return f"{window} is minimized"
             if time.time() >= deadline:
                 raise MacroError(f"{window} is not {state}")

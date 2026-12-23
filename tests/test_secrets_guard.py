@@ -98,7 +98,7 @@ class AskUser(unittest.TestCase):
 
     def test_at_most_two_questions_per_job(self):
         ctx, asked = self.context()
-        with mock.patch("assistant.driver.hand.current_task", return_value="t1"):
+        with mock.patch("assistant.agents.current.current_task", return_value="t1"):
             for _ in range(4):
                 tools.ask_user(ctx, "Which platform?", ["LeetCode", "Codeforces"])
             third = tools.ask_user(ctx, "Which language?", ["Python", "C++"])

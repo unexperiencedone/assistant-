@@ -23,7 +23,6 @@ terminal window, in the project's folder); no is quiet.
 from __future__ import annotations
 
 import json
-import os
 import re
 import subprocess
 import threading
@@ -32,6 +31,8 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable
+
+from .. import host
 
 ROOT = Path.home() / ".claude" / "projects"
 RETURN_GAP = 45 * 60          # away at least this long: a return, not a switch
@@ -337,14 +338,4 @@ class ResumeWatcher:
 
 def open_session(session: Session) -> None:
     """`claude --resume <id>` in a new terminal window, in the project's folder."""
-    from ..paths import child_env
-
-    terminal = "ptyxis" if subprocess.run(["sh", "-c", "command -v ptyxis"], capture_output=True).returncode == 0 \
-        else "gnome-terminal"
-    if terminal == "ptyxis":
-        command = ["ptyxis", "--new-window", "-d", session.cwd, "--", "claude", "--resume", session.session_id]
-    else:
-        command = ["gnome-terminal", f"--working-directory={session.cwd}", "--", "claude", "--resume",
-                   session.session_id]
-    subprocess.Popen(command, env=child_env(), cwd=session.cwd, stdout=subprocess.DEVNULL,
-                     stderr=subprocess.DEVNULL, start_new_session=True)
+    host.apps.terminal(session.cwd, ["claude", "--resume", session.session_id])

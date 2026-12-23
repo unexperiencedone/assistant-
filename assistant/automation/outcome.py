@@ -19,10 +19,11 @@ The contract now (docs/jarvis_roadmap.md, Figure 3):
 
 from __future__ import annotations
 
-import sys
 import time
 from dataclasses import dataclass, field
 from typing import Any
+
+from .. import host
 
 VERIFIED, UNVERIFIED, FAILED = "verified", "unverified", "failed"
 
@@ -32,14 +33,12 @@ ACTS = {"open", "click", "click_best", "type", "keys", "minimize", "phone", "med
 
 
 def _reads(step: dict[str, Any]) -> bool:
-    from ..driver.policy import reads_only
-
-    return reads_only(str(step.get("command", "")))
+    return host.has("terminal") and host.driver.reads_only(str(step.get("command", "")))
 
 
 def is_act(step: dict[str, Any]) -> bool:
     """Does this step change something? A `command` step does unless every part of it
-    only reads (driver/policy.py `reads_only`)."""
+    only reads (host.driver.reads_only)."""
     kind = step.get("do", "") if isinstance(step, dict) else ""
     if kind == "command":
         return not _reads(step)
@@ -142,14 +141,10 @@ def honest(step: dict[str, Any] | None) -> str:
     return f"I {what}, but I couldn't check that it worked."
 
 
-# -- the media check (MPRIS) ---------------------------------------------------------------------
+# -- the media check ---------------------------------------------------------------------
 def media_state() -> dict[str, str]:
-    if not sys.platform.startswith("linux"):
-        return {}
-    from ..linux import media
-
     try:
-        playing = media.now_playing() or {}
+        playing = host.media.now_playing() or {}
     except Exception:
         return {}
     return {"status": str(playing.get("status", "")), "title": str(playing.get("title", "")),
@@ -158,9 +153,9 @@ def media_state() -> dict[str, str]:
 
 def media_settled(expect: str, before: dict[str, str], timeout: float = 3.0) -> str:
     """Wait for the player to reach `expect` (playing | paused | changed | toggled). Returns what it
-    shows; raises RuntimeError when it never does. Off Linux there is no way to look, so it
+    shows; raises RuntimeError when it never does. Where the system can't say what is playing it
     reports that instead of pretending."""
-    if not sys.platform.startswith("linux"):
+    if not host.has("now_playing"):
         raise RuntimeError("this computer can't report what the media player is doing")
     deadline = time.time() + timeout
     now: dict[str, str] = {}

@@ -1,5 +1,8 @@
 # The terminal driver
 
+Linux only for now: the code is `linux/nova_linux/driver/`, and shared code reaches it as
+`host.driver` after asking `host.has("terminal")`. File names below are in that folder.
+
 `nova driver "<task>"` hands a task to one of Nova's online brains (NVIDIA, Groq or
 OpenRouter, keys in `.env`). The brain works through bash, one command at a time, and
 every command is checked before it runs. There is no screen and no TUI: the driver is
@@ -35,7 +38,7 @@ couldn't finish. Claude and agy are unchanged.
   - writing code: any file inside a git repository or with a source suffix (`.py`,
     `.js`, `.sh`, ...), `sed -i` on one, and git commit, push, checkout, reset, pull, merge;
   - three things asked whatever the mode: sending (mail, a web form, POSTing data;
-    AGENTS.md section 6), ending the session (unsaved work is lost), and scripts
+    linux/AGENTS.md section 6), ending the session (unsaved work is lost), and scripts
     (`python -c`, `./tool`, a program outside the system bin folders), because a script
     can delete or write code where the policy can't see it.
 

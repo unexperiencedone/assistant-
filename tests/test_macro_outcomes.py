@@ -57,8 +57,7 @@ class Verified(unittest.TestCase):
         states = iter([{"status": "Paused", "title": "A"}, {"status": "Playing", "title": "A"}])
         with mock.patch("assistant.automation.desktop.press_vk"), \
              mock.patch("assistant.automation.macros.media_state", side_effect=lambda: {"status": "Paused", "title": "A"}), \
-             mock.patch("assistant.automation.outcome.media_state", side_effect=lambda: next(states)), \
-             mock.patch("assistant.automation.outcome.sys.platform", "linux"):
+             mock.patch("assistant.automation.outcome.media_state", side_effect=lambda: next(states)):
             r._run(macro([{"do": "media", "key": "play_pause", "expect": "playing"}], name="Resume"), {})
         self.assertEqual(r.last_outcome.state, outcome.VERIFIED)
 
@@ -66,8 +65,7 @@ class Verified(unittest.TestCase):
         r, said, done = runner()
         with mock.patch("assistant.automation.desktop.press_vk"), \
              mock.patch("assistant.automation.macros.media_state", return_value={"status": "Paused"}), \
-             mock.patch("assistant.automation.outcome.media_state", return_value={"status": "Paused"}), \
-             mock.patch("assistant.automation.outcome.sys.platform", "linux"):
+             mock.patch("assistant.automation.outcome.media_state", return_value={"status": "Paused"}):
             ok, _summary = r._run(macro([{"do": "media", "key": "play_pause", "expect": "playing", "timeout": 0.3}],
                                         name="Resume"), {})
         self.assertFalse(ok)

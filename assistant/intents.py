@@ -140,14 +140,14 @@ _RULES: list[tuple[str, re.Pattern[str]]] = [
         # Widgets mode's small windows (ui/shell.py): the mini monitor, the task panel, the orb.
         ("window_show", r"^(?:show|open|bring up|bring back)\s+(?:me\s+)?(?:the\s+|my\s+)?(?P<which>mini\s+monitor|monitor|task\s+panel|panel|tasks|widgets|nova\s+button|button|orb)\b"),
         ("window_hide", r"^(?:hide|close|dismiss|put away)\s+(?:the\s+|my\s+)?(?P<which>mini\s+monitor|monitor|task\s+panel|panel|tasks|widgets|nova\s+button|button|orb)\b"),
-        # This laptop, read from the kernel without a model (assistant/linux/system_status.py).
+        # This laptop, read from the kernel without a model (linux/nova_linux/system_status.py).
         ("laptop_health", r"^why\s+is\s+(?:my\s+|the\s+|this\s+)?(?:laptop|computer|pc|system|machine)\s+(?:so\s+|running\s+)?(?:slow|laggy|lagging|hot|loud|hanging|stuck)\b"
                           r"|^what'?s?\s+(?:is\s+)?(?:using|eating|hogging)\s+(?:all\s+)?(?:my\s+|the\s+)?(?:cpu|processor|memory|ram)\b"
                           r"|^(?:how'?s|how\s+is)\s+(?:my\s+|the\s+|this\s+)?(?:laptop|computer|pc|system|machine)(?:\s+doing)?\s*\??$"
                           r"|^(?:system|laptop|computer)\s+(?:health|status|check)\b"
                           r"|^(?:laptop|computer)(?:'s)?\s+battery\b"
                           r"|^how\s+much\s+battery\s+(?:do\s+i\s+have|is\s+left|(?:is\s+)?(?:left\s+)?on\s+(?:my|the|this)\s+(?:laptop|computer))\b"),
-        # The desktop's notifications, kept locally (assistant/linux/notifications.py).
+        # The desktop's notifications, kept locally (linux/nova_linux/notifications.py).
         ("what_did_i_miss", r"^what\s+did\s+i\s+miss\b"
                             r"|^(?:any|read(?:\s+me)?|show(?:\s+me)?|check|what\s+are)\s+(?:my\s+|the\s+|new\s+|recent\s+)*notifications\b(?!.*\bphone\b)"
                             r"|^(?:did\s+)?anything\s+(?:new\s+)?come\s+in\b"),

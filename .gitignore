@@ -22,3 +22,6 @@ debug_screenshots/
 # Linux: the venv (system Python + its GNOME bindings) and the node_modules that came from Windows
 .venv/
 canvas/node_modules.windows/
+
+# Which system's agent notes this machine loads (CLAUDE.md).
+CLAUDE.local.md

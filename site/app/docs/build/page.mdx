@@ -12,7 +12,7 @@ On Ubuntu, with the packages from [the install page](/docs/install-ubuntu/):
 git clone https://github.com/unexperiencedone/assistant-.git nova
 cd nova
 python3 -m venv --system-site-packages .venv
-.venv/bin/pip install -r requirements.txt
+.venv/bin/pip install -r linux/requirements.txt
 .venv/bin/python main.py linux setup
 .venv/bin/python main.py
 ```
@@ -23,7 +23,7 @@ On Windows, with Python 3.11 or newer:
 git clone https://github.com/unexperiencedone/assistant-.git nova
 cd nova
 py -m venv .venv
-.venv\Scripts\pip install -r requirements.txt
+.venv\Scripts\pip install -r windows\requirements.txt
 .venv\Scripts\python main.py
 ```
 
@@ -49,7 +49,8 @@ Nova serves the built files, so reload the window to see it.
 | A tool the models can use | `assistant/agents/tools.py` |
 | What a command may do | `assistant/driver/policy.py` |
 | A screen | `canvas/src/spaces/` |
-| The desktop parts on Ubuntu | `assistant/linux/` and `gnome-shell/` |
+| The desktop parts on Ubuntu | `linux/` (its `README.md` first) |
+| The desktop parts on Windows | `windows/` (its `README.md` lists what is still missing) |
 | Why something is the way it is | `docs/decisions.md` |
 
 The `docs/` folder has a longer page for most of these. This site is in `site/`.
@@ -58,7 +59,8 @@ The `docs/` folder has a longer page for most of these. This site is in `site/`.
 
 ```bash
 .venv/bin/python -m unittest discover -s tests
-.venv/bin/python -m compileall -q assistant
+.venv/bin/python -m unittest discover -s linux/tests
+.venv/bin/python -m compileall -q assistant linux
 ```
 
 ## Package it
@@ -66,5 +68,5 @@ The `docs/` folder has a longer page for most of these. This site is in `site/`.
 A version tag builds both downloads on GitHub, installs and starts each one to check it, and then publishes the release. The steps are in `.github/workflows/release.yml`. To build the Windows folder by hand:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File packaging\build.ps1
+powershell -ExecutionPolicy Bypass -File windows\packaging\build.ps1
 ```

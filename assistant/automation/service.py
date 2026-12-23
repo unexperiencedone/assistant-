@@ -7,7 +7,8 @@ from pathlib import Path
 from typing import Any, Callable
 
 from ..events import EventBus
-from .macros import Macro, MacroRunner, load_macros
+from ..paths import system_automations
+from .macros import Macro, MacroRunner, load_all
 
 
 def best_match(macros: list[Macro], utterance: str) -> tuple[Macro, dict[str, str]] | None:
@@ -40,9 +41,9 @@ class AutomationService:
         """Pick up new or edited automation files without restarting Nova."""
         if not self.folder.is_dir():
             return
-        stamp = tuple(sorted((p.name, p.stat().st_mtime) for p in self.folder.glob("*.toml")))
+        stamp = tuple(sorted((p.name, p.stat().st_mtime) for folder in (self.folder, system_automations()) for p in folder.glob("*.toml")))
         if stamp != self._stamp:
-            self._macros = load_macros(self.folder)
+            self._macros = load_all(self.folder)
             self._stamp = stamp
 
     @property

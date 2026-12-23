@@ -17,7 +17,7 @@ import re
 import threading
 from typing import Any
 
-from . import pointing
+from . import host, pointing
 
 _VERBS = re.compile(
     r"^(?:present|share|mute|unmute|turn|switch|toggle|start|stop|end|leave|hang|join|raise|lower|record|"
@@ -42,7 +42,7 @@ class PointingCommands:
         return lambda query, targets: pointing.pick_with_model(query, targets, key, model)
 
     def _pointing_on(self) -> bool:
-        return pointing.IS_LINUX and bool(getattr(self.settings.assistant, "pointing", True))
+        return host.has("pointing") and bool(getattr(self.settings.assistant, "pointing", True))
 
     def _in_background(self, name: str, work) -> None:
         origin = self.reply_to

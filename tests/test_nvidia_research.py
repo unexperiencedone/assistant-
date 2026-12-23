@@ -15,6 +15,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from assistant import host
 from assistant.agents.chat_api import ChatApiError, GroqAgent, NvidiaAgent
 from assistant.agents.tools import ToolContext
 from assistant.automation import report
@@ -111,7 +112,7 @@ class Saving(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as folder, \
                 mock.patch.object(report, "reports_dir", return_value=Path(folder)), \
-                mock.patch.object(report.subprocess, "Popen"):
+                mock.patch.object(host.apps, "launch"):
             ctx = ToolContext()
             tools.write_report(ctx, "Topic", GOOD)
             tools.write_report(ctx, "Topic", GOOD + "\nfixed\n")

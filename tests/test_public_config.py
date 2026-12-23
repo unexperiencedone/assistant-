@@ -1,6 +1,7 @@
 """What ships in a download: the owner's settings with the owner taken out."""
 
 import importlib.util
+import re
 import tomllib
 import unittest
 from pathlib import Path
@@ -29,9 +30,19 @@ class Shipped(unittest.TestCase):
             self.assertNotIn(private, self.text)
 
     def test_the_agent_notes_do_not_describe_the_owners_machine(self):
-        notes = public_config.public_notes((ROOT / "AGENTS.md").read_text(encoding="utf-8"))
-        self.assertNotRegex(notes, r"/home/\w|Client-Work")
-        self.assertIn("## 9. Safety", notes)
+        for system in ("linux", "windows"):
+            notes = public_config.public_notes((ROOT / system / "AGENTS.md").read_text(encoding="utf-8"))
+            self.assertNotRegex(notes, r"/home/\w|Client-Work|\\Users\\\w|\n- Machine: ")
+            self.assertIn("## 9. Safety", notes)
+
+    def test_the_release_only_cleans_files_that_are_there(self):
+        text = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+        text += (ROOT / "linux" / "packaging" / "package.sh").read_text(encoding="utf-8").replace("$app/", "")
+        sources = re.findall(r'public_config\.py "?([\w./]+)', text)
+        self.assertEqual(len(sources), 4)
+        for source in sources:
+            clean = public_config.public_notes if source.endswith("AGENTS.md") else public_config.public
+            self.assertTrue(clean((ROOT / source).read_text(encoding="utf-8")))
 
 
 if __name__ == "__main__":

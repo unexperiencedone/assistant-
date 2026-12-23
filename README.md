@@ -173,20 +173,22 @@ flowchart TD
 ## Quick start
 
 **Ubuntu (GNOME, Wayland)** — the machine Nova runs on now. Everything about the move is
-in [`docs/linux.md`](docs/linux.md).
+in [`linux/NOTES.md`](linux/NOTES.md).
 
 ```bash
-python3 -m venv --system-site-packages .venv && .venv/bin/pip install -r requirements.txt
+python3 -m venv --system-site-packages .venv && .venv/bin/pip install -r linux/requirements.txt
 .venv/bin/python main.py linux setup  # accessibility, Nova's GNOME Shell extension, `nova`, shortcuts, voice
 # log out and back in once, then:
 nova                                  # the floating Nova button, task panel and mini monitor
 nova linux status                     # what's in place and what's left
 ```
 
+What works on each system: [docs/platforms.md](docs/platforms.md), or `nova features`. Building on Windows: [windows/README.md](windows/README.md).
+
 **Windows 11**
 
 ```powershell
-pip install -r requirements.txt
+pip install -r windows\requirements.txt
 
 python main.py                        # microphone + canvas + terminal dashboard
 python main.py --text --no-browser    # type instead of talking, no canvas
@@ -739,7 +741,9 @@ sysindex.py               local index CLI, usable from any folder
 canvas/                   React + dagre frontend (npm run build -> assistant/ui/canvas_dist)
 phone/nova_bridge.py      the Termux listener that runs on the phone
 automations/              saved TOML automations
-packaging/                nova.spec + build.ps1 (PyInstaller)
+packaging/                what both downloads share: brand, public settings, release notes
+linux/                    everything only Linux has: nova_linux, GNOME extension, automations, packaging
+windows/                  everything only Windows has: nova_windows, automations, packaging
 
 assistant/
   app.py                  wiring: worker thread for input, main thread for window/tray
@@ -815,7 +819,7 @@ hash, cached.
 ```powershell
 git clone <this repo> C:\Assisstant
 cd C:\Assisstant
-pip install -r requirements.txt
+pip install -r windows\requirements.txt
 copy .env.example .env
 ```
 
@@ -916,7 +920,7 @@ starts 20 s after you sign in, restarts after a crash, and logs to
 **Windows:**
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File packaging\build.ps1   # -> dist\Nova\
+powershell -ExecutionPolicy Bypass -File windows\packaging\build.ps1   # -> dist\Nova\
 dist\Nova\nova-cli.exe autostart install                       # Task Scheduler, at logon
 dist\Nova\nova-cli.exe autostart status | remove
 ```
@@ -955,7 +959,7 @@ checks — use with care. To always allow specific tools, add entries like
 | Document | What it covers |
 |:--|:--|
 | [`EVOLUTION.md`](EVOLUTION.md) | How this got here: what was asked, what broke, and what each thing led to |
-| [`docs/linux.md`](docs/linux.md) | The move to Ubuntu: what replaced what and why, the GNOME Shell extension, permissions, root via polkit, widgets mode |
+| [`linux/NOTES.md`](linux/NOTES.md) | The move to Ubuntu: what replaced what and why, the GNOME Shell extension, permissions, root via polkit, widgets mode |
 | [`docs/overview.md`](docs/overview.md) | The whole system: architecture, abilities, security, and honest limits |
 | [`AGENTS.md`](AGENTS.md) | The rules any coding agent follows in this repo |
 | [`automations/README.md`](automations/README.md) | The TOML automation format |

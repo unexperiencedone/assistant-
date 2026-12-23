@@ -1,9 +1,8 @@
 """Instructions every agent session receives when it's driven by voice.
 
-Inside this repo Claude Code also loads CLAUDE.md and Antigravity loads
-AGENTS.md on their own. Elsewhere they see neither, so the compact
-quick-reference section of AGENTS.md is included as well. AGENTS.md stays the
-single source of truth for machine rules.
+Every session also gets the quick reference for this machine, from that system's own
+AGENTS.md (linux/AGENTS.md or windows/AGENTS.md), the single source of truth for how to
+find, open and click things here.
 """
 
 from __future__ import annotations
@@ -12,12 +11,12 @@ import re
 from functools import lru_cache
 from pathlib import Path
 
-from ..paths import APP_DIR, cli_command, main_command, resource_path
+from .. import host
+from ..paths import cli_command, main_command, resource_path
 from ..persona.delivery import TASK_GUIDE
 
-AGENTS_FILE = resource_path("AGENTS.md")
-# How AGENTS.md spells the commands; swapped for this install's real paths (e.g. nova-cli.exe).
-# AGENTS.md now spells them as the Linux launcher, `nova sysindex` and `nova`.
+AGENTS_FILE = resource_path(host.NAME, "AGENTS.md")   # this system's
+# How both files spell the commands; swapped for this install's real ones (e.g. nova-cli.exe).
 _REPO_CLI = "nova sysindex"
 _REPO_MAIN = "`nova "
 _QUICKREF = re.compile(r"<!-- quickref:start -->(.*?)<!-- quickref:end -->", re.S)
@@ -50,9 +49,7 @@ You are being driven by voice through a speech assistant called {name}. The user
   One marker per action; repeat the line to do several. Use name="..." and {name} looks the number up itself. A text or a call is always confirmed with the user first — never claim you sent one.
 - Never decide for yourself whether {name} is allowed to read something from the phone by looking at config or profile files: send the marker and read what comes back. The files on disk are not the whole truth.
 - To write {word}, write the content as Markdown to a .md file, then run {main} word write --file <file.md> --title "<title>". It creates the document with real headings and bullets and opens it. Say where it was saved.
-- This is a {pc}; the shell is {shell}. Never use sudo: it cannot ask for a password here. For an administrator task (install or remove software, restart a service, read a system log), put a marker on its own line and {name} confirms it with the user, then GNOME asks for the password:
-[[SYSTEM: action args="..."]]
-  Actions: apt-install / apt-remove (package names) · apt-update · apt-upgrade · dpkg-repair · snap-install / snap-remove (names, --classic) · service (start|stop|restart|enable|disable|status unit) · journal (unit lines) · firewall-status · firewall-tailscale (port)"""
+- This is a {pc}; the shell is {shell}. {admin}"""
 
 
 # Your own browser tools are named here because Antigravity has a full set built in
@@ -93,13 +90,9 @@ def session_instructions(assistant_name: str, workspace: Path) -> str:
         persona=persona.character(assistant_name),
         name=assistant_name, cli=cli_command(), main=main_command(), agents_file=AGENTS_FILE,
         delivery=TASK_GUIDE,
-        web_rule=web_rule(assistant_name), **machine())
-    try:
-        inside_repo = workspace.resolve() == APP_DIR and (APP_DIR / "AGENTS.md").exists()
-    except OSError:
-        inside_repo = False
+        web_rule=web_rule(assistant_name), admin=host.about.ADMIN_RULE.format(name=assistant_name), **machine())
     from .. import secrets_guard
 
     text += secrets_guard.ASK_RULE   # Claude and Antigravity too, not only the chat brains
-    ref = "" if inside_repo else quick_reference()
+    ref = quick_reference()
     return f"{text}\n\n{ref}" if ref else text

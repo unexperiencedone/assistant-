@@ -91,3 +91,17 @@ def asks_for_secret(question: str) -> bool:
     return bool(re.search(r"(?i)\b(?:paste|send|give|share|type|enter|provide|tell)\b.{0,60}"
                           r"\b(?:token|api[ _-]?key|password|secret|credential|passcode)s?\b", question or "")
                 or re.search(r"(?i)\b(?:token|api[ _-]?key|password|secret)s?\b.{0,40}\b(?:paste|here)\b", question or ""))
+
+
+# Files no command and no brain may read or touch, whatever else it does.
+SECRET_PATH = re.compile(
+    r"(?:^|[/\s'\"=])(?:\.env(?:\.[\w.-]+)?|nova_token|keys\.env|\.git-credentials|credentials(?:\.json)?|"
+    r"id_(?:rsa|ed25519|ecdsa|dsa)(?:\.pub)?|\.netrc|\.pgpass|[\w.-]*\.(?:pem|key|p12|pfx|kdbx)|"
+    r"\.ssh(?:/|$)|\.gnupg(?:/|$)|secrets?\.(?:json|ya?ml|toml))(?=$|[\s'\";|&)])", re.I)
+_SAFE_ENV_EXAMPLE = re.compile(r"\.env\.(?:example|sample|template)\b", re.I)
+
+
+def mentions_secret(text: str) -> bool:
+    """Does this command or path name a file that holds secrets?"""
+    cleaned = _SAFE_ENV_EXAMPLE.sub(" ", text)
+    return bool(SECRET_PATH.search(cleaned))

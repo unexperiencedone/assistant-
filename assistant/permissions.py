@@ -21,6 +21,7 @@ import threading
 from dataclasses import dataclass
 from pathlib import Path
 
+from . import host
 from .paths import APP_DIR
 
 FILE = APP_DIR / "data" / "permissions.json"
@@ -45,7 +46,7 @@ CAPABILITIES = {c.name: c for c in (
     Capability("system_monitor", "on", "read battery, network, disk and which programs are busy"),
     Capability("media", "on", "see and control what is playing (Spotify, Chrome)"),
     Capability("system_admin", "ask", "run named administrator tasks (install software, restart a service), "
-                                      "each confirmed by you and by GNOME's password dialog"),
+                                      f"each confirmed {host.about.ADMIN_CONFIRM}"),
 )}
 
 _lock = threading.Lock()

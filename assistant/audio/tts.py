@@ -14,11 +14,11 @@ from __future__ import annotations
 
 import queue
 import re
-import sys
 import threading
 import time
 from abc import ABC, abstractmethod
 
+from .. import host
 from ..config import VoiceSettings
 from ..events import EventBus
 
@@ -213,40 +213,6 @@ class Speaker(ABC):
         """Speak synchronously, returning early once self._interrupt is set."""
 
 
-class SapiSpeaker(Speaker):
-    """Windows SAPI via COM: asynchronous speech that can be purged mid-word."""
-
-    ASYNC, PURGE, NOT_XML = 1, 2, 16
-
-    def _open(self) -> None:
-        import comtypes
-        import comtypes.client
-
-        comtypes.CoInitialize()
-        self._pump = comtypes.client.PumpEvents
-        self._voice = comtypes.client.CreateObject("SAPI.SpVoice")
-        wanted = self.settings.voice_contains.lower()
-        if wanted:
-            tokens = self._voice.GetVoices()
-            for i in range(tokens.Count):
-                if wanted in tokens.Item(i).GetDescription().lower():
-                    self._voice.Voice = tokens.Item(i)
-                    break
-        self._voice.Rate = max(-10, min(10, self.settings.rate))
-        self._voice.Volume = max(0, min(100, self.settings.volume))
-
-    def _speak(self, text: str) -> None:
-        self._voice.Speak(text, self.ASYNC | self.NOT_XML)
-        # SAPI signals completion through window messages on this (single-threaded COM)
-        # thread; without pumping them WaitUntilDone never reports done, is_busy stays
-        # True forever, and the half-duplex microphone never gets to listen.
-        while not self._voice.WaitUntilDone(0):
-            if self._interrupt.is_set():
-                self._voice.Speak("", self.ASYNC | self.PURGE)
-                return
-            self._pump(0.05)
-
-
 class Pyttsx3Speaker(Speaker):
     """Cross-platform fallback (espeak / nsss / sapi5 under the hood)."""
 
@@ -271,14 +237,14 @@ class Pyttsx3Speaker(Speaker):
         self._engine.runAndWait()
 
 
-class LinuxSpeaker(Speaker):
-    """Piper, or speech-dispatcher if Piper isn't available (assistant/linux/voices.py)."""
+class LocalSpeaker(Speaker):
+    """This system's own voice (host.voices): SAPI on Windows; Piper on Linux, or
+    speech-dispatcher if Piper isn't available."""
 
     def _open(self) -> None:
-        from ..linux.voices import make_local_voice
         from ..paths import APP_DIR
 
-        self._voice = make_local_voice(self.settings, APP_DIR / "data")
+        self._voice = host.voices.make_local_voice(self.settings, APP_DIR / "data")
         self.bus.log(f"Local voice: {self._voice.name}.")
 
     def _speak(self, text: str) -> None:
@@ -290,32 +256,17 @@ class LinuxSpeaker(Speaker):
 
 
 def list_installed_voices() -> str:
-    """`python main.py voices`: the voices on this machine, for voice_contains."""
-    if sys.platform.startswith("linux"):
-        from ..linux.voices import list_voices
-        from ..paths import APP_DIR
+    """`nova voices`: the voices on this machine, for voice_contains."""
+    from ..paths import APP_DIR
 
-        return list_voices(APP_DIR / "data")
-    if sys.platform != "win32":
-        import pyttsx3
-
-        return "\n".join(v.name for v in pyttsx3.init().getProperty("voices"))
-    import comtypes.client
-
-    voice = comtypes.client.CreateObject("SAPI.SpVoice")
-    tokens = voice.GetVoices()
-    names = [tokens.Item(i).GetDescription() for i in range(tokens.Count)]
-    return "\n".join(names) + "\n\nSet part of a name as voice_contains under [voice] in config.toml."
+    return host.voices.list_voices(APP_DIR / "data")
 
 
 def make_speaker(settings: VoiceSettings, bus: EventBus) -> Speaker:
-    """`engine` picks the voice: fish (neural, falls back to the local one), sapi/local, pyttsx3, auto."""
-    if settings.engine == "fish" and (sys.platform == "win32" or sys.platform.startswith("linux")):
+    """`engine` picks the voice: fish (neural, falls back to the local one), pyttsx3, or
+    anything else (sapi, local, auto) for the system's own."""
+    if settings.engine == "fish":
         from .fish import FishSpeaker
 
         return FishSpeaker(settings, bus)
-    if sys.platform.startswith("linux") and settings.engine != "pyttsx3":
-        return LinuxSpeaker(settings, bus)
-    if settings.engine == "pyttsx3" or sys.platform != "win32":
-        return Pyttsx3Speaker(settings, bus)
-    return SapiSpeaker(settings, bus)
+    return Pyttsx3Speaker(settings, bus) if settings.engine == "pyttsx3" else LocalSpeaker(settings, bus)

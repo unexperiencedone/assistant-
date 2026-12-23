@@ -10,13 +10,13 @@ edits and prunes anything that disappeared.
 from __future__ import annotations
 
 import os
-import sys
 import time
 from collections import deque
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
+from .. import host
 from .apps import discover_apps
 from .db import Database
 
@@ -40,11 +40,7 @@ def default_roots() -> list[Path]:
     # machine keeps its work on a separate tree: ~/DATA holds Projects and the rest.
     names += ["DATA", "Projects", "src", "dev"]
     roots = [home / n for n in names if (home / n).is_dir()]
-    if sys.platform.startswith("linux"):
-        from ..linux.session import folder
-
-        roots += [folder(kind) for kind in ("DESKTOP", "DOCUMENTS", "DOWNLOAD", "PICTURES", "MUSIC", "VIDEOS")]
-        roots = [r for r in roots if r.is_dir() and r != home]
+    roots = [r for r in roots + host.apps.extra_roots() if r.is_dir() and r != home]
     # OneDrive redirection: skip OneDrive children already covered by the OneDrive root.
     return _dedupe_nested(roots)
 

@@ -34,6 +34,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
+from .. import host
 from .projects import Project
 
 HOSTS = re.compile(r"https?://[\w.-]+\.(?:vercel\.app|netlify\.app|github\.io|pages\.dev|onrender\.com|"
@@ -162,7 +163,7 @@ class LocalRun:
         self.process = subprocess.Popen(
             [part.replace("{port}", str(port)) for part in command], cwd=self.folder, env=env,
             stdout=log, stderr=subprocess.STDOUT, shell=False,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
+            **host.process.SERVER)
         url = f"http://localhost:{port}"
         deadline = time.time() + self.wait
         while time.time() < deadline:
@@ -185,7 +186,7 @@ class LocalRun:
                 scripts = json.loads(pkg.read_text(encoding="utf-8", errors="replace")).get("scripts") or {}
             except ValueError:
                 scripts = {}
-            npm = shutil.which("npm.cmd") or shutil.which("npm")
+            npm = shutil.which(host.process.NPM) or shutil.which("npm")
             if not npm:
                 self.reason = "npm isn't installed"
                 return None
@@ -195,7 +196,7 @@ class LocalRun:
                     return None
                 done = subprocess.run([npm, "install", "--no-audit", "--no-fund"], cwd=self.folder,
                                       capture_output=True, text=True, timeout=900,
-                                      creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                                      **host.process.QUIET)
                 if done.returncode != 0:
                     self.reason = "npm install failed"
                     return None
@@ -220,8 +221,7 @@ class LocalRun:
 
     def __exit__(self, *_exc: Any) -> None:
         if self.process is not None and self.process.poll() is None:
-            subprocess.run(["taskkill", "/T", "/F", "/PID", str(self.process.pid)], capture_output=True,
-                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            host.process.end_tree(self.process)
 
 
 # -- taking the pictures -----------------------------------------------------------

@@ -17,9 +17,11 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
+from .. import host
+
 TIMEOUT = 60
-INSTALL_HINT = ("I don't have the GitHub CLI here. Install it with "
-                "winget install --id GitHub.cli -e, then run gh auth login once.")
+INSTALL_HINT = (f"I don't have the GitHub CLI here. Install it with {host.apps.INSTALL_GITHUB_CLI}, "
+                "then run gh auth login once.")
 
 
 def available() -> bool:

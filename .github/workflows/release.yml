@@ -6,7 +6,7 @@ on:
   push:
     tags: ["v*"]
     branches: [linux-port]
-    paths: ["packaging/**", ".github/workflows/release.yml", "requirements.txt"]
+    paths: ["packaging/**", "linux/packaging/**", "windows/packaging/**", ".github/workflows/release.yml", "**/requirements.txt"]
   workflow_dispatch:
 
 permissions:
@@ -20,14 +20,14 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - run: pip install -r requirements.txt pyinstaller
+      - run: pip install -r windows/requirements.txt pyinstaller
       - name: Public settings
         run: |
           python packaging/public_config.py config.toml config.toml
-          python packaging/public_config.py AGENTS.md AGENTS.md
+          python packaging/public_config.py windows/AGENTS.md windows/AGENTS.md
       - name: Build
         shell: powershell
-        run: powershell -ExecutionPolicy Bypass -File packaging\build.ps1 -SkipCanvas
+        run: powershell -ExecutionPolicy Bypass -File windows\packaging\build.ps1 -SkipCanvas
       - name: Does it start?
         shell: powershell
         run: |
@@ -43,6 +43,26 @@ jobs:
           }
           Stop-Process -Id $nova.Id -Force -ErrorAction SilentlyContinue
           if (-not $up) { throw "Nova never answered on its port" }
+      # Explorer marks every file it extracts from a downloaded zip, and .NET won't load a
+      # marked DLL. --text alone never opens the window, so 0.1.1 shipped unable to start.
+      - name: Does the window open from a downloaded copy?
+        shell: powershell
+        run: |
+          Get-ChildItem dist\Nova -Recurse -Filter *.dll | ForEach-Object {
+            Set-Content -LiteralPath $_.FullName -Stream Zone.Identifier -Value "[ZoneTransfer]", "ZoneId=3"
+          }
+          $nova = Start-Process dist\Nova\nova-cli.exe -ArgumentList "--text","--mode","window","--no-dashboard" `
+            -RedirectStandardOutput window.out -RedirectStandardError window.err -PassThru
+          $open = $false
+          foreach ($i in 1..90) {
+            Start-Sleep 1
+            # The page's own process: it exists only once .NET and WebView2 have loaded.
+            if (Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe' AND ParentProcessId=$($nova.Id)") { $open = $true; break }
+            if ($nova.HasExited) { break }
+          }
+          Stop-Process -Id $nova.Id -Force -ErrorAction SilentlyContinue
+          Get-Content window.out, window.err -Tail 60 -ErrorAction SilentlyContinue
+          if (-not $open) { throw "Nova's window never opened" }
       - name: Zip
         shell: powershell
         run: |
@@ -59,15 +79,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Package
         run: |
-          mkdir -p out/nova-linux/app
-          git archive HEAD -- AGENTS.md CLAUDE.md LICENSE.md README.md .env.example main.py requirements.txt \
-            commands.toml config.toml ladders.toml assistant automations extension gnome-shell phone \
-            | tar -x -C out/nova-linux/app
-          rm -rf out/nova-linux/app/automations/pending
-          python3 packaging/public_config.py config.toml out/nova-linux/app/config.toml
-          python3 packaging/public_config.py AGENTS.md out/nova-linux/app/AGENTS.md
-          cp packaging/install.sh LICENSE.md out/nova-linux/ && chmod +x out/nova-linux/install.sh
-          tar -C out -czf Nova-Linux.tar.gz nova-linux
+          linux/packaging/package.sh HEAD .
+          mkdir out && tar -xzf Nova-Linux.tar.gz -C out
       - name: Does it install and start?
         run: |
           sudo apt-get update -q
