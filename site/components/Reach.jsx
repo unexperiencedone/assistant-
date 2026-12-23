@@ -4,6 +4,7 @@
 import { useState } from "react";
 import Clip from "./Clip";
 import Keys from "./Keys";
+import { say } from "./show/voice";
 
 const WAYS = [
   { clip: "orb", name: "The floating button", text: "It sits over your other windows. Drag it anywhere, and click it to open a box to type in.", alt: "Nova's round button is dragged across a desktop, then clicked. A small panel opens above it." },
@@ -30,7 +31,7 @@ export default function Reach() {
       <ol className="ways">
         {WAYS.map((w, n) => (
           <li key={w.clip} data-on={n === i || undefined}>
-            <button type="button" aria-expanded={n === i} onClick={() => { go(n); choose(true); hold(false); }}>
+            <button type="button" aria-expanded={n === i} onClick={() => { go(n); choose(true); hold(false); say(`way-${w.clip}`); }}>
               {w.name}{w.keys ? <Keys of={w.keys} hit={n === i && !held} /> : null}
             </button>
             <div className="more"><p>{w.text}</p></div>

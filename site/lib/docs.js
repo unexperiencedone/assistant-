@@ -1,3 +1,4 @@
+import { URL } from "./site.js";
 // The guide's contents, in reading order. The side menu, the page headings, previous/next,
 // search and the sitemap all come from this list.
 export const GROUPS = [
@@ -36,5 +37,7 @@ export const at = (path) => {
 };
 export const meta = (slug) => {
   const page = PAGES.find((p) => p.slug === slug);
-  return { title: page.title, description: page.lead, alternates: { canonical: `.${page.href}` } };
+  const url = `${URL}${page.href.slice(1)}`;
+  const card = { title: `${page.title} · Nova`, description: page.lead, images: [{ url: `${URL}og.png`, width: 1200, height: 630, alt: "Nova, a voice assistant that does the work on your computer" }] };
+  return { title: page.title, description: page.lead, alternates: { canonical: url }, openGraph: { type: "article", siteName: "Nova", locale: "en_US", url, ...card }, twitter: { card: "summary_large_image", creator: "@Aakshant_in", ...card } };
 };

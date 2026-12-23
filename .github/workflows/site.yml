@@ -3,7 +3,7 @@ name: Site
 on:
   push:
     branches: [linux-port, main]
-    paths: ["site/**", "canvas/src/spaces/relief.js", "docs/brand/**", ".github/workflows/site.yml"]
+    paths: ["site/**", ".github/workflows/site.yml"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -19,9 +19,10 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm, cache-dependency-path: site/package-lock.json }
       - run: npm ci --no-audit --no-fund
+      # SITE_URL: the one address search engines should keep, once the site also lives elsewhere.
       # The address people write to is a repository variable its owner sets, never a line in the code.
       - run: npm run build
-        env: { NOVA_CONTACT: "${{ vars.NOVA_CONTACT }}", NEXT_TELEMETRY_DISABLED: "1" }
+        env: { NOVA_CONTACT: "${{ vars.NOVA_CONTACT }}", SITE_URL: "${{ vars.SITE_URL }}", NEXT_TELEMETRY_DISABLED: "1" }
       - run: touch out/.nojekyll
       - uses: actions/upload-pages-artifact@v3
         with: { path: site/out, include-hidden-files: true }

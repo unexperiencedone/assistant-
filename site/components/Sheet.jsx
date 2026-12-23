@@ -4,7 +4,9 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, ViewTransition } from "react";
 import { at, PAGES } from "@/lib/docs";
+import { guide } from "@/lib/facts";
 import toc from "@/lib/made/toc";
+import Facts from "./Facts";
 
 const turn = { forward: "forward", back: "back", default: "none" };
 
@@ -26,6 +28,7 @@ export default function Sheet({ children }) {
   return (
     <ViewTransition key={page.href} enter={turn} exit={turn} default="none">
       <div className="sheet">
+        <Facts of={guide(page.slug)} />
         <main id="main" className="prose">
           <h1>{page.title}</h1>
           <p className="lead">{page.lead}</p>

@@ -1,18 +1,14 @@
-// Copies what the site shares with Nova itself (fonts, the mark, the map's own drawing code),
-// and reads the guide's pages for the "on this page" lists and the search.
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+// Reads the guide's pages for the "on this page" lists and the search, and turns the wordmark
+// into a module. Everything it needs is inside site/, so any host can build this folder alone.
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { PAGES } from "../lib/docs.js";
 import { slug } from "../lib/slug.js";
 
 const site = join(dirname(fileURLToPath(import.meta.url)), "..");
-const root = join(site, "..");
-for (const dir of ["public/fonts", "lib/made"]) mkdirSync(join(site, dir), { recursive: true });
-for (const font of readdirSync(join(root, "canvas/public/fonts")).filter((f) => f.startsWith("alegreya-sans"))) cpSync(join(root, "canvas/public/fonts", font), join(site, "public/fonts", font));
-cpSync(join(root, "docs/brand/nova-mark-ink.svg"), join(site, "public/mark.svg"));
-cpSync(join(root, "canvas/src/spaces/relief.js"), join(site, "lib/made/relief.js"));
-const word = readFileSync(join(root, "docs/brand/nova-wordmark-paper.svg"), "utf8").replace(/<title>.*?<\/title>/, "").replace('role="img"', 'aria-hidden="true"');
+mkdirSync(join(site, "lib/made"), { recursive: true });
+const word = readFileSync(join(site, "brand/nova-wordmark-paper.svg"), "utf8").replace(/<title>.*?<\/title>/, "").replace('role="img"', 'aria-hidden="true"');
 writeFileSync(join(site, "lib/made/wordmark.js"), `export default ${JSON.stringify(word)};\n`);
 
 const plain = (s) => s.replace(/```[\s\S]*?```/g, (m) => m.replace(/```\w*/g, " ")).replace(/<[^>]+>/g, " ").replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[`*_|#>]/g, " ").replace(/:?-{3,}:?/g, " ").replace(/\s+/g, " ").trim();

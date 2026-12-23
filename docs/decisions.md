@@ -21,6 +21,31 @@ Entry format:
 
 ---
 
+## 2026-12-23 — The site is a show, speaks, and can live on Vercel
+
+**Status:** shipped
+
+**Was it broken?** No. The front page explained Nova well and looked plain. The owner asked for something grand
+with building animations, a spoken welcome, full search and sharing data, links to his portfolio, and a site he
+can deploy on Vercel. Search engines had a title and one picture, and the address `/assistant-/` was fixed in the code.
+
+**Decision:** The front page got its own look (`.impeccable/surfaces/site.md`); the app keeps Survey Sheet. One WebGL
+drawing runs behind the page and changes shape with the scroll and with the sound of Nova's voice. Lines are
+recorded beforehand, so no key or voice service is involved when someone visits. The welcome plays at once only
+where the browser allows it, otherwise on the first press. `lib/facts.js` holds the schema.org data. The base path
+and address come from the host, and `site/` no longer reads files outside itself. New packages: `gsap`, `lenis`.
+
+**Evidence:** both builds (Pages and Vercel settings): 806 internal links, none broken; one canonical address,
+description, share picture and data block per page. About 60 frames a second on the laptop's own graphics. Blocked
+autoplay: silent until a click, then the welcome; not again in a second tab; mute kept after a reload.
+
+**Alternatives rejected:** a full-screen "enter with sound" gate (hides the page from people and search engines);
+three.js (one shader needs no library); pinning by script (breaks when React changes the page).
+
+**Undo:** revert this commit.
+
+**Open:** not seen on a real phone or in Safari. Google decides itself which data it shows.
+
 ## 2026-12-19 — One NVIDIA model out of service is not NVIDIA down
 
 **Status:** shipped

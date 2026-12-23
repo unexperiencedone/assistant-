@@ -5,7 +5,7 @@ import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const out = fileURLToPath(new URL("../out", import.meta.url));
-const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".webp": "image/webp", ".png": "image/png", ".jpg": "image/jpeg", ".woff2": "font/woff2", ".mp4": "video/mp4", ".vtt": "text/vtt", ".txt": "text/plain" };
+const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".webp": "image/webp", ".png": "image/png", ".jpg": "image/jpeg", ".woff2": "font/woff2", ".mp4": "video/mp4", ".mp3": "audio/mpeg", ".xml": "application/xml", ".webmanifest": "application/manifest+json", ".vtt": "text/vtt", ".txt": "text/plain" };
 createServer((req, res) => {
   const path = decodeURIComponent(new URL(req.url, "http://x").pathname).replace(/^\/assistant-/, "");
   let file = join(out, normalize(path));
@@ -16,6 +16,7 @@ createServer((req, res) => {
   const size = statSync(file).size;
   const range = /bytes=(\d+)-(\d*)/.exec(req.headers.range || "");
   const head = { "Content-Type": types[extname(file)] || "application/octet-stream", "Accept-Ranges": "bytes" };
+  if (req.method === "HEAD") return res.writeHead(found ? 200 : 404, { ...head, "Content-Length": size }).end();
   if (range) {
     const start = +range[1];
     const end = range[2] ? +range[2] : size - 1;

@@ -1,0 +1,90 @@
+{
+ "welcome-morning": {
+  "text": "Good morning. I'm Nova. I live on your computer, and I do the work while you talk. Scroll down, and I'll show you.",
+  "s": 6.85
+ },
+ "welcome-afternoon": {
+  "text": "Good afternoon. I'm Nova. I live on your computer, and I do the work while you talk. Scroll down, and I'll show you.",
+  "s": 6.47
+ },
+ "welcome-evening": {
+  "text": "Good evening. I'm Nova. I live on your computer, and I do the work while you talk. Scroll down, and I'll show you.",
+  "s": 6.98
+ },
+ "welcome-night": {
+  "text": "Still up? Me too. I'm Nova. I live on your computer, and I do the work while you talk. Scroll down, and I'll show you.",
+  "s": 7.39
+ },
+ "find": {
+  "text": "Top match is electricity bill, November. It's in Downloads.",
+  "s": 4.3
+ },
+ "report": {
+  "text": "The report is ready. I checked sixty-two claims against seven sources, and marked the eleven I couldn't confirm.",
+  "s": 6.8
+ },
+ "ask": {
+  "text": "May I move old packing list to the Trash?",
+  "s": 2.46
+ },
+ "yes": {
+  "text": "Done. It's in the Trash, and you can still get it back.",
+  "s": 3.41
+ },
+ "no": {
+  "text": "Fine. I've left it where it is.",
+  "s": 1.86
+ },
+ "desk": {
+  "text": "This is me on your screen. A button, a monitor, and a panel. The rest of the space is yours.",
+  "s": 5.4
+ },
+ "route": {
+  "text": "If I already know how, I don't stop to think. I just do it.",
+  "s": 3.85
+ },
+ "more": {
+  "text": "There's a lot more. Pick anything.",
+  "s": 2.36
+ },
+ "end": {
+  "text": "Say my name, and we'll start.",
+  "s": 1.77
+ },
+ "here": {
+  "text": "I'm here.",
+  "s": 0.71
+ },
+ "download": {
+  "text": "Thank you. See you on your desktop.",
+  "s": 1.9
+ },
+ "way-orb": {
+  "text": "Drag me anywhere. Click when you need me.",
+  "s": 2.82
+ },
+ "way-chat": {
+  "text": "Ask me something small. I'm quick.",
+  "s": 2.63
+ },
+ "way-monitor": {
+  "text": "Here's what I'm doing, and how long it's taken.",
+  "s": 2.47
+ },
+ "way-over": {
+  "text": "Ask me about whatever you're looking at.",
+  "s": 1.94
+ },
+ "way-main": {
+  "text": "Everything in one place. Same keys, and it's gone.",
+  "s": 3.21
+ },
+ "way-hide": {
+  "text": "Out of your way.",
+  "s": 0.88
+ },
+ "way-talk": {
+  "text": "Let's just talk. Nothing you say here becomes a command.",
+  "s": 3.42
+ }
+}

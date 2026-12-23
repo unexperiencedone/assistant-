@@ -2,8 +2,6 @@ node_modules/
 .next/
 out/
 next-env.d.ts
-# made by scripts/prepare.mjs from the rest of the repository
-public/fonts/
-public/mark.svg
+# made by scripts/prepare.mjs
 public/search.json
 lib/made/
