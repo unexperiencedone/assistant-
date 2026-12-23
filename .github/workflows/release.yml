@@ -79,7 +79,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Package
         run: |
-          linux/packaging/package.sh HEAD .
+          bash linux/packaging/package.sh HEAD .
           mkdir out && tar -xzf Nova-Linux.tar.gz -C out
       - name: Does it install and start?
         run: |
