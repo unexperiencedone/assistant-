@@ -43,6 +43,9 @@ const load = (name) => {
   return files.get(name);
 };
 
+/** Fetches lines ahead, so an answer comes at once. */
+export const ready = (...names) => names.forEach(load);
+
 export function hush() {
   turn += 1;
   try { source?.stop(); } catch {}

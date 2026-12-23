@@ -3,7 +3,7 @@
 // the microphone is, in this tab; it can't tell what was said, and says so.
 import { useEffect, useRef, useState } from "react";
 import { stage } from "./stage";
-import { chime, hush, keep, listen, say, wake } from "./voice";
+import { chime, hush, keep, listen, ready, say, wake } from "./voice";
 
 const HOLD = 9000, WAIT = 7000;
 
@@ -20,7 +20,7 @@ export default function Name() {
   const begin = async () => {
     if (step === "asking" || step === "hearing") { meet("here"); return; }
     quit(); hush(); stage.name = 0; set("asking");
-    keep("nova-sound", "on"); await wake();
+    keep("nova-sound", "on"); ready("heard", "here"); await wake();
     const ear = await listen(() => meet("heard"));
     if (!ear) { meet("here"); return; }
     stop.current = ear; set("hearing");
