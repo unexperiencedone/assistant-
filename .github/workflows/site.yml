@@ -2,7 +2,7 @@
 name: Site
 on:
   push:
-    branches: [linux-port, main]
+    branches: [main]
     paths: ["site/**", ".github/workflows/site.yml"]
   workflow_dispatch:
 permissions:

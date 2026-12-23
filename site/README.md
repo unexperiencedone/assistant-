@@ -1,7 +1,7 @@
 # Nova's site
 
 The front page and the guide, live at https://unexperiencedone.github.io/assistant-/.
-Next.js, exported as plain files. A push to `linux-port` that touches this folder deploys it
+Next.js, exported as plain files. A push to `main` that touches this folder deploys it
 to GitHub Pages. The same folder builds on Vercel, at the top of its own domain.
 
 ## On Vercel

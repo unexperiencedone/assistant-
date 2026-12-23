@@ -5,7 +5,7 @@ name: Release
 on:
   push:
     tags: ["v*"]
-    branches: [linux-port]
+    branches: [main]
     paths: ["packaging/**", "linux/packaging/**", "windows/packaging/**", ".github/workflows/release.yml", "**/requirements.txt"]
   workflow_dispatch:
 
