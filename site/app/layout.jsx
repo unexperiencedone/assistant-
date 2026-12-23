@@ -14,7 +14,7 @@ export const metadata = {
   publisher: "Kaiketsu Tech",
   category: "technology",
   robots: { index: true, follow: true, googleBot: { index: true, follow: true, "max-image-preview": "large", "max-video-preview": -1, "max-snippet": -1 } },
-  verification: process.env.GOOGLE_VERIFICATION ? { google: process.env.GOOGLE_VERIFICATION } : undefined,
+  verification: { google: process.env.GOOGLE_VERIFICATION || "ZmWGt-xPRrOJjnBHw3S3vGMJFsrQPhxio2hTBER0Pf0" },
   icons: { icon: [{ url: `${BASE}/icon.svg`, type: "image/svg+xml" }, { url: `${BASE}/icon-192.png`, sizes: "192x192", type: "image/png" }], apple: `${BASE}/apple-icon.png` },
 };
 export const viewport = { themeColor: "#10302a" };

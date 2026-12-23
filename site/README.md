@@ -9,7 +9,7 @@ to GitHub Pages. The same folder builds on Vercel, at the top of its own domain.
 1. New project from this repository, **Root Directory** `site`. Everything else is detected.
 2. Environment variables, all optional: `NOVA_CONTACT` (the address people write to),
    `SITE_URL` (your own domain, as `https://...`; without it Vercel's production address is
-   used), `GOOGLE_VERIFICATION` (the code from Search Console).
+   used), `GOOGLE_VERIFICATION` (another Search Console code; the current one is in `app/layout.jsx`).
 3. Once that address is the main one, set the repository variable `SITE_URL` to it too. The
    GitHub Pages copy then names it as the original, so the two don't compete in search.
 4. In Search Console, add the address and submit `sitemap.xml`.
