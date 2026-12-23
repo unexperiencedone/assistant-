@@ -86,5 +86,9 @@
  "way-talk": {
   "text": "Let's just talk. Nothing you say here becomes a command.",
   "s": 3.42
+ },
+ "heard": {
+  "text": "I heard you. I'm Nova. Let's get to work.",
+  "s": 3.24
  }
 }

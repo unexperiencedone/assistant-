@@ -12,6 +12,7 @@ import Desk from "@/components/show/Desk";
 import Direct from "@/components/show/Direct";
 import Everything from "@/components/show/Everything";
 import Field from "@/components/show/Field";
+import Name from "@/components/show/Name";
 import Sound, { Hello } from "@/components/show/Sound";
 import { GROUPS, PAGES } from "@/lib/docs";
 import { home } from "@/lib/facts";
@@ -75,7 +76,7 @@ export default function Home() {
               {data.jobs.map((job) => (
                 <li className="job" key={job.name}>
                   <p className="ask-of">“{job.said}”</p>
-                  <p className="did"><b>{took(job.seconds)}</b><span>{job.did}</span></p>
+                  <p className="did"><b data-s={job.seconds}>{took(job.seconds)}</b><span>{job.did}</span></p>
                 </li>
               ))}
             </ol>
@@ -93,7 +94,7 @@ export default function Home() {
             <Desk />
           </div>
         </section>
-        <section className="reach-of" data-cover>
+        <section className="reach-of" data-day data-scene="reach">
           <h2 data-wide>One click or one shortcut away.</h2>
           <Reach />
           <p className="aside">The guide has <Guide to="tray/">the tray, the windows and the keys</Guide>.</p>
@@ -105,7 +106,7 @@ export default function Home() {
           <Journey />
         </section>
 
-        <section className="asks-first" data-cover data-say="ask">
+        <section className="asks-first" data-day data-scene="asks" data-say="ask">
           <Wall from="center" />
           <div className="inner">
             <h2 data-wide>It asks before it touches things.</h2>
@@ -129,7 +130,7 @@ export default function Home() {
           </div>
         </section>
 
-        <section id="everything" className="everything" data-cover data-say="more">
+        <section id="everything" className="everything" data-day data-scene="everything" data-say="more">
           <Wall from="end" />
           <div className="inner">
             <h2 data-wide>Everything it does.</h2>
@@ -137,7 +138,7 @@ export default function Home() {
           </div>
         </section>
 
-        <section id="install" className="install" data-cover>
+        <section id="install" className="install" data-day data-scene="install">
           <h2 data-wide>Four steps, then say its name.</h2>
           <ol className="steps">
             <li><b>Install it</b><span>On <Guide to="install-ubuntu/">Ubuntu</Guide> or <Guide to="install-windows/">Windows</Guide>. <a href={`${DOWNLOADS}/SHA256SUMS.txt`}>Checksums</a> are with the downloads.</span></li>
@@ -152,9 +153,14 @@ export default function Home() {
         </section>
 
         <section className="end" data-scene="end" data-say="end">
-          <h2 data-wide>Say its name.</h2>
-          <Downloads />
-          <p className="small">Free for noncommercial use. Windows 11, or Ubuntu with GNOME.</p>
+          <div className="hold">
+            <h2>Say its name.</h2>
+            <Name />
+            <div className="take">
+              <Downloads />
+              <p className="small">Free for noncommercial use. Windows 11, or Ubuntu with GNOME.</p>
+            </div>
+          </div>
         </section>
       </main>
 

@@ -55,8 +55,8 @@ export default function Sound() {
   return (
     <div className="sound">
       <p className="caption" data-on={said ? true : undefined} aria-hidden={!said}>{said}</p>
-      <button type="button" data-sound aria-pressed={on} aria-label="Nova’s voice" onClick={async () => { if (on) mute(); else { keep("nova-sound", "on"); if (await wake()) say("here"); } }}>
-        <i aria-hidden="true" data-talking={said ? true : undefined}><b /><b /><b /><b /><b /></i><span>{on ? "Voice on" : "Voice off"}</span>
+      <button type="button" data-sound aria-pressed={on} aria-label="Nova’s voice and sounds" onClick={async () => { if (on) mute(); else { keep("nova-sound", "on"); if (await wake()) say("here"); } }}>
+        <i aria-hidden="true" data-talking={said ? true : undefined}><b /><b /><b /><b /><b /></i><span>{on ? "Sound on" : "Sound off"}</span>
       </button>
     </div>
   );

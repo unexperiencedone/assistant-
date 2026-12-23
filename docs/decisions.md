@@ -21,6 +21,14 @@ Entry format:
 
 ---
 
+## 2026-12-23 — The site's drawing never leaves, and the visitor says its name
+**Status:** shipped
+**Was it broken?** Partly. The first version was checked against still pictures of other sites only. Recorded while scrolling beside Igloo, AirPods Pro, Wispr Flow, ElevenLabs, Linear and Raycast, the drawing stopped halfway down, lines ran behind the buttons, and the last scene was nearly empty. When the graphics driver failed, the drawing vanished and "five hills" was a blank page.
+**Decision:** One drawing runs the whole page except the desktop scene and the footer, and changes ink at the edge of each colour field. 90,000 grains (26,000 on phones) join the lines: they write the name on opening, fly off between shapes, and write it again when the visitor speaks in the last scene. The camera walks from job to job and each hill rises. A low chord and small notes, made in the browser, sit under the voice and share its switch. Two stills stand in when WebGL is missing. Ideas taken: scenes that turn into each other and dust that forms shapes (Igloo's case study), sound as the material (iyO's case study).
+**Privacy:** the microphone is asked for only on a press, only its level is read, in the tab, and it is released once a voice is heard or after 7 seconds. The page can't tell what was said and doesn't claim to.
+**Evidence:** 60 fps in all five scenes measured at 1440x810 on the owner's laptop; a lost WebGL context showed the stills at once and drew again within 3 s; microphone tested with recorded speech, silence and a refusal.
+**Undo:** revert the commit; `29a1ee8` is the version before it.
+
 ## 2026-12-23 — The site is a show, speaks, and can live on Vercel
 
 **Status:** shipped
