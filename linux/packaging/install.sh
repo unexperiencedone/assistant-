@@ -20,7 +20,7 @@ for name in "${packages[@]}"; do
 done
 if [ "${#missing[@]}" -gt 0 ]; then
     say "Ubuntu packages Nova needs: ${missing[*]}"
-    if [ -t 0 ]; then sudo apt-get install -y "${missing[@]}"
+    if [ -t 0 ] || sudo -n true 2>/dev/null; then sudo apt-get install -y "${missing[@]}"
     else pkexec apt-get install -y "${missing[@]}"; fi   # no terminal to type a password in: GNOME asks
 fi
 

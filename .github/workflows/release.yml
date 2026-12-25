@@ -94,11 +94,12 @@ jobs:
           $version = (Select-String -Path assistant\__init__.py -Pattern '__version__ = "(.+)"').Matches[0].Groups[1].Value
           & $iscc /Qp "/DVersion=$version" windows\packaging\setup.iss
           if ($LASTEXITCODE -ne 0) { throw "Nova-Setup.exe wasn't built" }
-      # As a person would meet it: downloaded, installed, opened, updated over, removed.
+      # Installed, opened, updated over, removed. Not marked as downloaded: Windows would then
+      # wait for a click on its security box, which only a person can give.
       - name: Does the setup install, update and remove?
+        timeout-minutes: 10
         shell: powershell
         run: |
-          Set-Content -LiteralPath Nova-Setup.exe -Stream Zone.Identifier -Value "[ZoneTransfer]", "ZoneId=3"
           function Setup { $p = Start-Process .\Nova-Setup.exe -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/LOG=setup.log" -Wait -PassThru
             if ($p.ExitCode -ne 0) { Get-Content setup.log -Tail 40; throw "setup ended with $($p.ExitCode)" } }
           Setup
@@ -153,6 +154,7 @@ jobs:
           done
           cat run.log; exit 1
       - name: Does the setup package install, open and update?
+        timeout-minutes: 10
         run: |
           sudo apt-get install -y -q ./Nova-Setup.deb
           desktop-file-validate /usr/share/applications/nova-setup.desktop || true
