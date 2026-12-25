@@ -11,7 +11,9 @@ tar -xzf Nova-Linux.tar.gz
 
 Log out and back in once, then run `nova`.
 
-**New in 0.2.0: Windows catches up**
+**Fixed in 0.2.1:** the 0.2.0 downloads held the screens from before the Windows work, so the floating button, task panel and mini monitor didn't use the new dragging and resizing on Windows. This version has the right ones. If you have 0.2.0, please update.
+
+**New since 0.2.0: Windows catches up**
 
 Everything Nova does on Ubuntu now works on Windows too, tried on a Windows 11 laptop:
 

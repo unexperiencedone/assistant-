@@ -6,13 +6,29 @@ on:
   push:
     tags: ["v*"]
     branches: [main]
-    paths: ["packaging/**", "linux/packaging/**", "windows/packaging/**", ".github/workflows/release.yml", "**/requirements.txt"]
+    paths: ["canvas/**", "assistant/ui/canvas_dist/**", "packaging/**", "linux/packaging/**", "windows/packaging/**", ".github/workflows/release.yml", "**/requirements.txt"]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
+  # Both downloads carry the built screens in assistant/ui/canvas_dist as committed. 0.2.0
+  # shipped the old ones because canvas/src changed and nobody rebuilt them.
+  canvas:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: canvas/package-lock.json }
+      - name: Are the built screens the ones in canvas/src?
+        working-directory: canvas
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+          changed="$(git status --porcelain -- ../assistant/ui/canvas_dist)"
+          [ -z "$changed" ] || { echo "$changed" | head -20; echo "Run 'npm run build' in canvas/ and commit assistant/ui/canvas_dist"; exit 1; }
+
   windows:
     runs-on: windows-latest
     steps:
@@ -100,7 +116,7 @@ jobs:
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [windows, linux]
+    needs: [canvas, windows, linux]
     runs-on: ubuntu-latest
     permissions:
       contents: write

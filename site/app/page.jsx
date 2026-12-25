@@ -33,7 +33,7 @@ const QUESTIONS = [
   ["What leaves my computer?", "Your voice is turned into text on your computer. What you ask, and what Nova reads to answer it, goes to the model you chose."],
   ["What does it cost?", "Nova is free for noncommercial use. It needs one key from Groq or NVIDIA to think, and a free one is enough."],
   ["What does it do without asking?", "It finds, opens, reads and writes. Deleting a file, installing a program and sending a message all wait for your yes. Memory, phone control and posting for you stay off until you turn them on."],
-  ["Which computers does it run on?", "Ubuntu with GNOME, and Windows 11. One person built Nova and uses it every day on Ubuntu 26.04. The Windows version is built and started automatically, but has had less real use lately."],
+  ["Which computers does it run on?", "Ubuntu with GNOME, and Windows 11. One person built Nova and uses it every day on Ubuntu 26.04. The Windows version now has nearly all the same features, tried on a Windows 11 laptop, but has had less daily use."],
   ["Which voice is that?", "The lines on this page were recorded beforehand with an online voice Nova can use. Without one, Nova speaks with a voice that runs on your computer."],
 ];
 const Guide = ({ to, children }) => <Link href={`/docs/${to}`} transitionTypes={["forward"]}>{children}</Link>;

@@ -21,6 +21,13 @@ Entry format:
 
 ---
 
+## 2026-12-25 — 0.2.1: the downloads carry the screens that match the code
+**Status:** shipped
+**Was it broken?** Yes. The Windows work changed `canvas/src/widgets/Widgets.jsx` (the page asks the window who moves it, `native_drag`) but `assistant/ui/canvas_dist` was not rebuilt, and both packages ship that folder as committed. The published 0.2.0 zip has no `native_drag` in any of its 90 canvas files, so Nova's own dragging and resizing never ran on Windows. Also, `pointer.py` and `echo.py` used `ctypes.WINFUNCTYPE` while loading, which only Windows has, so 8 checks in `tests/test_platforms.py` failed on Linux.
+**Decision:** Canvas rebuilt and committed. The release workflow has a `canvas` job that builds it again and stops the release if the result differs from what is committed; canvas changes on `main` run it too. The two modules fall back to `CFUNCTYPE` where `WINFUNCTYPE` is missing; on Windows nothing changes. Site: the Windows pages say what now works there and what is still settling.
+**Alternatives rejected:** Building the canvas inside each package job (a clone would still hold the old screens, and the README promises it needs no build).
+**Undo:** revert the commit.
+
 ## 2026-12-25 — Windows catches up: every Linux feature built in `windows/`, and tried on a real desktop
 **Status:** shipped
 **Was it broken?** Yes. `windows/` had been split off on Linux and never run: 17 features were "no" and 5 "partly" (docs/platforms.md as of 2026-12-23). On this Windows 11 laptop the venv couldn't even be installed (PyAudio has no wheel for Python 3.14 and its build needs portaudio.h), and running the shared tests here showed real Windows faults in shared code: the project directory matched folders with "/" only and read `file:///c%3A/...` links as `/c:/...`, so no editor or terminal time ever counted; a research report crashed on any Windows path in its text (`re.sub` read `\h` as an escape); a dropped project's sub-folder wasn't recognised with the other separator.

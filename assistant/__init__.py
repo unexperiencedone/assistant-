@@ -1,3 +1,3 @@
 """Voice-driven assistant that plans with you and delegates work to agent CLIs."""
 
-__version__ = "0.2.0"
+__version__ = "0.2.1"

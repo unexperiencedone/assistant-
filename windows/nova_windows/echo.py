@@ -120,11 +120,13 @@ def _interfaces():
 # comtypes' own COMObject crashed inside ProcessOutput here (an access violation, then a
 # "privileged instruction"), so the six methods the DSP calls are a plain ctypes vtable.
 _HRESULT = ctypes.c_long
-_QI = ctypes.WINFUNCTYPE(_HRESULT, c_void_p, c_void_p, POINTER(c_void_p))
-_REF = ctypes.WINFUNCTYPE(c_ulong, c_void_p)
-_SET = ctypes.WINFUNCTYPE(_HRESULT, c_void_p, DWORD)
-_MAX = ctypes.WINFUNCTYPE(_HRESULT, c_void_p, POINTER(DWORD))
-_GET = ctypes.WINFUNCTYPE(_HRESULT, c_void_p, POINTER(POINTER(c_ubyte)), POINTER(DWORD))
+# Only Windows has WINFUNCTYPE; elsewhere the tests still read this file.
+_METHOD = getattr(ctypes, "WINFUNCTYPE", ctypes.CFUNCTYPE)
+_QI = _METHOD(_HRESULT, c_void_p, c_void_p, POINTER(c_void_p))
+_REF = _METHOD(c_ulong, c_void_p)
+_SET = _METHOD(_HRESULT, c_void_p, DWORD)
+_MAX = _METHOD(_HRESULT, c_void_p, POINTER(DWORD))
+_GET = _METHOD(_HRESULT, c_void_p, POINTER(POINTER(c_ubyte)), POINTER(DWORD))
 _IID_UNKNOWN = bytes.fromhex("0000000000000000c000000000000046")
 _IID_BUFFER = bytes.fromhex("b9f8ef598c93264a82f295cb84cdc837")   # {59EFF8B9-938C-4A26-82F2-95CB84CDC837}
 
