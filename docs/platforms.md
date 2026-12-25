@@ -37,9 +37,10 @@ round.*
 
 | | Linux download | Windows download |
 |:--|:--|:--|
-| File | `Nova-Linux.tar.gz` | `Nova-Windows.zip` |
+| Setup | `Nova-Setup.deb` | `Nova-Setup.exe` |
+| The same without a setup | `Nova-Linux.tar.gz` | `Nova-Windows.zip` |
 | Holds | the shared program and `linux/` | the shared program and `windows/` |
-| Built by | `linux/packaging/package.sh` | `windows\packaging\build.ps1` |
+| Built by | `linux/packaging/package.sh` | `windows\packaging\build.ps1`, then `setup.iss` |
 | Installs | `linux/requirements.txt` | `windows\requirements.txt`, built into `Nova.exe` |
 | The other system's files | the build stops if it finds any | the build stops if it finds any |
 
@@ -79,7 +80,7 @@ recognise them (that `code.exe` and `code` are both VS Code, for the activity hi
 | Working in your own Chrome through Nova's extension | opens pages in your own Chrome profile, and starts it; not yet tried with Chrome closed | `web_control` |
 | "Play <song>" on YouTube or YouTube Music | through Chrome, checked by what the media controls say; not yet played end to end here | `youtube_song` |
 | Administrator tasks behind the system's password dialog | named actions (winget, services, firewall) behind the UAC prompt, audited; the prompt not yet answered here | `system_admin` |
-| A download that installs itself | `Nova-Windows.zip`; Nova now clears the download mark Explorer copies onto its .NET files (tried on 0.1.1's own), but no build with that fix has been started from a download yet | `packaged` |
+| A download that installs itself | `Nova-Setup.exe`, no administrator rights; built, installed, opened, updated and removed on GitHub's Windows machine, not yet by hand on a real PC | `packaged` |
 
 The name on the right is the feature's key in `features.py`;
 [windows/README.md](../windows/README.md) says what is left for each.
@@ -183,7 +184,7 @@ terminal; `nova features --markdown` writes the tables below.
 
 | Feature | Linux | Windows |
 |:--|:--|:--|
-| A download that installs itself | **yes**: `Nova-Linux.tar.gz` with `install.sh` | **partly**: `Nova-Windows.zip`; Nova now clears the download mark Explorer copies onto its .NET files (tried on 0.1.1's own), but no build with that fix has been started from a download yet |
+| A download that installs itself | **yes**: `Nova-Setup.deb` with a setup window, or `Nova-Linux.tar.gz` with `install.sh` | **partly**: `Nova-Setup.exe`, no administrator rights; built, installed, opened, updated and removed on GitHub's Windows machine, not yet by hand on a real PC |
 
 
 macOS is not supported: Nova stops at start and says so.

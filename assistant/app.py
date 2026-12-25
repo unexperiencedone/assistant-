@@ -335,6 +335,12 @@ class VoiceAssistant:
             if self.server:
                 self.server.usage = self.usage
 
+        from .updates import UpdateService
+
+        self.updates = UpdateService(self.bus, settings.base_dir / "data" / "update.json", self._tray_note)
+        if self.server:
+            self.server.updates = self.updates
+
         self.promotion = None
         if settings.promotion.enabled:
             from .automation.promotion import PromotionStore
@@ -1144,6 +1150,8 @@ class VoiceAssistant:
             self.afterthought.start()
         if self.usage:
             self.usage.start()
+        if self.settings.updates.check:
+            self.updates.start()
         if self.server:
             try:
                 self.server.start()

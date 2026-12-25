@@ -1,17 +1,18 @@
 Nova is a voice assistant that lives on your own computer.
 
-**Windows 11:** download `Nova-Windows.zip`, unzip it, and run `Nova.exe`. It isn't signed yet, so Windows may show a blue "unknown publisher" box: choose *More info*, then *Run anyway*.
+**Windows 11:** download `Nova-Setup.exe` and open it. It isn't signed yet, so Windows may show a blue "unknown publisher" box: choose *More info*, then *Run anyway*. No administrator rights are needed.
 
-**Ubuntu (GNOME, Wayland):** download `Nova-Linux.tar.gz`, then:
+**Ubuntu (GNOME, Wayland):** download `Nova-Setup.deb` and open it. Install it, then open **Set up Nova** from your apps. Log out and back in once at the end.
 
-```bash
-tar -xzf Nova-Linux.tar.gz
-./nova-linux/install.sh
-```
+**New in 0.3.0**
 
-Log out and back in once, then run `nova`.
+- A real setup on both systems: open it, press Install, done. The same file updates Nova later and keeps your settings, keys and history.
+- Nova tells you when a new stable version is out, with what changed and a button to get it. It asks GitHub once a day, sends nothing about you, and never installs by itself.
+- `nova update` checks from a terminal.
 
-**Fixed in 0.2.1:** the 0.2.0 downloads held the screens from before the Windows work, so the floating button, task panel and mini monitor didn't use the new dragging and resizing on Windows. This version has the right ones. If you have 0.2.0, please update.
+**Coming from the 0.2 zip on Windows?** Quit Nova from the tray, run the setup, then copy `.env`, `config.toml` and the `data` folder from your old Nova folder into `%LOCALAPPDATA%\Programs\Nova`.
+
+`Nova-Windows.zip` and `Nova-Linux.tar.gz` hold the same program without a setup.
 
 **New since 0.2.0: Windows catches up**
 

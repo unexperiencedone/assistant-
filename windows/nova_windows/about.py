@@ -10,6 +10,7 @@ from pathlib import Path
 # How the prompts name this machine and its mechanisms.
 MACHINE = {"pc": "Windows PC", "ui": "UI Automation by control name", "accessibility": "Windows accessibility",
            "word": "Microsoft Word", "shell": "PowerShell"}
+SETUP_FILE = "Nova-Setup.exe"      # the download that installs or updates Nova (assistant/updates.py)
 ADMIN_CONFIRM = "by you and by Windows' UAC prompt"      # who says yes to an administrator task
 # The voice prompt's paragraph on administrator work (agents/rules.py).
 ADMIN_RULE = """Never start anything as administrator yourself (no Start-Process -Verb RunAs, no runas). For an administrator task (install or remove an app, restart a service, read the event log), put a marker on its own line and {name} confirms it with the user, then Windows' UAC prompt asks:

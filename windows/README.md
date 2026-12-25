@@ -16,7 +16,7 @@ shared tests and `windows/tests` pass on Windows.
 | `nova_windows/features.py` | what works here: "yes", "partly" or "no" for each feature |
 | `automations/` | automations that only make sense on Windows (Spotify, Calculator, the Claude app, Antigravity), as they last ran there |
 | `requirements.txt` | the shared requirements plus the Windows ones |
-| `packaging/` | `build.ps1` and `nova.spec`, which build `Nova.exe` |
+| `packaging/` | `build.ps1` and `nova.spec`, which build `Nova.exe`; `setup.iss`, which makes `Nova-Setup.exe` from it |
 | `tests/` | tests of the Windows half |
 
 ## 1. First run on Windows
@@ -90,7 +90,7 @@ Built and tried on 2026-12-25. Each was used on the real desktop unless the row 
 | `youtube_song` | a song played end to end | "play <song> on YouTube" with the extension connected; the media controls then say whether it plays |
 | `system_admin` | an answered UAC prompt | `nova root winget-install <id>` with someone there to say yes; then check `data/root_audit.jsonl` |
 | `release_hidden` | switched off (`RELEASES_HIDDEN = False`) | `_end_web_process` blanks, lowers and suspends a hidden page: alone it freed 441 MB to 153 MB and reloaded fine, but in the real app (widgets mode) the shared browser process freed only 1095 to 1086 MB, the canvas came back blank and Nova then exited natively. Reproduce that with the widgets open before switching it back on |
-| `packaged` | a build with the unblock fix, started from a download | build `Nova.exe`, zip it, download the zip in a browser, extract with Explorer, start it |
+| `packaged` | the setup, run by a person on a real PC | download `Nova-Setup.exe` in a browser, open it, start Nova, then run a newer setup over it |
 
 Change a row to "yes" in `features.py` only after seeing it work, then paste
 `nova features --markdown` into docs/platforms.md.
@@ -100,6 +100,7 @@ Change a row to "yes" in `features.py` only after seeing it work, then paste
 ```powershell
 .venv\Scripts\pip install pyinstaller
 powershell -ExecutionPolicy Bypass -File windows\packaging\build.ps1   # -> dist\Nova\
+& "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /DVersion=0.3.0 windows\packaging\setup.iss   # -> Nova-Setup.exe
 ```
 
 The build stops with an error if anything from `linux/` gets into it. GitHub makes the same

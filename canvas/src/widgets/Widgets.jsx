@@ -1,5 +1,6 @@
 import Said from "../Said.jsx";
 import { useEffect, useMemo, useRef, useState } from "react";
+import Update from "../spaces/Update.jsx";
 import { getJSON, postJSON, typing } from "../spaces/api.js";
 
 // Widgets mode (assistant/ui/shell.py): instead of a full dashboard, three small windows
@@ -487,6 +488,8 @@ export function PanelWindow({ snapshot, connected, say }) {
           <button type="button" className="w-x" aria-label="Close the panel (Esc)" title="Close (Esc)" onClick={() => window_("panel", "hide")}>×</button>
         </span>
       </Handle>
+
+      <Update release={snapshot?.update} />
 
       {snapshot?.clarify?.question && (
         <QuestionCard question={snapshot.clarify.question} queued={snapshot.clarify.queued ?? 0} />

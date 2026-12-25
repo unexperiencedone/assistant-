@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Set up Nova
+Comment=Install or update Nova, the voice assistant
+Exec=nova-setup
+Icon=nova-assistant
+Terminal=false
+Categories=Utility;
+Keywords=assistant;voice;nova;install;update;
+StartupWMClass=tech.kaiketsu.nova.setup

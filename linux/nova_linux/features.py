@@ -54,5 +54,5 @@ FEATURES = {
     "publishing": Feature("yes", "the same code on both"),
     "antigravity_prompt": Feature("partly", "needs the `antigravity` launcher; not run on Linux yet"),
     "claude_app": Feature("yes", "through its window"),
-    "packaged": Feature("yes", "`Nova-Linux.tar.gz` with `install.sh`"),
+    "packaged": Feature("yes", "`Nova-Setup.deb` with a setup window, or `Nova-Linux.tar.gz` with `install.sh`"),
 }

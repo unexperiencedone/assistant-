@@ -272,6 +272,11 @@ memory = "data/ladders.json"
 enabled = true
 db_path = "data/usage.db"
 
+[updates]
+# Once a day, ask GitHub whether a newer stable Nova is out, and show a popup when there is.
+# Nothing about you or this computer is sent, and nothing is installed by itself.
+check = true
+
 [sessions]
 # Every agent turn's full stream is written to one JSON-lines file per turn, so the
 # complete record survives restarts and the canvas's display shortening.
@@ -286,8 +291,8 @@ enabled = true
 folder = "automations"
 
 [promotion]
-# Turns requests that keep going through Claude into automations/*.toml, written by
-# Claude itself, so routine tasks stop costing tokens over time. See AGENTS.md section 12.
+# Turns requests that keep needing a big model into automations/*.toml, written by
+# Nova itself, so routine tasks stop costing tokens over time. See AGENTS.md section 12.
 enabled = true
 store_path = "data/task_frequency.json"
 auto_after = 3          # this many repeats of the same kind of request: write it, no asking

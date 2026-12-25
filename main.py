@@ -18,6 +18,7 @@
     python main.py autostart install|remove|status
     python main.py linux setup|status|install-root|root <action>   # GNOME wiring (linux/NOTES.md)
     python main.py root <action> [args]  # a named administrator task; the system's own prompt asks
+    python main.py update               # is there a newer stable version?
     python main.py permissions [list] | on|ask|off <name>          # what Nova may do here
 
 Works from any folder, from `python -m assistant`, and as the packaged Nova.exe / nova-cli.exe.
@@ -172,6 +173,10 @@ def main(argv: list[str] | None = None) -> int:
             print("Administrator tasks aren't built for this system.")
             return 2
         return host.root.cli(argv[1:])
+    if argv and argv[0] == "update":
+        from assistant.updates import main as update_main
+
+        return update_main()
     if argv and argv[0] == "permissions":
         from assistant.permissions import main as permissions_main
 

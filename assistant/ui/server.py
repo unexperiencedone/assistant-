@@ -27,6 +27,7 @@
     GET  /api/ext               is the extension connected
     POST /api/ext               {"method": ..., "params": {...}} -> one extension call (`main.py web`)
     GET  /api/usage?days=30     tokens spent and saved (assistant/usage/report.py); days=0 is all time
+    POST /api/update            {"action": "get"|"notes"|"later"|"skip"} -> the new-version popup's buttons
     POST /api/inbox/act         {"id": "draft:7", "action": "approve"} -> act on one Needs-you item
     GET  /api/studio            drafts, scheduled posts, the posted ledger and which arms work
     GET  /api/studio/media/{id}/{n}   a post's n-th image, only ever one a draft lists
@@ -124,6 +125,7 @@ class DashboardServer:
         self.awareness = awareness  # assistant.awareness.AwarenessService
         self.afterthought: Any = None   # assistant.afterthought.AfterThoughtService, set by the app
         self.usage: Any = None      # assistant.usage.UsageService, set by the app once it exists
+        self.updates: Any = None    # assistant.updates.UpdateService, set by the app
         self.inbox: Any = None      # assistant.inbox.InboxService, set by the app
         self.publisher: Any = None  # assistant.publish.PublishService, set by the app
         self.schedule: Any = None   # assistant.schedule.ScheduleService, set by the app
@@ -305,6 +307,13 @@ class DashboardServer:
             item, action = str(body.get("id", "")), str(body.get("action", ""))
             # Posting talks to LinkedIn and can take seconds: never on the event loop.
             ok, said = await asyncio.get_running_loop().run_in_executor(None, self.inbox.act, item, action)
+            return JSONResponse({"ok": ok, "said": said})
+
+        @app.post("/api/update")
+        async def api_update(body: dict[str, Any]) -> JSONResponse:
+            if self.updates is None:
+                return JSONResponse({"ok": False, "said": "Updates aren't running."}, status_code=503)
+            ok, said = await asyncio.to_thread(self.updates.act, str(body.get("action", "")))
             return JSONResponse({"ok": ok, "said": said})
 
         # -- questions a job is waiting on (assistant/clarify) ---------------------------

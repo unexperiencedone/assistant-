@@ -21,6 +21,15 @@ Entry format:
 
 ---
 
+## 2026-12-25 — 0.3.0: a setup on both systems, and Nova says when a new version is out
+**Status:** shipped
+**Was it broken?** Partly. Windows was a zip to unpack in the right place, Ubuntu a script to run in a terminal, and nobody with an old version ever heard of a new one (0.1.1 could not open its window, and its users had no way to know it was fixed).
+**Decision:** `Nova-Setup.exe` (Inno Setup, for one person, no administrator rights) and `Nova-Setup.deb`, which brings the Ubuntu packages through apt and adds "Set up Nova", a GTK window around the same `install.sh`. Both update an older Nova in place and never touch `config.toml`, `.env` or `data/`. `assistant/updates.py` asks GitHub's public release list once a day and shows a popup: Get it, What's new, Later (a day), Skip this version. The addresses it opens are built from the version number, never taken from the reply.
+**Evidence:** `tests/test_updates.py`, `linux/tests/test_setup_window.py`; the popup's buttons pressed in a browser against the real server; the setup window clicked through a real install into a temporary folder; the release workflow installs, opens, updates over and removes the Windows setup, and installs and updates from the package on Ubuntu.
+**Alternatives rejected:** Installing updates by itself (Nova asks before it installs anything, itself included, and neither file is signed); a package that installs Nova system-wide (it keeps keys and data beside the program, per person); an AppImage or .run file (GNOME doesn't open one with a double click).
+**Undo:** `[updates] check = false` stops the check; revert the commit for the rest.
+**Open:** neither setup is signed, so Windows shows its "unknown publisher" box. The Windows setup has not been run by hand on a real PC.
+
 ## 2026-12-25 — 0.2.1: the downloads carry the screens that match the code
 **Status:** shipped
 **Was it broken?** Yes. The Windows work changed `canvas/src/widgets/Widgets.jsx` (the page asks the window who moves it, `native_drag`) but `assistant/ui/canvas_dist` was not rebuilt, and both packages ship that folder as committed. The published 0.2.0 zip has no `native_drag` in any of its 90 canvas files, so Nova's own dragging and resizing never ran on Windows. Also, `pointer.py` and `echo.py` used `ctypes.WINFUNCTYPE` while loading, which only Windows has, so 8 checks in `tests/test_platforms.py` failed on Linux.

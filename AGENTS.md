@@ -64,7 +64,8 @@ Python 3.11 voice assistant. Entry point `main.py`, settings in `config.toml` â†
 | Linux desktop layer: AT-SPI, Nova's GNOME Shell extension client, PipeWire audio, Piper voice, MPRIS, tray (StatusNotifierItem), GNOME shortcuts, inotify, system health, notifications, setup (linux/NOTES.md) | `../linux/nova_linux/`; the extension itself is `../linux/gnome-shell/nova-shell@kaiketsu.tech/` (GNOME 50 JS, reload by logging out) |
 | Permissions: what Nova may do here, checked at the point of use; `nova permissions` | `permissions.py`; no tool may change one |
 | Root: named actions through pkexec + polkit, audited; `[[SYSTEM: ...]]` markers confirmed in `controller._ask_system` | `../linux/nova_linux/root.py` (client, installer), `root_helper.py` (installed root-owned to /usr/local/libexec) |
-| Paths, packaging, autostart | `paths.py`, `autostart.py`, `packaging/` |
+| Paths, packaging, autostart | `paths.py`, `autostart.py`, `packaging/`; setups: `../linux/packaging/` (`Nova-Setup.deb`, `setup_window.py`), `../windows/packaging/setup.iss` (`Nova-Setup.exe`) |
+| New stable version: asks GitHub once a day, popup in the canvas and task panel, never installs by itself; `nova update` | `updates.py`; the `update` state slice, `POST /api/update`, `canvas/src/spaces/Update.jsx`; `[updates] check` |
 
 Nova is the assistant; the models it thinks with are parts. On screen and out loud it speaks as "I" or "Nova" and never names the model doing the work. Names appear only where they are the fact needed: Connections, the per-model table in Usage, who may see a profile section, and an honest answer to "what are you built on".
 Conventions: small modules with one responsibility each; modules talk through `EventBus` topics, never through each other's UI; type hints; no new dependencies without a reason.

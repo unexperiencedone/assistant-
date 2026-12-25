@@ -86,8 +86,49 @@ jobs:
           Copy-Item LICENSE.md, .env.example dist\Nova\
           Copy-Item extension dist\Nova\ -Recurse   # Chrome loads the add-on from this folder
           Compress-Archive dist\Nova Nova-Windows.zip
+      - name: Setup
+        shell: powershell
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
+          $version = (Select-String -Path assistant\__init__.py -Pattern '__version__ = "(.+)"').Matches[0].Groups[1].Value
+          & $iscc /Qp "/DVersion=$version" windows\packaging\setup.iss
+          if ($LASTEXITCODE -ne 0) { throw "Nova-Setup.exe wasn't built" }
+      # As a person would meet it: downloaded, installed, opened, updated over, removed.
+      - name: Does the setup install, update and remove?
+        shell: powershell
+        run: |
+          Set-Content -LiteralPath Nova-Setup.exe -Stream Zone.Identifier -Value "[ZoneTransfer]", "ZoneId=3"
+          function Setup { $p = Start-Process .\Nova-Setup.exe -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/LOG=setup.log" -Wait -PassThru
+            if ($p.ExitCode -ne 0) { Get-Content setup.log -Tail 40; throw "setup ended with $($p.ExitCode)" } }
+          Setup
+          $nova = "$env:LOCALAPPDATA\Programs\Nova"
+          & "$nova\nova-cli.exe" sysindex stats
+          if ($LASTEXITCODE -ne 0) { throw "the installed nova-cli.exe doesn't run" }
+          if (-not (Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Nova.lnk")) { throw "no Start menu entry" }
+          & "$nova\nova-cli.exe" autostart status
+          $run = Start-Process "$nova\nova-cli.exe" -ArgumentList "--text","--mode","window","--no-dashboard" -PassThru -RedirectStandardOutput in.out -RedirectStandardError in.err
+          $open = $false
+          foreach ($i in 1..90) {
+            Start-Sleep 1
+            if (Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe' AND ParentProcessId=$($run.Id)") { $open = $true; break }
+            if ($run.HasExited) { break }
+          }
+          Stop-Process -Id $run.Id -Force -ErrorAction SilentlyContinue
+          if (-not $open) { Get-Content in.out, in.err -Tail 40; throw "the installed Nova never opened its window" }
+          Start-Sleep 3
+          Add-Content "$nova\config.toml" "# mine"
+          New-Item "$nova\data" -ItemType Directory -Force | Out-Null
+          Set-Content "$nova\data\mine.txt" "mine"; Set-Content "$nova\.env" "MINE=1"
+          Setup
+          if (-not (Select-String -Path "$nova\config.toml" -Pattern "# mine" -Quiet)) { throw "an update replaced config.toml" }
+          if (-not (Test-Path "$nova\config.new.toml")) { throw "no config.new.toml" }
+          $gone = Start-Process "$nova\unins000.exe" -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait -PassThru
+          Start-Sleep 5
+          if (Test-Path "$nova\Nova.exe") { throw "Nova.exe is still there after removing" }
+          foreach ($kept in "config.toml", ".env", "data\mine.txt") { if (-not (Test-Path "$nova\$kept")) { throw "removing Nova took $kept" } }
       - uses: actions/upload-artifact@v4
-        with: { name: windows, path: Nova-Windows.zip, if-no-files-found: error }
+        with: { name: windows, path: "Nova-*.*", if-no-files-found: error }
 
   linux:
     runs-on: ubuntu-latest
@@ -111,8 +152,21 @@ jobs:
             [ "$code" != 000 ] && echo "answered $code" && exit 0
           done
           cat run.log; exit 1
+      - name: Does the setup package install, open and update?
+        run: |
+          sudo apt-get install -y -q ./Nova-Setup.deb
+          desktop-file-validate /usr/share/applications/nova-setup.desktop || true
+          # The window itself, on a screen of its own: it must still be there after a few seconds.
+          code=0; timeout 8 dbus-run-session -- xvfb-run -a nova-setup > window.log 2>&1 || code=$?
+          [ "$code" = 124 ] || { cat window.log; echo "the setup window closed by itself ($code)"; exit 1; }
+          export NOVA_SKIP_SETUP=1 NOVA_HOME="$RUNNER_TEMP/from-deb"
+          nova-setup --terminal
+          echo "# mine" >> "$NOVA_HOME/config.toml"
+          nova-setup --terminal
+          grep -q "# mine" "$NOVA_HOME/config.toml" && test -f "$NOVA_HOME/config.new.toml"
+          "$NOVA_HOME/.venv/bin/python" "$NOVA_HOME/main.py" sysindex stats
       - uses: actions/upload-artifact@v4
-        with: { name: linux, path: Nova-Linux.tar.gz, if-no-files-found: error }
+        with: { name: linux, path: "Nova-*.*", if-no-files-found: error }
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
@@ -126,9 +180,9 @@ jobs:
         with: { merge-multiple: true }
       # The contact address is a repository variable its owner sets, never a line in the code.
       - run: |
-          sha256sum Nova-Windows.zip Nova-Linux.tar.gz > SHA256SUMS.txt
+          sha256sum Nova-Setup.exe Nova-Setup.deb Nova-Windows.zip Nova-Linux.tar.gz > SHA256SUMS.txt
           python3 -c "import os,sys; sys.stdout.write(open('packaging/release_notes.md').read().replace('{{CONTACT}}', os.environ['CONTACT']))" > notes.md
-          gh release create "$GITHUB_REF_NAME" Nova-Windows.zip Nova-Linux.tar.gz SHA256SUMS.txt \
+          gh release create "$GITHUB_REF_NAME" Nova-Setup.exe Nova-Setup.deb Nova-Windows.zip Nova-Linux.tar.gz SHA256SUMS.txt \
             --title "Nova ${GITHUB_REF_NAME#v}" --notes-file notes.md
         env:
           GH_TOKEN: ${{ github.token }}

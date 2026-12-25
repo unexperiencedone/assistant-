@@ -57,5 +57,5 @@ FEATURES = {
     "publishing": Feature("yes", "the same code on both"),
     "antigravity_prompt": Feature("yes", "calls the IDE's own launcher"),
     "claude_app": Feature("yes", "through its window"),
-    "packaged": Feature("partly", "`Nova-Windows.zip`; Nova now clears the download mark Explorer copies onto its .NET files (tried on 0.1.1's own), but no build with that fix has been started from a download yet"),
+    "packaged": Feature("partly", "`Nova-Setup.exe`, no administrator rights; built, installed, opened, updated and removed on GitHub's Windows machine, not yet by hand on a real PC"),
 }

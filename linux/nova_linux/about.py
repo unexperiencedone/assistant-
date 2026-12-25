@@ -14,6 +14,7 @@ MACHINE = {"pc": "Ubuntu Linux PC (GNOME desktop)",
            "accessibility": "the desktop's accessibility tree",
            "word": "a Word document (.docx, which opens in LibreOffice Writer)",
            "shell": "bash"}
+SETUP_FILE = "Nova-Setup.deb"      # the download that installs or updates Nova (assistant/updates.py)
 ADMIN_CONFIRM = "by you and by GNOME's password dialog"      # who says yes to an administrator task
 # The voice prompt's paragraph on administrator work (agents/rules.py).
 ADMIN_RULE = """Never use sudo: it cannot ask for a password here. For an administrator task (install or remove software, restart a service, read a system log), put a marker on its own line and {name} confirms it with the user, then GNOME asks for the password:

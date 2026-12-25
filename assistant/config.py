@@ -319,6 +319,12 @@ class UsageSettings:
 
 
 @dataclass
+class UpdatesSettings:
+    """Asking GitHub once a day whether a newer stable Nova is out (assistant/updates.py)."""
+    check: bool = True
+
+
+@dataclass
 class SessionSettings:
     """Raw per-turn agent logs: the complete record behind the canvas summaries."""
     enabled: bool = True
@@ -728,6 +734,7 @@ class Settings:
     promotion: PromotionSettings = field(default_factory=PromotionSettings)
     sessions: SessionSettings = field(default_factory=SessionSettings)
     usage: UsageSettings = field(default_factory=UsageSettings)
+    updates: UpdatesSettings = field(default_factory=UpdatesSettings)
     ladders: LadderSettings = field(default_factory=LadderSettings)
     voice_id: VoiceIdSettings = field(default_factory=VoiceIdSettings)
     history: HistorySettings = field(default_factory=HistorySettings)

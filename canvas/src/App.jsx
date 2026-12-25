@@ -14,6 +14,7 @@ import Studio from "./spaces/Studio.jsx";
 import You from "./spaces/You.jsx";
 import Overlay from "./spaces/Overlay.jsx";
 import { MonitorWindow, OrbWindow, PanelWindow } from "./widgets/Widgets.jsx";
+import Update from "./spaces/Update.jsx";
 import { typing } from "./spaces/api.js";
 
 function timeLabel(ts) {
@@ -236,6 +237,7 @@ export default function App() {
           setBriefing((open) => !open);
         }}
       />
+      <Update release={snapshot?.update} />
       <div className="s-page">
 
       {denials.length > 0 ? (

@@ -45,6 +45,7 @@ class AppState:
             "ambient": {"revision": 0, "status": "idle"},  # the briefing cache changed; the panel fetches it
             "awareness": {"revision": 0, "watching": False, "enabled": False},
             "usage": {"revision": 0},
+            "update": {},           # a newer stable Nova, while its popup is up (assistant/updates.py)
             "afterthought": {"revision": 0, "enabled": False, "ready": False, "watching": 0, "short": 0, "long": 0,
                              "paused": False, "suggestion": None},
             "talk": {"kind": "", "topic": "", "label": "", "since": 0},  # a talk mode, while one is on                      # the ledger changed; the Usage screen fetches
@@ -211,6 +212,8 @@ class AppState:
                                            "suggestion": {"id": d.get("id"), "text": d.get("text"), "at": event.ts}})
             elif topic == "usage_ledger":
                 self._set("usage", {"revision": d.get("revision", 0)})
+            elif topic == "update":
+                self._set("update", dict(d.get("release") or {}))
             elif topic == "inbox":
                 self._set("inbox", {"items": d.get("items", []), "count": d.get("count", 0)})
             elif topic == "heard":
