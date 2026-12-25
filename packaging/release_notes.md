@@ -11,13 +11,22 @@ tar -xzf Nova-Linux.tar.gz
 
 Log out and back in once, then run `nova`.
 
-**New in 0.1.1**
+**New in 0.2.0: Windows catches up**
 
-- The Windows download now includes the Chrome add-on and the phone helper.
-- If one NVIDIA model is out of service, Nova moves to the next one.
-- Brainstorm recaps are no longer cut off.
-- Opening Nova over an app no longer flashes the screen dark.
-- "What are you working on?" is answered with the work in progress.
+Everything Nova does on Ubuntu now works on Windows too, tried on a Windows 11 laptop:
+
+- "Where is the share button?" draws a ring around it on screen, and "do it" presses it.
+- "What did I miss?" reads your Windows notifications, with private apps left out.
+- "Close Spotify", "switch to VS Code", "open Bluetooth settings", "louder" and "mute" work without waiting for a model.
+- Nova knows what is playing, and pauses one player before starting another.
+- The floating button, task panel and mini monitor drag, resize, remember their places and are see-through.
+- "Why is my laptop slow?" names the busiest programs, and project hours count time in a terminal.
+- The free brains can work in a checked PowerShell window. Anything risky, or anything Nova doesn't know, is asked first.
+- Installing apps and other administrator tasks go through Windows' own permission prompt.
+- A muted or silent microphone is named, instead of Nova just not hearing you.
+- The download clears Windows' "from the internet" mark on its own files, so the window opens.
+
+Still settling on Windows: talking over Nova to interrupt it, and switching to a second microphone.
 
 There's a [full guide](https://unexperiencedone.github.io/assistant-/docs/) with every feature.
 
@@ -25,6 +34,6 @@ There's a [full guide](https://unexperiencedone.github.io/assistant-/docs/) with
 
 **Off until you turn it on:** activity history, memory, phone control, and anything that posts for you.
 
-This is an early release, developed on Ubuntu 26.04. The Windows version is built and started automatically, but has had less real use lately. Free for noncommercial use (PolyForm Noncommercial 1.0.0).
+This is an early release, developed on Ubuntu 26.04. The Windows version was tried feature by feature on Windows 11 for this release, but has had less everyday use. Free for noncommercial use (PolyForm Noncommercial 1.0.0).
 
 Questions or problems: {{CONTACT}}
