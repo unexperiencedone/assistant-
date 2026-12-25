@@ -68,7 +68,7 @@ def editor_opens(stores: tuple[str, ...] = EDITOR_STORES) -> dict[str, float]:
                 continue
             if not str(uri).startswith("file://"):
                 continue
-            folder = unquote(urlparse(uri).path)
+            folder = _from_uri(uri)
             when = max(_mtime(note), _mtime(note.parent / "state.vscdb"))
             found[folder] = max(found.get(folder, 0.0), when)
     return found
@@ -161,7 +161,7 @@ def editor_saves(since: float, stores: tuple[str, ...] = EDITOR_HISTORY) -> dict
             except (OSError, ValueError, AttributeError, TypeError):
                 continue
             if uri.startswith("file://"):
-                found.setdefault(unquote(urlparse(uri).path), []).extend(t for t in times if t >= since)
+                found.setdefault(_from_uri(uri), []).extend(t for t in times if t >= since)
     return found
 
 
@@ -190,8 +190,21 @@ def in_front(activity: Path | None, since: float) -> list[dict[str, Any]]:
     return [dict(row) for row in rows]
 
 
+def _from_uri(uri: str) -> str:
+    """A file:// link as this system writes the path (on Windows, drive letter and backslashes)."""
+    from urllib.request import url2pathname
+
+    return os.path.normpath(url2pathname(unquote(urlparse(uri).path)))
+
+
+def _same(folder: str) -> str:
+    """One spelling per folder: the system's separators, and its case rules."""
+    return os.path.normcase(os.path.normpath(folder)) if folder else ""
+
+
 def _under(folder: str, project: str) -> bool:
-    return folder == project or folder.startswith(project.rstrip("/") + "/")
+    folder, project = _same(folder), _same(project)
+    return folder == project or folder.startswith(project.rstrip(os.sep) + os.sep)
 
 
 def _owner_of(folder: str, projects: list[str]) -> str:

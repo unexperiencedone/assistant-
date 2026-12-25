@@ -39,7 +39,7 @@ log = logging.getLogger("nova.pointing")
 CONFIDENT = 0.74          # act (or point) on our own judgement at or above this
 FAST_CLICK = 0.86         # a bare imperative ("present my screen") presses only above this
 POINT_SECONDS = 9
-BROWSERS = ("google-chrome", "chrome", "chromium", "chromium-browser", "brave-browser", "microsoft-edge")
+BROWSERS = ("google-chrome", "chrome", "chromium", "chromium-browser", "brave-browser", "microsoft-edge", "msedge", "brave")
 
 
 # -- words ---------------------------------------------------------------------------------

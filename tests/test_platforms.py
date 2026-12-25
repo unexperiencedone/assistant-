@@ -181,8 +181,8 @@ class TheFeatureList(unittest.TestCase):
             self.assertTrue(host.module("features", "linux").FEATURES[feature].works, module)
 
     def test_asking_windows_for_a_linux_only_module_says_what_to_check(self):
-        with mock.patch.object(host, "NAME", "windows"), self.assertRaisesRegex(AttributeError, "laptop_health"):
-            host.system_status
+        with mock.patch.object(host, "NAME", "windows"),                 mock.patch.dict(host.LINUX_ONLY, {"radar": "pointing"}, clear=True),                 self.assertRaisesRegex(AttributeError, "pointing"):
+            host.radar
 
     def test_the_windows_guide_covers_everything_windows_lacks(self):
         guide = (REPO / "windows" / "README.md").read_text(encoding="utf-8")

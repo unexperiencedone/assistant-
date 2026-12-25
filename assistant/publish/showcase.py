@@ -272,8 +272,9 @@ def turned_down(project: Project, refused: list[dict[str, Any]]) -> bool:
     and for anything inside a dropped project's folder, which is the same work again."""
     for draft in refused:
         extra = draft["extra"]
-        key = str(extra["project"])
-        if project.key == key or project.key.startswith(key.rstrip("/\\") + ("\\" if "\\" in key else "/")) \
+        key = str(extra["project"]).rstrip("/\\")
+        inside = project.key.startswith(key) and project.key[len(key):len(key) + 1] in ("/", "\\")
+        if project.key == key or inside \
                 or (_norm(extra.get("name", "")) and _norm(project.name) == _norm(extra.get("name", ""))):
             return True
     return False

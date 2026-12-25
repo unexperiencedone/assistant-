@@ -112,9 +112,27 @@ def reveal(path: str) -> None:
     subprocess.Popen(f'explorer.exe /select,"{path}"')
 
 
+# The same page names as linux/nova_linux/apps.py, to Windows' own settings pages.
+SETTINGS_PAGES = {"wifi": "network-wifi", "network": "network", "bluetooth": "bluetooth", "display": "display",
+                  "sound": "sound", "power": "powersleep", "apps": "appsfeatures", "keyboard": "typing",
+                  "mouse": "mousetouchpad", "printers": "printers", "privacy": "privacy", "users": "otherusers",
+                  "background": "personalization-background", "notifications": "notifications",
+                  "updates": "windowsupdate", "storage": "storagesense", "battery": "batterysaver",
+                  "startup": "startupapps", "microphone": "privacy-microphone", "camera": "privacy-webcam",
+                  "date": "dateandtime", "language": "regionlanguage", "vpn": "network-vpn",
+                  "default apps": "defaultapps", "accounts": "yourinfo"}
+
+
 def settings(page: str) -> bool:
-    """False: settings pages aren't mapped here, so the request goes on to a brain."""
-    return False
+    """Open that Settings page ("bluetooth", "display"...); False for a page not in the table."""
+    panel = SETTINGS_PAGES.get((page or "").strip().lower())
+    if not panel:
+        return False
+    try:
+        launch(f"ms-settings:{panel}")
+    except OSError:
+        return False
+    return True
 
 
 def terminal(folder: str, command: list[str]) -> None:
@@ -150,15 +168,44 @@ BROWSERS = [_PROGRAMS / "Google/Chrome/Application/chrome.exe",
 BROWSER_PROFILE = _LOCAL / "Nova" / "browser-profile"
 
 
+CHROME_PROFILE = {"name": "Default"}   # set from [browser] chrome_profile at start-up
+
+
+def _chrome() -> str:
+    """The installed Chrome itself (not Edge: the extension lives in the owner's Chrome)."""
+    for path in BROWSERS:
+        if path.name.lower() == "chrome.exe" and path.is_file():
+            return str(path)
+    return ""
+
+
+def _detached(args: list[str]) -> None:
+    """Started on its own, so closing Nova closes none of it."""
+    from assistant.paths import child_env
+
+    flags = 0x00000008 | 0x00000200   # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
+    subprocess.Popen(args, creationflags=flags, close_fds=True, env=child_env(),
+                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
 def use_chrome_profile(name: str) -> None:
-    """Links go to the default browser here, which keeps its own profile."""
+    """Which profile is the owner's: [browser] chrome_profile, at start-up."""
+    CHROME_PROFILE["name"] = name or "Default"
 
 
-def open_in_chrome(url: str) -> bool:
-    """False: the caller opens it with launch(), in the default browser."""
-    return False
+def open_in_chrome(url: str, profile: str = "") -> bool:
+    """A web page in the owner's own Chrome profile. A running Chrome hands it to the
+    window of that profile; a closed one starts in it."""
+    chrome = _chrome()
+    if not chrome:
+        return False
+    _detached([chrome, f"--profile-directory={profile or CHROME_PROFILE['name']}", url])
+    return True
 
 
 def start_chrome() -> bool:
-    """False: a closed Chrome isn't started here; Playwright's own browser is used instead."""
-    return False
+    """The owner's own Chrome with no page named, so Nova's extension can check in."""
+    chrome = _chrome()
+    if chrome:
+        _detached([chrome, f"--profile-directory={CHROME_PROFILE['name']}"])
+    return bool(chrome)

@@ -10,9 +10,11 @@ from pathlib import Path
 # How the prompts name this machine and its mechanisms.
 MACHINE = {"pc": "Windows PC", "ui": "UI Automation by control name", "accessibility": "Windows accessibility",
            "word": "Microsoft Word", "shell": "PowerShell"}
-ADMIN_CONFIRM = "by you"      # who says yes to an administrator task
-# The voice prompt's paragraph on administrator work (agents/rules.py): Nova has none here.
-ADMIN_RULE = ("Never start anything as administrator. If a task needs it, say so and let the user do that part.")
+ADMIN_CONFIRM = "by you and by Windows' UAC prompt"      # who says yes to an administrator task
+# The voice prompt's paragraph on administrator work (agents/rules.py).
+ADMIN_RULE = """Never start anything as administrator yourself (no Start-Process -Verb RunAs, no runas). For an administrator task (install or remove an app, restart a service, read the event log), put a marker on its own line and {name} confirms it with the user, then Windows' UAC prompt asks:
+[[SYSTEM: action args="..."]]
+  Actions: winget-install / winget-remove (winget package ids, like VideoLAN.VLC) · winget-upgrade · service (start|stop|restart|status name) · eventlog (system|application|setup lines) · firewall-status · firewall-tailscale (port) · repair (sfc)"""
 
 
 def prepare() -> None:

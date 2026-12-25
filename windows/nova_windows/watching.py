@@ -42,8 +42,15 @@ def hook_events(pid: int, on_event: Callable[[], None]) -> Callable[[], None]:
 
 def watch_folder(path: str, on_change: Callable[[str], None], ignored: set[str]) -> Callable[[], None]:
     """Call `on_change(relative path)` for each file changed under `path`. Returns stop()."""
-    kernel32 = ctypes.windll.kernel32
+    # Its own handle on kernel32 with the signatures declared: a HANDLE passed as a bare int
+    # goes as 32 bits, which a 64-bit handle value doesn't survive.
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
     kernel32.CreateFileW.restype = wt.HANDLE
+    kernel32.CreateFileW.argtypes = [wt.LPCWSTR, wt.DWORD, wt.DWORD, ctypes.c_void_p, wt.DWORD, wt.DWORD, wt.HANDLE]
+    kernel32.ReadDirectoryChangesW.argtypes = [wt.HANDLE, ctypes.c_void_p, wt.DWORD, wt.BOOL, wt.DWORD,
+                                               ctypes.POINTER(wt.DWORD), ctypes.c_void_p, ctypes.c_void_p]
+    kernel32.CancelIoEx.argtypes = [wt.HANDLE, ctypes.c_void_p]
+    kernel32.CloseHandle.argtypes = [wt.HANDLE]
     handle = kernel32.CreateFileW(str(path), 0x0001, 0x7, None, 3, 0x02000000, None)
     if handle in (None, wt.HANDLE(-1).value):
         return lambda: None
@@ -64,7 +71,10 @@ def watch_folder(path: str, on_change: Callable[[str], None], ignored: set[str])
                                                 for i in (0, 4, 8))
                 name = buffer.raw[offset + 12:offset + 12 + length].decode("utf-16-le", "replace")
                 if not (set(Path(name).parts) & ignored):
-                    on_change(name)
+                    try:
+                        on_change(name)
+                    except Exception:   # one bad callback must not end the watch
+                        pass
                 if not next_offset:
                     break
                 offset += next_offset

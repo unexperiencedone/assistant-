@@ -32,8 +32,10 @@ function window_(name, action = "toggle") {
 
 // -- moving and sizing (shell.py: widget_drag / widget_resize / widget_nudge / ...) ----------
 const api = () => window.pywebview?.api;
-// On Linux GNOME moves the window. Elsewhere pywebview's own drag region works.
-const NATIVE = /Linux/.test(navigator.userAgent);
+// Who moves the window: Nova itself (GNOME's compositor on Linux, Nova following the mouse
+// on Windows) or pywebview's own drag region. The window says so in widget_state; until it
+// answers, Linux is the guess.
+let NATIVE = /Linux/.test(navigator.userAgent);
 const INTERACTIVE = "button, input, textarea, select, a, [data-no-drag]";
 
 function nudgeKeys(name) {
@@ -95,7 +97,11 @@ function useWidgetState() {
   const [state, setState] = useState({ monitor: true, folded: false });
   const refresh = () => {
     const ask = api()?.widget_state;
-    if (ask) ask().then((s) => s && setState(s)).catch(() => {});
+    if (ask) ask().then((s) => {
+      if (!s) return;
+      if ("native_drag" in s) NATIVE = Boolean(s.native_drag);
+      setState(s);
+    }).catch(() => {});
   };
   useEffect(() => {
     window.addEventListener("pywebviewready", refresh);
@@ -144,6 +150,7 @@ function useWork(snapshot) {
 
 // -- the floating button -------------------------------------------------------------------
 export function OrbWindow({ snapshot, connected }) {
+  useWidgetState();   // only for native_drag: who moves this window
   const { word, live } = useStatus(snapshot, connected);
   const count = snapshot?.inbox?.count ?? 0;
   // Press and move: GNOME drags the orb. Press and let go: it was a click.

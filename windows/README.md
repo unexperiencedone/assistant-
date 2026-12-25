@@ -3,9 +3,10 @@
 Everything here is for Windows 10 and 11. The shared program is in `../assistant/`; the
 Linux half is in `../linux/` and is never needed, or shipped, on Windows.
 
-**State on 2026-12-23:** this folder was split off on Linux and has not been run on Windows
-since. Nova itself ran on Windows until 2026-11-05. So the first job is step 1 below, not a
-new feature.
+**State on 2026-12-25:** run on a Windows 11 laptop, and every feature Linux had is built
+here except one, `release_hidden`, which crashed in the real app and is off again. Six more are "partly": built,
+but one part of each was not seen working (section 3). The
+shared tests and `windows/tests` pass on Windows.
 
 ## What is in this folder
 
@@ -22,7 +23,7 @@ new feature.
 
 ```powershell
 git clone <this repository> Nova; cd Nova
-py -3.11 -m venv .venv
+py -m venv .venv                                   # 3.11 to 3.14 all work; PyAudio is no longer needed
 .venv\Scripts\pip install -r windows\requirements.txt
 
 .venv\Scripts\python main.py features             # the list, and proof the two halves connect
@@ -61,51 +62,38 @@ When a feature is done: run both test commands above, put the output of
 `python main.py features --markdown` into `docs/platforms.md`, and add an entry to
 `docs/decisions.md`.
 
-## 3. What Linux has and Windows doesn't, in the order to build it
+## 3. What was built, and what is left
 
-"Fill in" names functions that already exist in `nova_windows/` and return nothing. "New
-file" means the module is Linux-only today: write it with the same functions as the one in
-`linux/nova_linux/`, and in `assistant/host.py` move its name from `LINUX_ONLY` to `SHARED`.
-The Windows APIs named are where to start, not tested code.
+Built and tried on 2026-12-25. Each was used on the real desktop unless the row says otherwise.
 
-### Small: one function each
+| Feature | Where | How it works on Windows |
+|:--|:--|:--|
+| `clipboard_write`, `settings_pages`, `window_commands`, `keep_front` | `clipboard.py`, `apps.py`, `desktop.py` | `SetClipboardData`; `ms-settings:` pages; the taskbar's windows (cloaked and tool windows skipped), `WM_CLOSE` so unsaved work still asks, `SetForegroundWindow` with input attached |
+| `now_playing`, `pause_others`, `media_keys`, `volume` | `media.py` | the system media controls (WinRT `GlobalSystemMediaTransportControlsSessionManager`); Core Audio `IAudioEndpointVolume`, read back after every change |
+| `instant_index` | `watching.py` | `ReadDirectoryChangesW`, with the handle types declared |
+| `laptop_health`, `project_in_front` | `system_status.py`, `places.py` | `GetSystemPowerStatus`, memory and processor times, one `NtQuerySystemInformation` call for every process; the terminal's shell and its folder, the program behind a local port |
+| `microphone_choice` | `audio.py` | sounddevice (PortAudio inside its wheel) instead of PyAudio; a silent default input is skipped, and a microphone muted in Windows is named as the reason |
+| `widgets` | `window.py`, `canvas/src/widgets/Widgets.jsx` | Nova follows the mouse while the button is down and remembers where a widget landed; widgets are sized after their frame is gone and see-through by a colour key |
+| `pointing` | `pointer.py` | controls and their boxes from UI Automation in real pixels; the ring in a layered, click-through, topmost window; pressing by invoke, toggle, select or expand |
+| `notifications` | `notifications.py` | WinRT `UserNotificationListener`, allowed here without a package identity; read every few seconds, kept once, with Linux's privacy rules |
+| `terminal` | `driver/` | one PowerShell session per task; `policy.py` reads PowerShell (aliases, script blocks, `$( )`) and asks anything unknown in every mode |
+| `system_admin` | `root.py` | named actions (winget, services, firewall, event log, sfc), each argument checked, run through the UAC prompt and audited; `nova root <action>` |
+| `barge_in` | `echo.py` | the Voice Capture DSP (`CLSID_CWMAudioAEC`) in source mode, kept running by a silent speaker stream |
 
-| Feature | Where | How on Windows | Done when |
-|:--|:--|:--|:--|
-| `clipboard_write` | fill in `clipboard.write` | `OpenClipboard`, `EmptyClipboard`, `SetClipboardData` with `CF_UNICODETEXT`, in ctypes beside `read` | a drafted social post pastes into Notepad |
-| `settings_pages` | fill in `apps.settings` | a table like `SETTINGS_PAGES` in `linux/nova_linux/apps.py`, to `ms-settings:display`, `ms-settings:bluetooth`... and `os.startfile` | "open bluetooth settings" opens that page |
-| `web_control` | fill in `apps.start_chrome` and `apps.open_in_chrome` | `chrome.exe --profile-directory=<name>`; the paths are in `BROWSERS`; keep the name given to `use_chrome_profile` | with Chrome closed, `main.py web open example.com` starts it in your own profile |
-| `window_commands` | fill in `desktop.open_window`, `close_window`, `activate_window` | `list_windows` finds it; `WM_CLOSE` closes, so unsaved work still gets asked about; `focus` activates | "close notepad" with unsaved text shows Notepad's own question |
-| `keep_front` | fill in `desktop.in_front`, `bring_back` | `GetForegroundWindow` before, `SetForegroundWindow` after | playing a song leaves you in the window you were typing in |
-| `instant_index` | already written: `watching.watch_folder` | try it, then change the line in `features.py` | a file saved to Downloads is found by name at once |
-| `volume` | rewrite `media.volume` | it presses the volume keys now; `IAudioEndpointVolume` through comtypes can set a level and read it back | "mute" mutes, and Nova knows that it did |
-| `microphone_choice` | extend `audio.open_microphone` | list the inputs with PyAudio, listen briefly to each, skip a silent one; `_levels` in the Linux file shows the idea | with a dead default input, Nova still hears you |
+### What is left
 
-### Medium: one file each
+| Feature | What was not seen working | To finish it |
+|:--|:--|:--|
+| `barge_in` | how much of Nova's voice the DSP takes out | unmute the microphone, play Nova's cached lines, compare the plain and the cancelled RMS as docs/linux.md did |
+| `microphone_choice` | switching to a live input | plug in a second microphone with the default one silent |
+| `web_control` | starting Chrome when it is closed | close Chrome, run `nova web open example.com`, check it opened in your own profile |
+| `youtube_song` | a song played end to end | "play <song> on YouTube" with the extension connected; the media controls then say whether it plays |
+| `system_admin` | an answered UAC prompt | `nova root winget-install <id>` with someone there to say yes; then check `data/root_audit.jsonl` |
+| `release_hidden` | switched off (`RELEASES_HIDDEN = False`) | `_end_web_process` blanks, lowers and suspends a hidden page: alone it freed 441 MB to 153 MB and reloaded fine, but in the real app (widgets mode) the shared browser process freed only 1095 to 1086 MB, the canvas came back blank and Nova then exited natively. Reproduce that with the widgets open before switching it back on |
+| `packaged` | a build with the unblock fix, started from a download | build `Nova.exe`, zip it, download the zip in a browser, extract with Explorer, start it |
 
-| Feature | Where | How on Windows | Done when |
-|:--|:--|:--|:--|
-| `now_playing`, `pause_others`, `media_keys`, `youtube_song` | `media.py` (all but `volume`) | the system media controls: `GlobalSystemMediaTransportControlsSessionManager` in WinRT (needs one new package, a `winrt` binding). It names each player, its track and its state | "what's playing" names the track, and starting YouTube pauses Spotify |
-| `laptop_health` | new file `system_status.py` | `GetSystemPowerStatus`, `GlobalMemoryStatusEx`, `GetSystemTimes`, process times; return the same dict from `report()`, and `spoken()` can be copied | "why is my laptop slow" names the busiest program |
-| `project_in_front` | new file `places.py` | the parent and children of the terminal's process, their working folder, and `GetExtendedTcpTable` for the program behind a port | time in a terminal counts for the right project in Now |
-| `widgets` | `window.py`: `_current`, `_grab`; set `NATIVE_DRAG` | `GetWindowRect`; on mouse-down `ReleaseCapture` then `WM_NCLBUTTONDOWN` with `HTCAPTION` or a resize edge | the button and monitor drag, resize, and come back in place after a restart |
-| `release_hidden` | `window.py`: `_end_web_process`; set `RELEASES_HIDDEN` | WebView2 windows share a browser process, so don't kill it: try `TrySuspendAsync`, or closing the hidden window | memory drops after ten minutes hidden, and the window opens again |
-
-### Large: think first
-
-| Feature | Where | How on Windows | Done when |
-|:--|:--|:--|:--|
-| `pointing` | new file `pointer.py` | controls and their boxes from UI Automation; the ring in a layered, click-through, topmost window (`WS_EX_LAYERED`, `WS_EX_TRANSPARENT`) | "where is the share button" rings it, and a click still goes through |
-| `barge_in` | fill in `audio.open_monitor` | WASAPI capture opened as a communications stream, which turns on the driver's echo cancelling; not every driver has one | Nova stops when you talk, and never because it heard itself |
-| `notifications` | new file `notifications.py` | `UserNotificationListener` in WinRT; Windows gives it only to an app with a package identity, so the zip build may not qualify. Check that first | "what did I miss" lists them, with the same private apps left out |
-| `terminal` | new folder `driver/`, with the names `linux/nova_linux/driver/__init__.py` offers | the loop, the tools and the promotion can be copied; the session, `policy.py`'s command rules and `rules.py`'s wording need a PowerShell version. Already shared: `assistant/agents/brain.py`, `assistant/tomledit.py`, `secrets_guard.mentions_secret`. The safety rules matter most: an unknown command must ask | `nova driver "how big is my Downloads folder"` works, and a delete asks first |
-| `system_admin` | new file `root.py` | the same short list of named actions (`winget install`...) through `ShellExecute` with `runas`, so Windows asks each time. Never a general "run this as administrator" | an install shows the Windows prompt, and is written to the audit log |
-
-### The download
-
-`packaged` is "partly" because the 0.1.1 zip can't open its window: Windows marks the files
-of a downloaded zip and .NET won't load them. The fix is `unblock.py`, not yet tried on
-Windows. Test it with a zip downloaded in a browser, not one copied across.
+Change a row to "yes" in `features.py` only after seeing it work, then paste
+`nova features --markdown` into docs/platforms.md.
 
 ## 4. Building Nova.exe
 

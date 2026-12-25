@@ -94,7 +94,8 @@ Add-Type -AssemblyName Microsoft.VisualBasic
 | Folder size | `"{0:N1} MB" -f ((Get-ChildItem "<dir>" -Recurse -File -EA SilentlyContinue \| Measure-Object Length -Sum).Sum / 1MB)` |
 | What's on a port | `Get-NetTCPConnection -LocalPort 8000 -State Listen \| Select-Object OwningProcess` then `Get-Process -Id <pid>` |
 | Stop a process | `Stop-Process -Id <pid>` (ask before killing anything you didn't start) |
-| Install an app | `winget search <name>` then `winget install --id <Id> -e` (ask first) |
+| Install an app | `winget search <name>` (ask first), then `nova root winget-install <Id>`: Windows' own prompt asks |
+| Other administrator tasks | `nova root` lists them: services, the firewall, the event log, sfc |
 
 ## 6. Clicking buttons in apps and web pages
 
@@ -134,5 +135,5 @@ Add-Type -AssemblyName Microsoft.VisualBasic
 - Ask before deleting, moving, renaming or bulk-editing user files, before killing processes you didn't start, and before installing software.
 - Never modify `C:\Windows`, `C:\Program Files*` or registry keys unless explicitly asked.
 - Don't open or upload files containing secrets (`.env`, key files, password exports). Mention them without printing their contents.
-- Never start anything as administrator: Nova has no route for it on Windows yet. Say so and let the user do that part.
+- Never start anything as administrator yourself (no `Start-Process -Verb RunAs`, no `runas`, no `sudo`). Administrator tasks go through `nova root <action> [args]`, named and checked actions that show Windows' UAC prompt and are audited, or the `[[SYSTEM: ...]]` marker from a voice turn.
 - Nova's permissions (`nova permissions`) say what it may do; never change one unless the user asked in this turn.

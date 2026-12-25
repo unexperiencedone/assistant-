@@ -381,24 +381,191 @@ def is_focused(win) -> bool:
     return False
 
 
+def _user32():
+    import ctypes
+    from ctypes import wintypes
+
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    user32.GetForegroundWindow.restype = wintypes.HWND
+    user32.IsWindow.argtypes = [wintypes.HWND]
+    user32.IsWindowVisible.argtypes = [wintypes.HWND]
+    user32.IsIconic.argtypes = [wintypes.HWND]
+    user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
+    user32.SetForegroundWindow.argtypes = [wintypes.HWND]
+    user32.BringWindowToTop.argtypes = [wintypes.HWND]
+    user32.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+    user32.GetWindowTextLengthW.argtypes = [wintypes.HWND]
+    user32.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+    user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+    user32.GetWindowThreadProcessId.restype = wintypes.DWORD
+    user32.GetWindow.argtypes = [wintypes.HWND, wintypes.UINT]
+    user32.GetWindow.restype = wintypes.HWND
+    user32.AttachThreadInput.argtypes = [wintypes.DWORD, wintypes.DWORD, wintypes.BOOL]
+    user32.GetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int]
+    user32.GetWindowLongW.restype = ctypes.c_long
+    return user32
+
+
+def _title(user32, hwnd) -> str:
+    import ctypes
+
+    length = user32.GetWindowTextLengthW(hwnd)
+    if length <= 0:
+        return ""
+    buffer = ctypes.create_unicode_buffer(length + 1)
+    user32.GetWindowTextW(hwnd, buffer, length + 1)
+    return buffer.value
+
+
+def _pid(user32, hwnd) -> int:
+    from ctypes import byref, wintypes
+
+    pid = wintypes.DWORD(0)
+    user32.GetWindowThreadProcessId(hwnd, byref(pid))
+    return int(pid.value)
+
+
+def _program(pid: int) -> str:
+    """The window's program, lowercased, without .exe ("" if it can't be read)."""
+    import ctypes
+    from ctypes import wintypes
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.OpenProcess.restype = wintypes.HANDLE
+    handle = kernel32.OpenProcess(0x1000, False, pid)   # PROCESS_QUERY_LIMITED_INFORMATION
+    if not handle:
+        return ""
+    try:
+        size = wintypes.DWORD(1024)
+        buffer = ctypes.create_unicode_buffer(1024)
+        if not kernel32.QueryFullProcessImageNameW(handle, 0, buffer, ctypes.byref(size)):
+            return ""
+        return buffer.value.rsplit("\\", 1)[-1].lower().removesuffix(".exe")
+    finally:
+        kernel32.CloseHandle(handle)
+
+
+def _describe(user32, hwnd, front=None) -> dict:
+    pid = _pid(user32, hwnd)
+    return {"id": int(hwnd), "title": _title(user32, hwnd), "pid": pid, "app_id": _program(pid),
+            "focused": bool(front and int(front) == int(hwnd)), "minimized": bool(user32.IsIconic(hwnd))}
+
+
+def _cloaked(hwnd) -> bool:
+    """Visible to Windows but not on screen: a suspended Store app's frame, a closed Settings
+    window kept for its next start. Such a window must not match "close settings"."""
+    import ctypes
+    from ctypes import wintypes
+
+    try:
+        value = wintypes.DWORD(0)
+        ctypes.WinDLL("dwmapi").DwmGetWindowAttribute(wintypes.HWND(hwnd), 14, ctypes.byref(value), 4)  # DWMWA_CLOAKED
+        return bool(value.value)
+    except OSError:
+        return False
+
+
+def _top_windows(user32) -> list[int]:
+    """Visible, titled, unowned top-level windows: the ones on the taskbar."""
+    import ctypes
+    from ctypes import wintypes
+
+    found: list[int] = []
+    proc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+    def each(hwnd, _):
+        # GW_OWNER: dialogs are owned. WS_EX_TOOLWINDOW: overlays (NVIDIA, the input host).
+        if user32.IsWindowVisible(hwnd) and user32.GetWindowTextLengthW(hwnd) > 0 \
+                and not user32.GetWindow(hwnd, 4) \
+                and not user32.GetWindowLongW(hwnd, -20) & 0x00000080 and not _cloaked(hwnd):
+            found.append(int(hwnd))
+        return True
+
+    user32.EnumWindows(proc(each), 0)
+    return found
+
+
+def _activate(user32, hwnd) -> bool:
+    """SetForegroundWindow, which Windows refuses to a background process unless it
+    shares input with the window in front for a moment."""
+    import ctypes
+
+    if not user32.IsWindow(hwnd):
+        return False
+    if user32.IsIconic(hwnd):
+        user32.ShowWindow(hwnd, 9)   # SW_RESTORE
+    if user32.SetForegroundWindow(hwnd):
+        return True
+    front = user32.GetForegroundWindow()
+    mine = ctypes.windll.kernel32.GetCurrentThreadId()
+    theirs = user32.GetWindowThreadProcessId(front, None) if front else 0
+    attached = bool(theirs and theirs != mine and user32.AttachThreadInput(mine, theirs, True))
+    try:
+        user32.BringWindowToTop(hwnd)
+        ok = bool(user32.SetForegroundWindow(hwnd))
+    finally:
+        if attached:
+            user32.AttachThreadInput(mine, theirs, False)
+    return ok
+
+
 def in_front() -> dict | None:
-    """None: a background automation can't put the window in front back here yet."""
-    return None
+    """The window in front now, to put back when a background automation ends."""
+    try:
+        user32 = _user32()
+        hwnd = user32.GetForegroundWindow()
+        return _describe(user32, hwnd, hwnd) if hwnd else None
+    except Exception:
+        return None
 
 
 def bring_back(front: dict) -> None:
-    """The other half of in_front()."""
+    """The other half of in_front(): only if something else took the front meanwhile."""
+    try:
+        user32 = _user32()
+        wanted = int(front.get("id") or 0)
+        now = user32.GetForegroundWindow()
+        if wanted and int(now or 0) != wanted:
+            _activate(user32, wanted)
+    except Exception:
+        pass
 
 
 # -- open windows by what they are called ("close spotify") -----------------------------------
 def open_window(app: str) -> dict | None:
-    """None: not found this way here, so the request goes on to a brain."""
-    return None
+    """The open window of an app, by title or program: the one in front first."""
+    name = re.sub(r"^(?:the|my)\s+", "", _norm(app or ""))
+    if not name:
+        return None
+    try:
+        user32 = _user32()
+        front = user32.GetForegroundWindow()
+        found = []
+        for hwnd in _top_windows(user32):
+            row = _describe(user32, hwnd, front)
+            if "nova" in row["title"].lower() and row["app_id"] in ("python", "pythonw", "nova", "msedgewebview2"):
+                continue
+            if name in f"{row['title']} {row['app_id']}".lower():
+                found.append(row)
+    except Exception as exc:
+        log.warning("couldn't list windows: %s", exc)
+        return None
+    found.sort(key=lambda w: (not w["focused"], w["minimized"]))
+    return found[0] if found else None
 
 
 def close_window(window: dict) -> bool:
-    return False
+    """WM_CLOSE: the app closes itself, so unsaved work still gets its own question."""
+    try:
+        user32 = _user32()
+        hwnd = int(window["id"])
+        return bool(user32.IsWindow(hwnd) and user32.PostMessageW(hwnd, 0x0010, 0, 0))
+    except Exception:
+        return False
 
 
 def activate_window(window: dict) -> bool:
-    return False
+    try:
+        return _activate(_user32(), int(window["id"]))
+    except Exception:
+        return False

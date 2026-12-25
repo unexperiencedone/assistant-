@@ -28,7 +28,9 @@ class Static(unittest.TestCase):
                                '[[steps]]\ndo = "open"\ntarget = "spotify:search:{x}"\n'
                                '[[steps]]\ndo = "open"\ntarget = "shell:AppsFolder\\\\Claude"\n'
                                '[[steps]]\ndo = "open"\nprogram = "no-such-program-here"\n' + CHECKED)
-            report = doctor.examine(load_macros(Path(folder)))[0]
+            # Linux's rules for links and paths, on whichever system the tests run.
+            with mock.patch.object(host, "apps", host.module("apps", "linux"), create=True):
+                report = doctor.examine(load_macros(Path(folder)))[0]
         found = " | ".join(report.static)
         self.assertIn("ignores spotify:search", found)
         self.assertIn("Windows path", found)

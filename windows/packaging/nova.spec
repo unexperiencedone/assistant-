@@ -29,6 +29,8 @@ datas += collect_data_files("speech_recognition")  # FLAC encoder for the Google
 datas += collect_data_files("webview")             # WebView2 interop DLLs
 datas += collect_data_files("playwright")          # Playwright's driver (browser steps in automations)
 
+datas += collect_data_files("_sounddevice_data")   # PortAudio's DLL, which sounddevice loads by path
+
 binaries = collect_dynamic_libs("ctranslate2")
 
 hiddenimports = (
@@ -38,7 +40,9 @@ hiddenimports = (
     + collect_submodules("websockets")
     + collect_submodules("rich._unicode_data")
     + collect_submodules("pywinauto")              # UI Automation for desktop-app steps
-    + ["pystray._win32", "pyttsx3.drivers", "pyttsx3.drivers.sapi5", "comtypes.client", "clr_loader", "pythonnet"]
+    + collect_submodules("winrt")                  # media controls and notifications, imported inside functions
+    + ["pystray._win32", "pyttsx3.drivers", "pyttsx3.drivers.sapi5", "comtypes.client", "clr_loader", "pythonnet",
+       "sounddevice", "_sounddevice", "psutil"]
 )
 
 # Installed in this environment but never used by Nova; keep them out of the bundle.

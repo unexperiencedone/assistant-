@@ -136,7 +136,10 @@ class TheWorkersLimits(Base):
         (self.project / ".env").write_text("KEY=topsecretvalue\n")
         (self.project / "gmail_token.json").write_text('{"refresh_token": "topsecretvalue"}')
         (self.tmp / "outside.txt").write_text("topsecretvalue")
-        (self.project / "way_out.txt").symlink_to(self.tmp / "outside.txt")
+        try:
+            (self.project / "way_out.txt").symlink_to(self.tmp / "outside.txt")
+        except OSError:   # Windows makes links only with Developer Mode on; the read below still refuses
+            pass
         self.home = self.tmp / "goal"
         self.home.mkdir()
         web = SimpleNamespace(search=lambda q, count: [{"title": "T", "snippet": "S", "url": "https://ok.example/a"}],

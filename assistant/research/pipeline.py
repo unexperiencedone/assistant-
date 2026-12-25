@@ -238,7 +238,7 @@ def replace_section(markdown: str, heading: str, body: str) -> str:
     """Swap one '## heading' section for `body` (appended when absent)."""
     pattern = re.compile(rf"^##\s+{re.escape(heading)}\b.*?(?=^##\s|\Z)", re.I | re.M | re.S)
     if pattern.search(markdown):
-        return pattern.sub(body.rstrip() + "\n\n", markdown, count=1).rstrip() + "\n"
+        return pattern.sub(lambda _m: body.rstrip() + "\n\n", markdown, count=1).rstrip() + "\n"   # a path's \ is text
     return markdown.rstrip() + "\n\n" + body.rstrip() + "\n"
 
 
