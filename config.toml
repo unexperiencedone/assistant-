@@ -590,7 +590,7 @@ sim_slot = 0
 
 [driver]
 # The terminal driver: `nova driver "<task>"` hands a task to an online brain that works
-# through bash, one checked command at a time (linux/nova_linux/driver/, docs/driver.md; Linux only for now).
+# through the system's shell (bash on Linux, PowerShell on Windows), one checked command at a time (docs/driver.md).
 enabled = true       # Nova's online brains get a terminal (run_command); every command checked, risky ones asked by voice
 write_roots = []     # folders they may write in without asking (/tmp always); everything else is asked
 auto = true          # true: only deleting, writing code, sending, logging out and scripts are asked; false: anything unknown is asked

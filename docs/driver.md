@@ -1,7 +1,9 @@
 # The terminal driver
 
-Linux only for now: the code is `linux/nova_linux/driver/`, and shared code reaches it as
-`host.driver` after asking `host.has("terminal")`. File names below are in that folder.
+On both systems, with the same file names: `linux/nova_linux/driver/` works through bash,
+`windows/nova_windows/driver/` through PowerShell. Shared code reaches either as `host.driver`
+after asking `host.has("terminal")`. This page describes the Linux one; the Windows
+differences are listed at the end.
 
 `nova driver "<task>"` hands a task to one of Nova's online brains (NVIDIA, Groq or
 OpenRouter, keys in `.env`). The brain works through bash, one command at a time, and
@@ -139,3 +141,19 @@ all); inside Nova they are asked by voice.
 
 Every run's transcript is in `data/driver/<id>.jsonl`: the task, each step, the
 policy's verdict and reason, the capped output, and the result.
+
+## On Windows
+
+The Windows driver (2026-12-25) has the same loop, tools, hand and promotion. What differs:
+
+| Part | Windows |
+|:--|:--|
+| `session.py` | one PowerShell process per task (PowerShell 7 if installed, else 5.1), `-NonInteractive`, so a prompt fails at once instead of waiting. Each command goes as one base64 line, dot-sourced at the top level so variables and functions carry over. `nova` is defined in the session as this copy's own command |
+| Exit code | a program's own exit code, else 1 when the command wrote an error, else 0 |
+| `policy.py` | reads PowerShell itself: statements split outside quotes, aliases resolved (`rm`, `del`, `iex`, `%`...), and what runs inside `{ }`, `( )` and `"$( )"` judged like any other command. Comments and quoted prose don't trigger it. Refused: RunAs and sudo, download-and-run, disk wipes, Windows' own folders and the machine registry, turning Defender or the firewall off, deleting shadow copies or logs, force-pushing, recursive deletes of whole trees, secrets. **Anything it doesn't know is asked in every mode**, auto included |
+| Deleting | the Recycle Bin through `Microsoft.VisualBasic.FileIO.FileSystem`, always asked |
+| Volume and media | one key per command, `(New-Object -ComObject WScript.Shell).SendKeys([char]175)`; the only COM use run without asking |
+| Saved steps | `run_step` runs PowerShell with the slot as `$env:NOVA_SLOT_what`; a value inside single quotes is never a slot, since PowerShell expands nothing there |
+
+Tests: `windows/tests/test_driver.py`. Not yet run with a real brain on Windows: the laptop it
+was built on had no API keys.

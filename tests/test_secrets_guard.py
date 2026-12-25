@@ -55,7 +55,8 @@ class Recognise(unittest.TestCase):
         with mock.patch.dict(os.environ, {}):
             guard.save_to_env(env, "NOTION_TOKEN", TOKEN)
         self.assertEqual(env.read_text(), f"GROQ_API_KEY=x\nNOTION_TOKEN={TOKEN}\n")
-        self.assertEqual(stat.S_IMODE(env.stat().st_mode), 0o600)
+        if os.name == "posix":   # Windows keeps no Unix mode: there the folder's access list decides
+            self.assertEqual(stat.S_IMODE(env.stat().st_mode), 0o600)
 
 
 class TheController(unittest.TestCase):

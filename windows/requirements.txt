@@ -4,12 +4,22 @@
 
 -r ../requirements.txt
 
-PyAudio>=0.2.14       # the microphone, and the sound of the cloud voice
+sounddevice>=0.4.6    # the microphone and the speaker (PortAudio inside; PyAudio has no wheel past 3.13)
 pyttsx3>=2.90         # the spare local voice
 comtypes>=1.2         # UI Automation, SAPI
 pywinauto>=0.6.8      # clicking and typing in apps
 pystray>=0.19         # the tray icon
 pywin32>=306          # Word, the Start Menu shortcut
+psutil>=5.9           # laptop health, the program behind a port, a terminal's folder
+# WinRT: what is playing (system media controls), and the notifications Windows shows
+winrt-runtime>=2.0
+winrt-Windows.Foundation>=2.0
+winrt-Windows.Foundation.Collections>=2.0
+winrt-Windows.Media.Control>=2.0
+winrt-Windows.Storage.Streams>=2.0
+winrt-Windows.UI.Notifications>=2.0
+winrt-Windows.UI.Notifications.Management>=2.0
+winrt-Windows.ApplicationModel>=2.0
 
 # Only for building Nova.exe (windows\packaging\build.ps1):
 # pyinstaller>=6.0

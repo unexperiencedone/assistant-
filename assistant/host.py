@@ -32,11 +32,12 @@ from types import ModuleType
 NAMES = {"windows": "Windows", "linux": "Linux"}
 
 # Both systems have these.
-SHARED = ("about", "apps", "audio", "clipboard", "desktop", "features", "identity", "media", "office",
-          "process", "recorder", "screens", "session", "voices", "watching", "window")
-# Only Linux has these: ask has() first.
-LINUX_ONLY = {"driver": "terminal", "notifications": "notifications", "places": "project_in_front", "pointer": "pointing",
-              "root": "system_admin", "system_status": "laptop_health"}
+SHARED = ("about", "apps", "audio", "clipboard", "desktop", "driver", "features", "identity", "media",
+          "notifications", "office", "places", "pointer", "process", "recorder", "root", "screens", "session",
+          "system_status", "voices", "watching", "window")
+# Modules only one system has, by the feature that says whether it works: ask has() first.
+# Empty since Windows caught up (2026-12-25); kept for the next module one system gets first.
+LINUX_ONLY: dict[str, str] = {}
 
 
 def _detect() -> str:
