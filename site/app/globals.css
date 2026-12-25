@@ -320,3 +320,18 @@ kbd { display: inline-block; min-width: 28px; padding: 2px 7px 3px; border: 1.5p
   ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
 }
 @media print { .rail, .here, .onward, .code .quiet { display: none; } .guide, .sheet { display: block; } }
+
+/* a new stable version is out: opposite the sound button, and above it on a phone */
+.release { position: fixed; z-index: 19; left: 20px; bottom: 18px; width: min(410px, calc(100vw - 24px)); padding: 17px 20px 15px; border-radius: 20px; background: #0c241f; color: #dbe8cf; box-shadow: 0 0 0 1px rgb(219 232 207 / .2); }
+.release p { margin: 0; font-size: 15px; line-height: 1.45; text-wrap: pretty; }
+.release b { display: block; margin-bottom: 2px; font-size: 18px; line-height: 1.25; }
+.release div { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin-top: 10px; }
+.release :is(a, button) { min-height: 40px; display: inline-flex; align-items: center; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-size: 15px; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1px; cursor: pointer; }
+.release .now { padding: 0 17px; border-radius: 99px; background: #f4a97e; color: #0c241f; text-decoration: none; }
+.release :is(a, button):not(.now):hover { color: #f4a97e; } .release .now:hover { background: #dbe8cf; }
+.release :is(a, button):focus-visible { outline: 3px solid #f4a97e; outline-offset: 3px; }
+@media (prefers-reduced-motion: no-preference) { .release { animation: release-in .5s cubic-bezier(.2, .8, .2, 1); } @keyframes release-in { from { opacity: 0; translate: 0 16px; } } }
+/* on the front page it sits in the empty space of the opening, and scrolls away with it */
+body:has(.home) .release { position: absolute; top: 112px; bottom: auto; left: var(--gutter); }
+@media (max-width: 760px) { .release { left: 12px; bottom: 12px; } body:has(.home) .release { top: 78px; left: 20px; width: calc(100vw - 40px); } }
+@media print { .release { display: none; } }

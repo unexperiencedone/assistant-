@@ -5,8 +5,8 @@ export const GROUPS = [
   { name: "Set up", pages: [
     { slug: "", title: "Start here", lead: "What Nova is, what you need, and the order to do things in." },
     { slug: "features", title: "Everything it does", lead: "Every feature in one place, with a link to the page that explains it." },
-    { slug: "install-ubuntu", title: "Install on Ubuntu", lead: "One command installs it. Log out and in once, and it's in your top bar." },
-    { slug: "install-windows", title: "Install on Windows", lead: "Unzip, run, and get past the unknown publisher box." },
+    { slug: "install-ubuntu", title: "Install on Ubuntu", lead: "Open the setup, press Install, and log out and in once." },
+    { slug: "install-windows", title: "Install on Windows", lead: "Open the setup, get past the unknown publisher box, and Nova is in your tray." },
     { slug: "first-start", title: "First start and keys", lead: "Nova needs one free key before it can think. Here is where to get it and where it goes." },
     { slug: "accounts", title: "Connect your accounts", lead: "Gmail, your calendar, Notion, your own Chrome, and the social apps. Each one is optional." },
   ] },

@@ -4,23 +4,25 @@ export const metadata = meta("install-windows");
 
 ## Install
 
-1. [Download Nova-Windows.zip](https://github.com/unexperiencedone/assistant-/releases/latest/download/Nova-Windows.zip).
+1. [Download Nova-Setup.exe](https://github.com/unexperiencedone/assistant-/releases/latest/download/Nova-Setup.exe) and open it.
 
-2. Right-click it, choose **Extract All**, and pick a folder you’ll keep, such as `Documents`. Nova runs from that folder, so don’t run it from inside the zip.
-
-3. Open the `Nova` folder and run **Nova.exe**.
-
-4. If Windows shows a blue box that says it protected your PC, choose **More info**, then **Run anyway**. It appears because the program isn’t signed yet. You can compare the download with the [published checksums](https://github.com/unexperiencedone/assistant-/releases/latest/download/SHA256SUMS.txt) first:
+2. If Windows shows a blue box that says it protected your PC, choose **More info**, then **Run anyway**. It appears because Nova isn’t signed yet. You can compare the download with the [published checksums](https://github.com/unexperiencedone/assistant-/releases/latest/download/SHA256SUMS.txt) first:
 
    ```powershell
-   Get-FileHash .\Nova-Windows.zip
+   Get-FileHash .\Nova-Setup.exe
    ```
+
+3. Accept the licence and choose whether Nova starts when you sign in. It installs for you only, so it needs no administrator rights.
+
+4. Leave **Start Nova now** ticked and press **Finish**.
 
 5. Nova’s icon appears in the tray, near the clock. Windows may tuck it behind the small arrow there, so drag it out to keep it in sight. Right-click it and choose **Show canvas** to open the main window.
 
+Rather not use a setup? [Nova-Windows.zip](https://github.com/unexperiencedone/assistant-/releases/latest/download/Nova-Windows.zip) is the same program in a folder. Extract it somewhere you’ll keep and run **Nova.exe**.
+
 ## Start it with Windows
 
-In a terminal, from the `Nova` folder:
+The setup asks about this. To change your mind later, open a terminal in Nova’s folder:
 
 ```powershell
 .\nova-cli.exe autostart install
@@ -29,6 +31,8 @@ In a terminal, from the `Nova` folder:
 Nova then starts 20 seconds after you sign in. `autostart status` shows whether it’s on, and `autostart remove` turns it off.
 
 ## What is in the folder
+
+Nova is in `%LOCALAPPDATA%\Programs\Nova`. Paste that into the address bar of a folder window to open it.
 
 | File | What it is |
 |---|---|
@@ -43,9 +47,13 @@ Nova’s log is at `%LOCALAPPDATA%\Nova\nova.log`.
 
 ## Update
 
-Close Nova from the tray with **Quit Nova**. Unzip the new version next to the old one, then copy your `.env` file, `config.toml` and `data` folder into it.
+Nova checks once a day and shows a popup when a new stable version is out. Press **Get it**, quit Nova from the tray with **Quit Nova**, and open the file you downloaded. Your settings, keys and history stay. The new version’s default settings are saved next to yours as `config.new.toml`, so you can compare.
 
-If you have 0.1.1, whose window didn’t open, or 0.2.0, please update.
+**If you have the zip from 0.2 or earlier**, run the setup, then copy your `.env` file, `config.toml` and `data` folder from the old folder into the new one.
+
+## Remove it
+
+Open **Settings, Apps, Installed apps**, find Nova and choose **Uninstall**. Your `.env` file, `config.toml` and `data` stay in Nova’s folder. Delete that folder too if you want them gone.
 
 ## What is different from Ubuntu
 

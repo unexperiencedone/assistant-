@@ -26,6 +26,7 @@ Restart Nova after changing a file.
 | `[ui]` | `mode = "widgets"` | `window` opens the main window at the start, `tray` starts hidden |
 | `[ui]` | `hotkey`, `overlay_hotkey`, `monitor_hotkey` | The three shortcuts. On Ubuntu, run `nova linux setup` after changing one. Windows has the first two. |
 | `[driver]` | `write_roots = []` | Folders where commands may write without asking |
+| `[updates]` | `check = true` | Looks once a day for a new version. `false` stops it. |
 | `[afterthought]` | `enabled = false` | [Memory](/docs/memory/) |
 | `[phone]` | `enabled = false` | [Your phone](/docs/phone/) |
 | `[today]` | | The place for the weather |
@@ -38,6 +39,7 @@ On Windows, type `.\nova-cli.exe` instead of `nova`.
 |---|---|
 | `nova` | Starts Nova |
 | `nova --text` | Starts it in the terminal, typed only |
+| `nova update` | Says whether a newer version is out |
 | `nova linux status` | Checks the setup on Ubuntu |
 | `nova linux setup` | Sets up the desktop parts again |
 | `nova autostart install` | Starts Nova when you sign in. `remove` and `status` too. |

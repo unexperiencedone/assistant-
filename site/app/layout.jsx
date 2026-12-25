@@ -1,5 +1,6 @@
 import localFont from "next/font/local";
 import "./globals.css";
+import Release from "@/components/Release";
 import { BASE, MAKER, NAME, TEXT, TITLE, URL } from "@/lib/site";
 
 const mona = localFont({ src: "./fonts/mona-sans.woff2", weight: "200 900", variable: "--font-mona", display: "swap", declarations: [{ prop: "font-stretch", value: "75% 125%" }] });
@@ -25,6 +26,7 @@ export default function Layout({ children }) {
       <body>
         <a className="skip" href="#main">Skip to the page</a>
         {children}
+        <Release />
       </body>
     </html>
   );

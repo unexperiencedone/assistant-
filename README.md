@@ -7,7 +7,7 @@
 Say what you want. Nova does it, shows its working on a live canvas, and quietly learns
 the things you repeat so they stop costing anything at all.
 
-**[See it work](https://unexperiencedone.github.io/assistant-/)** · **[Read the guide](https://unexperiencedone.github.io/assistant-/docs/)** · **[Download](https://github.com/unexperiencedone/assistant-/releases/latest)**
+**[See it work](https://assistant-site-psi.vercel.app/)** · **[Read the guide](https://assistant-site-psi.vercel.app/docs/)** · **[Set up on Windows](https://github.com/unexperiencedone/assistant-/releases/latest/download/Nova-Setup.exe)** · **[Set up on Ubuntu](https://github.com/unexperiencedone/assistant-/releases/latest/download/Nova-Setup.deb)**
 
 <br>
 
@@ -17,15 +17,15 @@ the things you repeat so they stop costing anything at all.
 ![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white)
 ![SQLite](https://img.shields.io/badge/SQLite-003B57?style=for-the-badge&logo=sqlite&logoColor=white)
 
-![Claude](https://img.shields.io/badge/Claude_Code-CLI-D97757?style=for-the-badge&logo=anthropic&logoColor=white)
+![NVIDIA](https://img.shields.io/badge/NVIDIA_Nemotron-76B900?style=for-the-badge&logo=nvidia&logoColor=white)
 ![Groq](https://img.shields.io/badge/Groq-F55036?style=for-the-badge&logo=groq&logoColor=white)
 ![Ubuntu](https://img.shields.io/badge/Ubuntu_26.04-E95420?style=for-the-badge&logo=ubuntu&logoColor=white)
 ![Windows](https://img.shields.io/badge/Windows_11-0078D4?style=for-the-badge&logo=windows&logoColor=white)
 ![Tailscale](https://img.shields.io/badge/Tailscale-242424?style=for-the-badge&logo=tailscale&logoColor=white)
 ![Termux](https://img.shields.io/badge/Termux-000000?style=for-the-badge&logo=android&logoColor=3DDC84)
 
-![Tests](https://img.shields.io/badge/tests-1357_passing-3fb950?style=flat-square)
-![Modules](https://img.shields.io/badge/python-247_modules-3776AB?style=flat-square)
+![Tests](https://img.shields.io/badge/tests-1513_passing-3fb950?style=flat-square)
+![Modules](https://img.shields.io/badge/python-237_modules-3776AB?style=flat-square)
 ![Measured](https://img.shields.io/badge/never_reached_a_paid_model-70%25_of_185-3fb950?style=flat-square)
 ![API billing](https://img.shields.io/badge/API_billing-none-8957e5?style=flat-square)
 ![Speech](https://img.shields.io/badge/speech-100%25_local-0969da?style=flat-square)
@@ -58,7 +58,7 @@ flowchart LR
     D -->|a script| Z
     D -->|none| G[NVIDIA, Groq if down<br/>tools · web · checked terminal]
     G -->|finished it| Z
-    G -->|"stalled or too big"| F[Claude ⇄ Antigravity]
+    G -->|"stalled or too big"| F[Nova on your own plan<br/>a stronger model]
     F --> Z
     Z -.->|recipe, items| G
     Z -.->|repeats → reviewed automation| B
@@ -84,7 +84,7 @@ subscription turn; the dotted arrows move tomorrow's answer to a cheaper tier.*
 | 🟡 **Act or talk** — rules, then a free model when they can't tell | `understanding.py` | ~1 s | free |
 | 🟢 **Loose match / router** — the same thing said differently; which existing script? | `matching.py`, `classify.py` | instant – 1 s | free |
 | 🟡 **Front door** — NVIDIA Nemotron (Groq if it's down) with Nova's tools, web search, skills and a terminal where every command is checked | `agents/chat_api.py`, `driver/` | seconds | free |
-| 🔴 **Claude Code ⇄ Antigravity** — what the front door couldn't finish, told what was tried | `agents/`, `agents/failover.py` | tens of seconds | your subscription |
+| 🔴 **Your own plan** — Nova moves the job to a stronger model you've signed in to, knowing what was already tried | `agents/`, `agents/failover.py` | tens of seconds | your subscription |
 
 **Measured, not just designed.** Over 30 days (7 Oct – 6 Nov 2026), 70 % of the owner's
 185 requests never reached a paid model: 24 % were answered by scripts and 46 % by the
@@ -123,7 +123,7 @@ flowchart TD
     PRE --> GROQ[NVIDIA, Groq if down<br/>tools + checked terminal]
     GROQ --> ASK{Finished?}
     ASK -->|yes| GUARD
-    ASK -->|stalled,<br/>tool failed,<br/>or too complex| CLA[Claude Code ⇄ Antigravity<br/>told what was already tried]
+    ASK -->|stalled,<br/>tool failed,<br/>or too complex| CLA[Nova on your own plan<br/>knows what was already tried]
     CLA --> GUARD[Persona guard<br/>strips borrowed identity]
 
     LOCAL --> SPEAK
@@ -151,7 +151,7 @@ flowchart TD
 | **3 · Cascade** | Seven tiers, cheapest first (see [The idea](#the-idea)). 70 % of measured requests never reached a paid model. | Reaching for a model is treated as a failure to have learned. |
 | **4 · Context** | Before any model runs, Nova adds your profile, the last few journal entries, a matching recipe, and names a fitting skill. | A model that starts knowing yesterday and knowing what worked last time needs fewer turns. |
 | **5 · Front door** | NVIDIA Nemotron, or Groq if it's down, with Nova's tools: the local index, app clicking, web search, its own status, and a terminal where every command is checked. A stall watch ends a loop that stops making progress. | Free. This tier is meant to *finish* jobs, not triage them: the long tail of one-off requests lands here. |
-| **6 · Escalation** | Stalled, a tool failed, or genuinely complex → the whole job goes to Claude (or Antigravity if Claude can't answer), **told what was already tried.** | You should never have to do the routing by hand. |
+| **6 · Escalation** | Stalled, a tool failed, or genuinely complex → Nova carries the whole job on with a stronger model from your own plan, **knowing what was already tried.** | You should never have to do the routing by hand. |
 | **7 · Guard** | A regex net catches a backend introducing itself or blaming "the API". | Whatever runs underneath is Nova's business, not yours. |
 | **8 · Learning** | A success is recorded as a recipe; three repeats writes an automation. | This is the step that makes tomorrow cheaper than today. |
 
@@ -172,8 +172,26 @@ flowchart TD
 
 ## Quick start
 
-**Ubuntu (GNOME, Wayland)** — the machine Nova runs on now. Everything about the move is
-in [`linux/NOTES.md`](linux/NOTES.md).
+### Set it up
+
+| | Windows 11 | Ubuntu (GNOME, Wayland) |
+|:--|:--|:--|
+| **1 · Download** | [`Nova-Setup.exe`](https://github.com/unexperiencedone/assistant-/releases/latest/download/Nova-Setup.exe) | [`Nova-Setup.deb`](https://github.com/unexperiencedone/assistant-/releases/latest/download/Nova-Setup.deb) |
+| **2 · Open it** | Press through the steps. No administrator rights. It isn't signed yet: if Windows shows a blue box, choose *More info*, then *Run anyway*. | Install it, then open **Set up Nova** from your apps and press **Install** |
+| **3 · Finish** | Nova starts by itself | Log out and back in once, so GNOME loads Nova's extension |
+| **4 · Add a key** | In **Connections**, a free [Groq](https://console.groq.com/keys) or [NVIDIA](https://build.nvidia.com/settings/api-keys) key | The same |
+
+**New versions.** Nova asks GitHub once a day whether a newer stable version is out, and
+shows a popup with what changed. *Get it* downloads the setup; opening that updates Nova and
+keeps your settings, keys and history. Nothing is installed without you. `nova update` asks
+from a terminal, and `[updates] check = false` in `config.toml` turns the check off.
+
+What works on each system: [docs/platforms.md](docs/platforms.md), or `nova features`.
+
+### Run it from the source
+
+**Ubuntu** — the machine Nova is built on. Everything about the move from Windows is in
+ [`linux/NOTES.md`](linux/NOTES.md).
 
 ```bash
 python3 -m venv --system-site-packages .venv && .venv/bin/pip install -r linux/requirements.txt
@@ -183,9 +201,9 @@ nova                                  # the floating Nova button, task panel and
 nova linux status                     # what's in place and what's left
 ```
 
-What works on each system: [docs/platforms.md](docs/platforms.md), or `nova features`. Building on Windows: [windows/README.md](windows/README.md).
+Building on Windows: [windows/README.md](windows/README.md).
 
-**Windows 11**
+**Windows**
 
 ```powershell
 pip install -r windows\requirements.txt
@@ -198,8 +216,7 @@ python main.py demo                   # scripted canvas demo, no mic, no usage
 python main.py --mode widgets         # floating button + task panel + mini monitor (Linux default)
 ```
 
-> First voice run downloads the Whisper `base.en` model (~150 MB), once.
-> Make sure `claude` works in a terminal first.
+> The first voice run downloads the Whisper `base.en` model (~150 MB), once.
 
 <details>
 <summary><b>Other sub-commands</b></summary>
@@ -237,7 +254,7 @@ python main.py autostart install      # start in the tray at logon
 
 | You say | What happens |
 |:--|:--|
-| "Create a notes file with a shopping list" / "fix the failing test" | Straight to Claude Code, which does it; the reply is spoken |
+| "Create a notes file with a shopping list" / "fix the failing test" | Nova does it, then tells you out loud |
 | *(while it's working)* "also check the python version" | Queued, sent when the current turn ends |
 | "Let's plan a notes app with login" | Planning mode: a plan is drafted, nothing changes, the canvas draws it as a graph |
 | "Remove step 2" / "read the plan" / "go ahead" | Edit or read the plan locally, then run it |
@@ -248,7 +265,7 @@ python main.py autostart install      # start in the tray at logon
 | "Find duplicates in downloads" / "my most used apps" | Local duplicate scan / frecency list |
 | "Find my phone" / "torch on" / "text Priya saying running late" | Your phone, over Tailscale |
 | "News briefing" / "show the canvas" / "goodbye" | Headlines with no model at all / open the canvas / quit |
-| "What's the latest on the Nvidia earnings?" | Groq searches the web itself — no Claude turn |
+| "What's the latest on the Nvidia earnings?" | Nova searches the web and answers, on a free model |
 | "What are you working on?" | Real state: running tasks, recordings, drafts, goals |
 | "Record my screen" / "that's it, stop recording" | ffmpeg screen capture into the inbox |
 | "Take a picture with my phone" | The phone camera, if you've switched it on in your profile |
@@ -263,26 +280,26 @@ python main.py autostart install      # start in the tray at logon
 
 ## The brains
 
-Say **"use claude"**, **"use groq"**, **"use openrouter"** or **"use antigravity"**. The
-canvas header shows which is active.
+Nova does the work; these are the models it can think with. It picks one by itself. To choose,
+say **"use groq"**, **"use claude"**, **"use openrouter"** or **"use antigravity"**.
 
 | | What it is | Best at |
 |:--|:--|:--|
 | **NVIDIA Nemotron** *(default)* | Free hosted models with reasoning for research, acting through Nova's tools and a checked terminal. No step cap; a stall watch stops a loop that gets nowhere. | Nearly everything: lookups, opening things, shell work, research reports |
 | **Groq** | Open models on Groq's chips, answering in about a second, with the same tools. Free. Takes the turn when NVIDIA is down or rate-limited. | Quick answers, and the stand-in for NVIDIA |
-| **Claude Code** | A brain with hands already attached: terminal, file editing, web. Runs on your subscription — no API key. | Coding, file edits, and whatever Groq couldn't finish |
+| **Claude** *(optional)* | Your own plan, through its command-line tool. No API key. | Coding, file edits, and what the free models couldn't finish |
 | **OpenRouter** | The same loop against free models. | A fallback when Groq is rate-limited |
-| **Antigravity** | Google's `agy` CLI. | An alternative coding agent |
+| **Antigravity** *(optional)* | Your Google account, through the `agy` command-line tool. | The stand-in for Claude, and the other way round |
 
-**Claude Code and Antigravity stand in for each other.** There is no check before a
-request: it goes straight to the brain it was meant for. Only a turn that comes back
+**The two optional ones stand in for each other.** Nova makes no check before a request: it
+goes straight to the model it was meant for. Only a turn that comes back
 without an answer (not installed, signed out, out of usage, crashed, blocked) is handed to
 the other one, once, and its reply is your answer, with no announcement. If the first had
 already started doing things, the second is told to check what's done before repeating
 anything (`assistant/agents/failover.py`).
 
 **A free model leads on purpose.** It costs nothing, so the question is not whether it's
-as good as Claude, but how much it can finish by itself. The 30-day measurement answered
+as good as a paid one, but how much Nova can finish with it. The 30-day measurement answered
 that: the free tier, not the saved automations, did most of the saving, because most
 requests are one-offs (33 of 42 task types happened once).
 Nova supplies the loop and the hands, in five groups:
@@ -296,39 +313,38 @@ Nova supplies the loop and the hands, in five groups:
 | **Several things at once** | `start_task` · `run_steps` |
 | **Skills & handover** | `list_skills` · `read_skill` · `delegate_to_claude` |
 
-Three of those changed how much reaches Claude at all:
+Three of those changed how much Nova finishes without a paid model:
 
 - **`web_search` / `read_page`** — keyless DuckDuckGo search and a page reader, stdlib
-  only. Before these, *every* question about anything current had to go to Claude,
+  only. Before these, *every* question about anything current needed a paid model,
   because a chat model with no internet can only guess or delegate.
-- **`nova_status`** — Groq can see its own state: running tasks, whether a recording is
+- **`nova_status`** — Nova can see its own state: running tasks, whether a recording is
   going, drafts waiting for approval, standing goals. "What are you working on" is now
   answerable from real state rather than guessed at.
 - **`delegate_to_claude`** — still the escape hatch, but now the *last* resort rather
-  than the first, and it carries a `skill` argument so Groq names the right skill when
-  handing over.
+  than the first. It moves the job to your own plan and names the right skill for it.
 
 There is deliberately **no tool for approving a draft**. The gate in front of everything
 outward-facing exists so a model can never decide to publish.
 
 <details>
-<summary><b>When Groq can't finish — the handover</b></summary>
+<summary><b>When a free model can't finish — the handover</b></summary>
 
 The cascade is only honest if its bottom tier failing means the work *rises*, not that
 the work stops. Three paths now escalate automatically:
 
 | Situation | What happens |
 |:--|:--|
-| Used all `max_tool_calls` steps | The whole job goes to Claude |
-| Groq unreachable or rate-limited | The job goes to Claude; you still get an answer |
+| Used all `max_tool_calls` steps | Nova carries the whole job on with your own plan |
+| Groq unreachable or rate-limited | The same; you still get an answer |
 | A tool failed so it can't finish | Hands over rather than reporting a dead end |
 
-Claude is told **what Groq already tried**, so the expensive tier doesn't repeat the
-cheap tier's dead work. A cancelled turn never escalates — saying "stop" must not
+Nova passes on **what was already tried**, so the expensive tier doesn't repeat the cheap
+tier's dead work. A cancelled turn never escalates — saying "stop" must not
 quietly start a slower, costlier turn. Set `escalate_to_claude = false` to turn it off.
 
-There is also a guard for a specific small-model failure: replying *"I've handed that to
-Claude"* **without calling the tool**. Describing the handover reads, to a small model,
+There is also a guard for a specific small-model failure: replying *"I've handed that
+over"* **without calling the tool**. Describing the handover reads, to a small model,
 like performing it. Nova detects the claim and performs the delegation for real, because
 a fabricated action is the one failure you cannot detect for yourself.
 
@@ -344,7 +360,7 @@ default = "nvidia"               # nvidia | groq | claude | antigravity | openro
 [agents.nvidia]
 model = "nvidia/nemotron-3-ultra-550b-a55b"
 api_key_env = "NVIDIA_API_KEY"   # in .env
-fallback = "groq"                # down or rate-limited: Groq takes the turn before Claude does
+fallback = "groq"                # down or rate-limited: Groq takes the turn first
 max_tool_calls = 0               # no cap; the stall watch ends a loop after 3 rounds of no progress
 
 [agents.groq]
@@ -379,7 +395,7 @@ you **one** answer when they're all done.
 
 ```mermaid
 flowchart LR
-    R([“audit the repo, check my PRs,<br/>then write it up”]) --> G{Groq decomposes}
+    R([“audit the repo, check my PRs,<br/>then write it up”]) --> G{Nova splits it up}
     G --> S1[1 · audit the repo]
     G --> S2[2 · check the PRs]
     G --> S3[3 · write it up<br/>after 1, 2]
@@ -439,7 +455,7 @@ account goes in front of the model.
 ```
 You have done this kind of thing before ("post an update about the release to linkedin").
 What worked, in order: list_windows, click_control, type_in_app.
-It took Claude Code about 52 seconds.
+It took about 52 seconds.
 Known dead ends, don't repeat them: the LinkedIn compose box needs a click before typing
 Treat this as evidence, not a script: do what fits this request.
 ```
@@ -456,23 +472,23 @@ A hint about the *wrong* task is worse than no hint — a model given a confiden
 irrelevant instruction follows it anyway — so matching is strict and stays silent far
 more often than not. Full detail: [`docs/recipes.md`](docs/recipes.md).
 
-### Skills — the same documents Claude Code reads
+### Skills — how-to documents Nova reads
 
-Point `[skills] paths` at a folder of `SKILL.md` files and every brain Nova has can use
-them. A skill written once teaches all of them.
+Point `[skills] paths` at a folder of `SKILL.md` files and Nova can use them, whichever
+model it is thinking with.
 
 | | How |
 |:--|:--|
 | **Always in the prompt** | Just the *names* — all 18 cost about 50 tokens |
 | **Loaded on request** | `read_skill` fetches one document, truncated to a budget |
 | **When names aren't enough** | `list_skills` returns the descriptions |
-| **Handing over** | `delegate_to_claude` takes a `skill` argument, so Claude doesn't re-choose |
+| **Handing over** | The handover names the skill, so it isn't chosen twice |
 
 These documents run to 1,500 lines and Groq's whole reply is capped near 1,000 tokens,
 so loading them wholesale would cost more than the answer. Hence the two stages.
 
 > **Telling a model "read a skill if one fits" does not work.** Verified: asked what the
-> bouncy popover effect is called, Groq answered "spring animation" from memory and never
+> bouncy popover effect is called, a free model answered "spring animation" from memory and never
 > opened `animation-vocabulary` — whose own description quotes that exact question, with
 > the answer "Pop in". Strengthening the prompt didn't help either. So Nova matches the
 > request against skill descriptions *locally* and names the one skill that fits. Then it
@@ -505,7 +521,7 @@ Nova also does things nobody asked for in that moment.
 | 🎯 **Standing goals** | *"Every morning, tell me what changed in my repos."* The one place Nova starts something itself. | [`docs/standing_agent.md`](docs/standing_agent.md) |
 | 🎬 **Capture** | Screen recording via ffmpeg, phone camera photos, and local CPU cut/caption/reframe. | [`docs/standing_agent.md`](docs/standing_agent.md) |
 | 📤 **Publishing** | GitHub, LinkedIn, Instagram and YouTube, all behind one approval gate. Every project posted on LinkedIn also gets a Story and a deep Technical article on the portfolio, written from every doc in its repo. | [`docs/publishing.md`](docs/publishing.md) |
-| 🎞 **Explainer videos** | *"Make a video about AirGated."* Claude Code builds a narrated architecture explainer in a Remotion studio, renders it, writes the YouTube title, description, chapters and tags, and stages it. On approval it goes up through the YouTube Data API, and every detail is read back before it's made public. | [`docs/publishing.md`](docs/publishing.md) |
+| 🎞 **Explainer videos** | *"Make a video about AirGated."* Nova builds a narrated architecture explainer in a Remotion studio, renders it, writes the YouTube title, description, chapters and tags, and stages it. On approval it goes up through the YouTube Data API, and every detail is read back before it's made public. | [`docs/publishing.md`](docs/publishing.md) |
 | 🎙 **Voice drift check** | `python main.py voice-check` scores Nova's replies against its own character, so "the voice has slipped" becomes a number with a date. | `assistant/persona/drift.py` |
 
 Three properties hold across all of them, and each is a line of code someone will later
@@ -785,8 +801,7 @@ print markers only at the end, so the runner also matches each action's target (
 <details>
 <summary><b>Latency, index and ranking</b></summary>
 
-**Latency.** The Claude session starts when Nova starts, so it's ready when you first
-speak. Each request is a new turn in the same process: no CLI start-up cost, and the
+**Latency.** Nova's session starts when Nova does, so it's ready when you first speak. Each request is a new turn in the same process: no CLI start-up cost, and the
 whole conversation is remembered. Simple questions take about 2 s, small file tasks
 6–15 s. If nothing has come back after 1.5 s, Nova says "On it."
 
@@ -808,11 +823,12 @@ hash, cached.
 |:--|:--|:--|
 | Ubuntu 26.04 with GNOME on Wayland, or Windows 10/11 | the desktop hooks (AT-SPI + Nova's GNOME Shell extension, or UI Automation) | `nova linux status` |
 | Python 3.11+ (3.14 on Ubuntu) | everything | `python3 --version` |
-| `claude` CLI, logged in | the main brain; subscription, not an API key | `claude -p "say hi"` |
+| A free Groq or NVIDIA key | so Nova can think | Connections, in Nova |
 | Node 18+ | only to rebuild the canvas | `node --version` |
 | A microphone | only for voice; `--text` works without one | — |
 
-*Optional:* `agy` (Antigravity), Tailscale, Termux + Termux:API on an Android phone.
+*Optional, for long coding jobs on your own plan:* the `claude` or `agy` command-line tool.
+*Also optional:* Tailscale, Termux + Termux:API on an Android phone.
 
 ### 2 · Install and configure
 
@@ -828,7 +844,7 @@ and a missing key disables that feature rather than breaking startup.
 
 | Key | Unlocks | Without it |
 |:--|:--|:--|
-| `GROQ_API_KEY` | the free-model router and the Groq brain | unrecognised phrasings go to Claude |
+| `GROQ_API_KEY` | the free router and quick answers | Nova needs an NVIDIA key or your own plan to answer |
 | `OPENROUTER_API_KEY` | free models as an alternative brain | — |
 | `NOVA_PHONE_TOKEN` | the phone bridge | no phone features |
 
@@ -839,7 +855,7 @@ and a missing key disables that feature rather than breaking startup.
 
 ```powershell
 python main.py --text --no-browser     # simplest first run
-python -m unittest discover -s tests   # 295 tests, ~12 s
+python -m unittest discover -s tests   # about 50 s
 python -m compileall -q assistant
 ```
 
@@ -906,16 +922,25 @@ just buzz.
 | `401` from the phone | `NOVA_PHONE_TOKEN` ≠ the phone's `~/.nova_bridge_token` |
 | `401` opening the canvas | Open it once with `?token=` (from `data/nova_token`); it leaves a cookie |
 | Canvas edits do nothing | `npm run build` not run, or run from Git Bash |
-| An automation fails one step | Expected — Claude finishes the request, then patches the automation |
+| An automation fails one step | Expected — Nova finishes the request another way, then repairs the automation |
 
 ---
 
 ## Packaging and autostart
 
+A version tag (`v0.3.0`) makes GitHub build both setups, install, open and update each one, and
+only then publish them (`.github/workflows/release.yml`).
+
+| | Linux | Windows |
+|:--|:--|:--|
+| Setup | `linux/packaging/package.sh` → `Nova-Setup.deb` | `windows\packaging\setup.iss` → `Nova-Setup.exe` |
+| Installs into | `~/.local/share/nova` | `%LOCALAPPDATA%\Programs\Nova` |
+| Kept on an update | `config.toml`, `.env`, `data/` | the same |
+
 **Linux:** `nova autostart install` writes a systemd user service (`nova.service`): it
 starts 20 s after you sign in, restarts after a crash, and logs to
 `journalctl --user -u nova.service`. Nova appears in Activities from
-`~/.local/share/applications/nova.desktop`. The PyInstaller build below is Windows-only.
+`~/.local/share/applications/nova.desktop`.
 
 **Windows:**
 
@@ -942,7 +967,7 @@ starts 20 s after logon, restarts up to 3 times on a crash, and needs no UAC pro
 </details>
 
 <details>
-<summary><b>Permissions for Claude Code</b></summary>
+<summary><b>Permissions for jobs on your Claude plan</b></summary>
 
 `[agents.claude] permission_mode = "auto"` (default): safe actions including shell
 commands are approved and run; risky ones are denied and Nova tells you, so you can
@@ -971,7 +996,7 @@ checks — use with care. To always allow specific tools, add entries like
 | [`docs/publishing.md`](docs/publishing.md) | GitHub, LinkedIn, Instagram, YouTube, portfolio articles, and the gate in front of them |
 | [`docs/extension.md`](docs/extension.md) | Driving your own Chrome through the Nova extension |
 | [`docs/release/v1-publisher-notes.md`](docs/release/v1-publisher-notes.md) | Nova v1 as a product by Kaiketsu: what has to happen before it's listed |
-| [`DESIGN.md`](DESIGN.md) | The Manga × HUD design system the canvas follows |
+| [`DESIGN.md`](DESIGN.md) | The design system the canvas follows |
 | [`docs/document_standards.md`](docs/document_standards.md) | How written documents and diagrams are produced |
 | [`docs/business_pipeline.md`](docs/business_pipeline.md) | A designed-but-unbuilt outreach pipeline |
 

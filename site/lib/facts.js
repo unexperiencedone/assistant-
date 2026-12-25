@@ -2,7 +2,7 @@
 // visible on the site: no ratings, no reviews, no numbers of users.
 import { PAGES } from "./docs";
 import groups from "./features.json";
-import { COMPANY, DOWNLOADS, FILM, MAKER, NAME, PAPER, REPO, TEXT, TITLE, URL } from "./site";
+import { COMPANY, DOWNLOADS, FILM, MAKER, NAME, PAPER, RELEASE, REPO, TEXT, TITLE, URL } from "./site";
 
 const id = (name) => ({ "@id": `${URL}#${name}` });
 const person = { "@type": "Person", ...id("maker"), name: MAKER.name, alternateName: MAKER.hindi, url: MAKER.site, jobTitle: "Co-founder and VP Tech", worksFor: id("company"), sameAs: [MAKER.site, MAKER.github, MAKER.linkedin, MAKER.x] };
@@ -11,7 +11,7 @@ const site = { "@type": "WebSite", ...id("site"), name: NAME, alternateName: "No
 const film = { "@type": "VideoObject", ...id("film"), name: "Nova does five jobs in one evening", description: "Nova finds a file, sets a reminder, asks before deleting, writes a 10-day study plan and writes a fact-checked research report. Recorded on a demo computer.", thumbnailUrl: [`${URL}media/poster.jpg`], uploadDate: "2026-12-19T22:00:00+05:30", duration: "PT2M35S", contentUrl: `${URL}media/nova-demo.mp4`, sameAs: FILM, inLanguage: "en" };
 const app = {
   "@type": "SoftwareApplication", ...id("app"), name: NAME, description: TEXT, url: URL, image: `${URL}og.png`, screenshot: [`${URL}shots/now.webp`, `${URL}shots/desk-work.webp`],
-  applicationCategory: "UtilitiesApplication", operatingSystem: "Windows 11, Ubuntu (GNOME)", downloadUrl: [`${DOWNLOADS}/Nova-Windows.zip`, `${DOWNLOADS}/Nova-Linux.tar.gz`],
+  applicationCategory: "UtilitiesApplication", operatingSystem: "Windows 11, Ubuntu (GNOME)", softwareVersion: RELEASE.version, releaseNotes: `${REPO}/releases/tag/v${RELEASE.version}`, downloadUrl: [`${DOWNLOADS}/Nova-Setup.exe`, `${DOWNLOADS}/Nova-Setup.deb`],
   offers: { "@type": "Offer", price: "0", priceCurrency: "USD" }, license: "https://polyformproject.org/licenses/noncommercial/1.0.0", isAccessibleForFree: true,
   featureList: groups.flatMap((g) => g.items.map((f) => f.name)), author: id("maker"), creator: id("maker"), publisher: id("company"), softwareHelp: `${URL}docs/`, sameAs: [REPO, PAPER, MAKER.story], subjectOf: id("film"),
 };

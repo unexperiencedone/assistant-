@@ -2,8 +2,8 @@
 import { useSyncExternalStore } from "react";
 import { DOWNLOADS } from "@/lib/site";
 
-const FILES = { windows: ["Download for Windows", "Nova-Windows.zip"], linux: ["Download for Ubuntu", "Nova-Linux.tar.gz"] };
-const mine = () => (/Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent) ? "linux" : "windows");
+export const FILES = { windows: ["Download for Windows", "Nova-Setup.exe"], linux: ["Download for Ubuntu", "Nova-Setup.deb"] };
+export const mine = () => (/Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent) ? "linux" : "windows");
 
 export default function Downloads() {
   const first = useSyncExternalStore(() => () => {}, mine, () => "windows");

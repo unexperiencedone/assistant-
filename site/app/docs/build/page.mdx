@@ -65,7 +65,7 @@ The `docs/` folder has a longer page for most of these. This site is in `site/`.
 
 ## Package it
 
-A version tag builds both downloads on GitHub, installs and starts each one to check it, and then publishes the release. The steps are in `.github/workflows/release.yml`. To build the Windows folder by hand:
+A version tag builds both downloads on GitHub, installs, starts and updates each setup to check it, and then publishes the release. The steps are in `.github/workflows/release.yml`. To build the Windows folder by hand:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File windows\packaging\build.ps1
